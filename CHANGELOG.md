@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.2.5] - 2026-12-02
+
+> **GravityPrism `v1.2.5`**: Sağdaki **Overview** paneli açıkken yüzen sohbet kartı içindeki Markdown tablolarının sola kayıp kırpılması sorununu giderir.
+
+### Düzeltmeler
+- **Overview Panel Açıkken Markdown Tablo Kayma Düzeltmesi ([style.css](./style.css)):**
+  - Antigravity'nin `[data-testid="autoscroll-viewport"]` üzerine satır içi atadığı `--md-table-bleed-end-reserve: var(--overview-panel-gutter-reserve)` (`336px`) rezervi, GravityPrism'in `900px` yüzen sohbet kartında (`container-type: size`) `.md-table-host` elemanını `translateX(...)` ile sola itip sol kenardan kırpıyordu.
+  - `[data-testid="conversation-view"] [data-testid="autoscroll-viewport"]` içinde `--md-table-bleed-end-reserve: 0px !important`, `--md-table-bleed-end-reserve-transition: 0s !important` ve `--md-table-bleed-skew: 0px !important` sabitlenerek tabloların Overview açık/kapalı tüm durumlarda kart içinde düzgün hizalanması ve yatay kaydırılabilmesi sağlandı.
+
 ## [1.2.4] - 2026-11-27
 
 > **GravityPrism `v1.2.4`**: **Antigravity v2.36.0** Maximized Side Panel **Floating Composer** uyumluluğu, iki yan panelde yazarken yaşanan **giriş/kasma gecikmesi** düzeltmeleri ve sol kenar çubuğunda sohbetler üzerinde hızlı gezinirken oluşan **hover kasma** sorunlarının komple çözümü.
