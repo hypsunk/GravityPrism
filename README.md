@@ -11,11 +11,16 @@
 **English** · [Türkçe](./README.tr.md) · [Changelog](./CHANGELOG.md) · [Releases](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v1.2.5-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v1.2.5" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v1.2.6-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v1.2.6" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6366f1?style=for-the-badge" alt="License: GPL-3.0" /></a>
 </p>
+
+<br />
+
+<img src="assets/screenshots/gp-showcase.webp" width="100%" alt="GravityPrism Live Showcase — Dark Graphite, Abyssal Iris, Warm Obsidian, Monochrome themes and 7 animated Canvas Effort Sliders" />
+<sub><b>Live Capture</b> · Real-time theme switching (Dark Graphite, Abyssal Iris, Warm Obsidian, Monochrome) and all 7 animated Canvas Effort Sliders inside the Model Selector.</sub>
 
 </div>
 

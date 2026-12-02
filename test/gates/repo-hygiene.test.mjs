@@ -19,6 +19,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'NOTICE',
   'README.md',
   'README.en.md',
+  'README.tr.md',
   'README.zh-CN.md',
   'THIRD_PARTY_NOTICES.md',
   'config.example.json',

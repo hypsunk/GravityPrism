@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.2.6] - 2026-12-02
+
+> **GravityPrism `v1.2.6`**: Kontrol Merkezi başlığı **`GravityPrism`** olarak güncellendi; İngilizce & Türkçe yeni dokümantasyon ve gerçek zamanlı tema/Effort Slider animasyonlu vitrin eklendi.
+
+### Değişiklikler
+- **Ayarlar Kontrol Merkezi Başlığı ([settings-panel.js](./settings-panel.js)):** **Settings → Appearance** altındaki eklenti başlığı ve Hakkında sürüm etiketi `GravityPrism` olarak güncellendi.
+- **Yeni README & Canlı Vitrin ([README.md](./README.md), [README.tr.md](./README.tr.md), `assets/screenshots/gp-*`):** Bağımsız İngilizce ana sayfa (`README.md`), Türkçe sürüm (`README.tr.md`), özel Hero Banner, gerçek zamanlı 4 tema + 7 animasyonlu Canvas Effort Slider kaydı (`gp-showcase.webp`) ve sansürlü canlı arayüz ekran görüntüleri eklendi.
+
 ## [1.2.5] - 2026-12-02
 
 > **GravityPrism `v1.2.5`**: Sağdaki **Overview** paneli açıkken yüzen sohbet kartı içindeki Markdown tablolarının sola kayıp kırpılması sorununu giderir.
