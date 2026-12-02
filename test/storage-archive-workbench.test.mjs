@@ -1559,3 +1559,204 @@ test('Windows AV-clean archive runtime: pure Node detached spawn (node.exe & ELE
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Windows Job Object breakaway: pure-Node MS-SHLLINK explorer-shell-lnk (conhost --headless) for node.exe & ELECTRON_RUN_AS_NODE=1, fallback & cleanup', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const cdp = require(path.join(ROOT, 'cdp.js'));
+
+  const tmpRoot = makeTempDir('ag-prism-win-shell-breakaway-');
+  try {
+    const convDir = path.join(tmpRoot, 'conversations');
+    const archiveDir = path.join(tmpRoot, 'archive');
+    const fakeNode = path.join(tmpRoot, 'node.exe');
+    const fakeElectron = path.join(tmpRoot, 'Antigravity.exe');
+    const fakeScript = path.join(tmpRoot, 'conversation-archive.mjs');
+    const fakeWinRoot = 'C:\\Windows';
+    const fakeExplorer = 'C:\\Windows\\explorer.exe';
+    const fakeConhost = 'C:\\Windows\\System32\\conhost.exe';
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+    fs.writeFileSync(fakeNode, 'stub', 'utf8');
+    fs.writeFileSync(fakeElectron, 'stub', 'utf8');
+    fs.writeFileSync(fakeScript, '// stub\n', 'utf8');
+
+    // 1) buildWindowsShellBreakawayLnk produces a valid MS-SHLLINK 2.5.4 buffer readable by parseWindowsLnkBuffer
+    const lnkBuf = arch.buildWindowsShellBreakawayLnk({
+      targetPath: fakeConhost,
+      arguments: `--headless "${fakeNode}" "${fakeScript}" "--run-task=${path.join(archiveDir, 't.json')}"`,
+      workingDir: tmpRoot,
+      showCommand: 1,
+    });
+    const parsedLnk = cdp.parseWindowsLnkBuffer(lnkBuf, 'breakaway.lnk');
+    assert.equal(parsedLnk.targetPath, fakeConhost);
+    assert.equal(parsedLnk.workingDir, tmpRoot);
+    assert.ok(parsedLnk.arguments.startsWith('--headless '));
+    assert.equal(lnkBuf.readUInt32LE(60), 1, 'showCommand should be SW_SHOWNORMAL (1)');
+
+    // 2) Standalone node.exe uses explorer-shell-lnk + conhost.exe --headless
+    const spawnCalls = [];
+    const makeMockSpawn = (pidStart) => {
+      let nextPid = pidStart;
+      return (bin, args, opts) => {
+        const rec = { bin, args, opts, unrefCalled: false };
+        spawnCalls.push(rec);
+        return {
+          pid: nextPid++,
+          on() {},
+          unref() { rec.unrefCalled = true; },
+        };
+      };
+    };
+    const fakeExists = (p) => {
+      const low = String(p || '').toLowerCase();
+      return (
+        low === fakeExplorer.toLowerCase() ||
+        low === fakeConhost.toLowerCase() ||
+        path.resolve(p) === path.resolve(fakeNode) ||
+        path.resolve(p) === path.resolve(fakeElectron)
+      );
+    };
+
+    const standaloneRes = arch.spawnDetachedArchiveTask(
+      { action: 'archive-and-restart', convDir, archiveDir, cdpPort: 7530, gracefulQuit: true, relaunch: true },
+      {
+        platform: 'win32',
+        nodeExecPath: fakeNode,
+        scriptPath: fakeScript,
+        env: { SystemRoot: fakeWinRoot, PATH: 'C:\\Windows\\System32' },
+        existsSync: fakeExists,
+        spawnFn: makeMockSpawn(6100),
+      }
+    );
+    assert.equal(standaloneRes.spawned, true);
+    assert.equal(standaloneRes.method, 'explorer-shell-lnk');
+    assert.equal(standaloneRes.useElectronAsNode, false);
+    assert.ok(standaloneRes.launcherLnkFile && fs.existsSync(standaloneRes.launcherLnkFile));
+    assert.equal(spawnCalls[0].bin, fakeExplorer);
+    assert.deepEqual(spawnCalls[0].args, [standaloneRes.launcherLnkFile]);
+    assert.equal(spawnCalls[0].unrefCalled, true);
+
+    const standaloneParsed = cdp.parseWindowsLnkBuffer(fs.readFileSync(standaloneRes.launcherLnkFile));
+    assert.equal(standaloneParsed.targetPath, fakeConhost);
+    assert.ok(standaloneParsed.arguments.startsWith(`--headless "${path.resolve(fakeNode)}" "${path.resolve(fakeScript)}" "--run-task=`));
+
+    const taskPayload1 = JSON.parse(fs.readFileSync(standaloneRes.taskFile, 'utf8'));
+    assert.equal(taskPayload1.launcherLnkFile, standaloneRes.launcherLnkFile);
+
+    // 3) ELECTRON_RUN_AS_NODE=1 fallback wraps with cmd.exe /d /c under conhost.exe --headless
+    const electronRes = arch.spawnDetachedArchiveTask(
+      { action: 'archive-and-restart', convDir, archiveDir, cdpPort: 7530, gracefulQuit: true, relaunch: true },
+      {
+        platform: 'win32',
+        nodeExecPath: fakeElectron,
+        scriptPath: fakeScript,
+        whichSync: () => '',
+        existsSync: (p) => {
+          const low = String(p || '').toLowerCase();
+          return (
+            low === fakeExplorer.toLowerCase() ||
+            low === fakeConhost.toLowerCase() ||
+            path.resolve(p) === path.resolve(fakeElectron)
+          );
+        },
+        env: { SystemRoot: fakeWinRoot, PATH: 'C:\\Windows\\System32' },
+        spawnFn: makeMockSpawn(6200),
+      }
+    );
+    assert.equal(electronRes.spawned, true);
+    assert.equal(electronRes.method, 'explorer-shell-lnk');
+    assert.equal(electronRes.useElectronAsNode, true);
+    const electronParsed = cdp.parseWindowsLnkBuffer(fs.readFileSync(electronRes.launcherLnkFile));
+    assert.equal(electronParsed.targetPath, fakeConhost);
+    assert.ok(electronParsed.arguments.includes('--headless cmd.exe /d /c "set ELECTRON_RUN_AS_NODE=1&& '));
+    assert.ok(electronParsed.arguments.includes(path.resolve(fakeElectron)));
+
+    // 4) executeCli --run-task cleans up both taskFile and launcherLnkFile
+    const cliTaskPath = path.join(archiveDir, '.archive-task-clean1234567.json');
+    const cliLnkPath = path.join(archiveDir, '.archive-launch-abcdef012345.lnk');
+    fs.writeFileSync(cliLnkPath, lnkBuf);
+    fs.writeFileSync(
+      cliTaskPath,
+      JSON.stringify({
+        action: 'archive-and-restart',
+        convDir,
+        archiveDir,
+        gracefulQuit: false,
+        relaunch: false,
+        waitExitTimeoutMs: 500,
+        pollMs: 50,
+        settleMs: 0,
+        recheckGapMs: 0,
+        launcherLnkFile: cliLnkPath,
+      }) + '\n',
+      'utf8'
+    );
+    await arch.executeCli([`--run-task=${cliTaskPath}`], { convDir, archiveDir, log: () => {}, error: () => {}, setExitCode: () => {} });
+    assert.equal(fs.existsSync(cliTaskPath), false, 'taskFile must be unlinked by executeCli');
+    assert.equal(fs.existsSync(cliLnkPath), false, 'launcherLnkFile must be unlinked by executeCli');
+
+    // 5) When explorer.exe spawn throws, falls back cleanly to detached-spawn and removes temporary .lnk
+    let attempt = 0;
+    const fallbackRes = arch.spawnDetachedArchiveTask(
+      { action: 'archive-and-restart', convDir, archiveDir, gracefulQuit: true, relaunch: true },
+      {
+        platform: 'win32',
+        nodeExecPath: fakeNode,
+        scriptPath: fakeScript,
+        env: { SystemRoot: fakeWinRoot, PATH: 'C:\\Windows\\System32' },
+        existsSync: fakeExists,
+        spawnFn: (bin, args, opts) => {
+          attempt += 1;
+          if (attempt === 1) throw new Error('explorer unavailable');
+          return { pid: 6300, on() {}, unref() {} };
+        },
+      }
+    );
+    assert.equal(fallbackRes.spawned, true);
+    assert.equal(fallbackRes.method, 'detached-spawn');
+    assert.equal(fallbackRes.pid, 6300);
+
+    // 6) Live Windows end-to-end launch via desktop explorer.exe + conhost.exe --headless
+    if (process.platform === 'win32') {
+      const liveMarker = path.join(tmpRoot, 'live-explorer-worker.json');
+      const liveWorker = path.join(tmpRoot, 'live-worker.mjs');
+      fs.writeFileSync(
+        liveWorker,
+        [
+          "import fs from 'node:fs';",
+          "const arg = process.argv.find((a) => a.startsWith('--run-task='));",
+          "const tf = arg ? arg.slice('--run-task='.length) : '';",
+          "const payload = tf && fs.existsSync(tf) ? JSON.parse(fs.readFileSync(tf, 'utf8')) : null;",
+          "if (tf) try { fs.unlinkSync(tf); } catch {}",
+          "if (payload?.launcherLnkFile) try { fs.unlinkSync(payload.launcherLnkFile); } catch {}",
+          `fs.writeFileSync(${JSON.stringify(liveMarker)}, JSON.stringify({ pid: process.pid, ppid: process.ppid, hasLnk: Boolean(payload?.launcherLnkFile) }));`,
+        ].join('\n') + '\n',
+        'utf8'
+      );
+      const liveRes = arch.spawnDetachedArchiveTask(
+        { action: 'archive-and-restart', convDir, archiveDir, gracefulQuit: false, relaunch: false },
+        {
+          platform: 'win32',
+          nodeExecPath: process.execPath,
+          scriptPath: liveWorker,
+        }
+      );
+      assert.equal(liveRes.spawned, true);
+      assert.equal(liveRes.method, 'explorer-shell-lnk');
+      let seen = null;
+      for (let i = 0; i < 40; i++) {
+        if (fs.existsSync(liveMarker)) {
+          seen = JSON.parse(fs.readFileSync(liveMarker, 'utf8'));
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      assert.ok(seen && seen.pid > 0, 'Worker spawned via explorer-shell-lnk must execute cleanly on Windows');
+      assert.equal(seen.hasLnk, true);
+      assert.equal(fs.existsSync(liveRes.launcherLnkFile), false, 'Live worker must clean up launcherLnkFile');
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});

@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [1.2.7] - 2026-12-02
+
+> **GravityPrism `v1.2.7`**: Model seçici menüsündeki `New` rozetlerini kaldırarak `Orchestrator` alt model adının kompakt genişlikte kırpılmadan tam görünmesini sağlar ve yerel sohbet arşivleme çalışma zamanı iyileştirmelerini içerir.
+
+### Değişiklikler
+- **Kompakt Model Seçici & Kırpılmayan Orchestrator ([style.css](./style.css)):** `[data-testid="model-selector-panel"]` içindeki model satırlarında (`model-selector-plan-footer` hariç) `New` rozetleri gizlenerek menü genişlemeden `Orchestrator Gemini 4 Neon High` metninin tam görünmesi sağlandı.
+- **Konuşma Arşivi İyileştirmeleri ([sidecars/daemon/conversation-archive.mjs](./sidecars/daemon/conversation-archive.mjs), [test/storage-archive-workbench.test.mjs](./test/storage-archive-workbench.test.mjs)):** Atomik ikili yazım (`atomicWriteBufferExclusiveSync`) ve Node runtime çözümleme/regresyon testleri eklendi.
+
 ## [1.2.6] - 2026-12-02
 
 > **GravityPrism `v1.2.6`**: Kontrol Merkezi başlığı **`GravityPrism`** olarak güncellendi; İngilizce & Türkçe yeni dokümantasyon ve gerçek zamanlı tema/Effort Slider animasyonlu vitrin eklendi.

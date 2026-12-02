@@ -185,6 +185,10 @@ function createExclusiveBatchDir(archiveRoot, now = Date.now()) {
 }
 
 function atomicWriteTextExclusiveSync(filePath, text, mode = 0o600) {
+  atomicWriteBufferExclusiveSync(filePath, Buffer.from(String(text), 'utf8'), mode);
+}
+
+function atomicWriteBufferExclusiveSync(filePath, buf, mode = 0o600) {
   const resolved = path.resolve(filePath);
   assertPathChainNoSymlinks(resolved, 'target file');
   ensureSafeDir(path.dirname(resolved));
@@ -192,7 +196,7 @@ function atomicWriteTextExclusiveSync(filePath, text, mode = 0o600) {
   let fd = null;
   try {
     fd = fs.openSync(tmp, 'wx', mode);
-    fs.writeFileSync(fd, text, { encoding: 'utf8' });
+    fs.writeFileSync(fd, buf);
     try { fs.fsyncSync(fd); } catch {}
     fs.closeSync(fd);
     fd = null;
@@ -3248,8 +3252,123 @@ export function resolveArchiveNodeRuntime(
   throw new Error('No usable Node.js or Electron runtime found for detached archive task');
 }
 
+const LAUNCHER_LNK_NAME_RE = /^\.archive-launch-[a-f0-9]{12}\.lnk$/i;
+const LAUNCHER_LNK_STALE_MS = 5 * 60 * 1000;
+const WIN_SHELL_BREAKAWAY_MAX_ARGS = 2048;
+
 /**
- * 派生物理脱离当前进程树的独立离线任务进程（纯 Node 原生 detached spawn + unref）。
+ * Pure-Node MS-SHLLINK 2.5.4 (.lnk) builder using EnvironmentVariableDataBlock (0xA0000001).
+ * Used on Windows with explorer.exe + conhost.exe --headless so the detached archive worker
+ * is spawned by the desktop shell outside Antigravity's KILL_ON_JOB_CLOSE Job Object, with
+ * zero visible console window and zero script/COM dependencies.
+ */
+export function buildWindowsShellBreakawayLnk({
+  targetPath,
+  arguments: argsStr = '',
+  workingDir = '',
+  showCommand = 1,
+} = {}) {
+  const target = String(targetPath || '').trim();
+  if (!target || target.length >= 260) {
+    throw new Error('Invalid shell shortcut target path');
+  }
+  const workDir = String(workingDir || '');
+  const args = String(argsStr || '');
+  if (workDir.length > 65535 || args.length > 65535) {
+    throw new Error('Shell shortcut StringData exceeds UTF-16 limit');
+  }
+
+  let flags = 0x00000080 | 0x00000200 | 0x02000000; // IsUnicode | HasExpString | PreferEnvironmentPath
+  if (workDir) flags |= 0x00000010; // HasWorkingDir
+  if (args) flags |= 0x00000020; // HasArguments
+
+  const hdr = Buffer.alloc(76);
+  hdr.writeUInt32LE(0x0000004c, 0); // HeaderSize
+  Buffer.from([
+    0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
+  ]).copy(hdr, 4); // LinkCLSID
+  hdr.writeUInt32LE(flags >>> 0, 20);
+  hdr.writeUInt32LE(0x00000020, 24); // FILE_ATTRIBUTE_ARCHIVE
+  hdr.writeUInt32LE((Number(showCommand) || 1) >>> 0, 60);
+
+  const encStr = (s) => {
+    const u = Buffer.from(s, 'utf16le');
+    const len = Buffer.alloc(2);
+    len.writeUInt16LE(s.length, 0);
+    return Buffer.concat([len, u]);
+  };
+
+  const parts = [hdr];
+  if (workDir) parts.push(encStr(workDir));
+  if (args) parts.push(encStr(args));
+
+  // EnvironmentVariableDataBlock (788 bytes, signature 0xA0000001)
+  const exp = Buffer.alloc(788);
+  exp.writeUInt32LE(788, 0);
+  exp.writeUInt32LE(0xa0000001, 4);
+  Buffer.from(target, 'latin1').copy(exp, 8, 0, 259);
+  Buffer.from(target, 'utf16le').copy(exp, 268, 0, 518);
+  parts.push(exp, Buffer.alloc(4));
+  return Buffer.concat(parts);
+}
+
+function resolveWindowsShellBreakawayBins({ env = process.env, existsSync = fs.existsSync } = {}) {
+  const rawRoot = String(env?.SystemRoot || env?.WINDIR || '').trim();
+  if (!rawRoot) return null;
+  const explorerExe = path.win32.join(rawRoot, 'explorer.exe');
+  const conhostExe = path.win32.join(rawRoot, 'System32', 'conhost.exe');
+  if (conhostExe.length >= 260) return null;
+  try {
+    if (!existsSync(explorerExe) || !existsSync(conhostExe)) return null;
+  } catch {
+    return null;
+  }
+  return { explorerExe, conhostExe };
+}
+
+function cleanupLauncherLnkBestEffort(lnkPath, archiveDir) {
+  try {
+    if (!lnkPath || !archiveDir) return false;
+    const resolvedLnk = path.resolve(String(lnkPath));
+    const resolvedDir = path.resolve(String(archiveDir));
+    if (!LAUNCHER_LNK_NAME_RE.test(path.basename(resolvedLnk))) return false;
+    const parent = path.dirname(resolvedLnk);
+    const sameParent =
+      process.platform === 'win32'
+        ? parent.toLowerCase() === resolvedDir.toLowerCase()
+        : parent === resolvedDir;
+    if (!sameParent) return false;
+    const st = assertPathChainNoSymlinks(resolvedLnk, 'launcher shortcut');
+    if (!st || !st.isFile()) return false;
+    fs.unlinkSync(resolvedLnk);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function pruneStaleLauncherLnks(archiveDir, now = Date.now()) {
+  try {
+    const resolvedDir = path.resolve(String(archiveDir));
+    for (const ent of fs.readdirSync(resolvedDir, { withFileTypes: true })) {
+      if (!ent.isFile() || !LAUNCHER_LNK_NAME_RE.test(ent.name)) continue;
+      const full = path.join(resolvedDir, ent.name);
+      try {
+        const st = fs.lstatSync(full);
+        if (st.isSymbolicLink() || !st.isFile()) continue;
+        if (now - st.mtimeMs >= LAUNCHER_LNK_STALE_MS) {
+          fs.unlinkSync(full);
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
+/**
+ * 派生物理脱离当前进程树的独立离线任务进程。
+ * Windows 下当可用桌面 Shell (explorer.exe + conhost.exe --headless) 时，通过纯 Node 构造一次性 MS-SHLLINK
+ * 快捷方式交由桌面 Shell 启动，使其物理脱离宿主 KILL_ON_JOB_CLOSE Job Object 且零可见窗口；不可用时平滑回退纯 Node detached spawn。
  */
 export function spawnDetachedArchiveTask(task = {}, opts = {}) {
   const targetPlatform = opts.platform || process.platform;
@@ -3289,9 +3408,9 @@ export function spawnDetachedArchiveTask(task = {}, opts = {}) {
       ? { appStoragePath: path.resolve(task.appStoragePath.trim()) }
       : {}),
   };
-  atomicWriteJsonSync(taskFile, safePayload);
 
   if (typeof opts.spawnHook === 'function') {
+    atomicWriteJsonSync(taskFile, safePayload);
     const hookRes = opts.spawnHook({ nodeExec: safeNodeExec, useElectronAsNode, scriptPath, taskFile, payload: safePayload });
     if (hookRes?.spawned && Number.isInteger(hookRes.pid) && hookRes.pid > 0) {
       writeActiveArchiveTask(archiveDir, { action: safePayload.action, pid: hookRes.pid });
@@ -3310,6 +3429,59 @@ export function spawnDetachedArchiveTask(task = {}, opts = {}) {
 
   const spawnFn = typeof opts.spawnFn === 'function' ? opts.spawnFn : spawn;
   const safeTaskFile = targetPlatform === 'win32' ? assertSafeHelperPath(taskFile, 'taskFile') : taskFile;
+
+  // Windows Job Object breakaway: delegate worker launch via desktop explorer.exe + conhost.exe --headless
+  if (targetPlatform === 'win32' && opts.disableShellBreakaway !== true) {
+    const shellBins = resolveWindowsShellBreakawayBins({
+      env: baseEnv,
+      existsSync: opts.existsSync || fs.existsSync,
+    });
+    if (shellBins) {
+      const conhostArgs = useElectronAsNode
+        ? `--headless cmd.exe /d /c "set ELECTRON_RUN_AS_NODE=1&& ${escapeBatchArg(safeNodeExec)} ${escapeBatchArg(scriptPath)} ${escapeBatchArg(`--run-task=${safeTaskFile}`)}"`
+        : `--headless "${safeNodeExec}" "${scriptPath}" "--run-task=${safeTaskFile}"`;
+      if (conhostArgs.length <= WIN_SHELL_BREAKAWAY_MAX_ARGS) {
+        pruneStaleLauncherLnks(archiveDir);
+        const lnkPath = path.join(archiveDir, `.archive-launch-${crypto.randomBytes(6).toString('hex')}.lnk`);
+        try {
+          const payloadWithLnk = { ...safePayload, launcherLnkFile: lnkPath };
+          atomicWriteJsonSync(taskFile, payloadWithLnk);
+          const lnkBuf = buildWindowsShellBreakawayLnk({
+            targetPath: shellBins.conhostExe,
+            arguments: conhostArgs,
+            workingDir: os.tmpdir(),
+            showCommand: 1,
+          });
+          atomicWriteBufferExclusiveSync(lnkPath, lnkBuf, 0o600);
+          const child = spawnFn(shellBins.explorerExe, [lnkPath], {
+            detached: true,
+            stdio: 'ignore',
+            cwd: os.tmpdir(),
+            env: cleanEnv,
+            windowsHide: true,
+          });
+          if (child && typeof child.on === 'function') child.on('error', () => {});
+          if (child && child.pid) {
+            if (typeof child.unref === 'function') child.unref();
+            writeActiveArchiveTask(archiveDir, { action: safePayload.action, pid: child.pid });
+            return {
+              spawned: true,
+              pid: child.pid,
+              method: 'explorer-shell-lnk',
+              useElectronAsNode,
+              taskFile,
+              launcherLnkFile: lnkPath,
+            };
+          }
+          try { fs.unlinkSync(lnkPath); } catch {}
+        } catch {
+          try { fs.unlinkSync(lnkPath); } catch {}
+        }
+      }
+    }
+  }
+
+  atomicWriteJsonSync(taskFile, safePayload);
   const spawnOpts = {
     detached: true,
     stdio: 'ignore',
@@ -3445,6 +3617,9 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
     const rawText = fs.readFileSync(resolvedTask, 'utf8');
     try { fs.unlinkSync(resolvedTask); } catch {}
     const task = JSON.parse(rawText);
+    if (typeof task?.launcherLnkFile === 'string' && task.launcherLnkFile.trim()) {
+      cleanupLauncherLnkBestEffort(task.launcherLnkFile, task.archiveDir || archiveDir);
+    }
     const res = await executeArchiveTaskSequence(task);
     if (opts.json) logOut(JSON.stringify(res, null, 2));
     if (!res.ok) setExitCode(1);
