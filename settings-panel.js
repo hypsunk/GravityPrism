@@ -2364,7 +2364,7 @@
       const brandMark = mkEl('span', 'ag-cs-settings-brand-mark');
       sa(brandMark, 'aria-hidden', 'true');
       brandMark.innerHTML = renderObsidianPrismBrandSvg(20);
-      const brandTitle = ui.sectionTitle && /Obsidian Prism/i.test(ui.sectionTitle) ? ui.sectionTitle : 'Obsidian Prism';
+      const brandTitle = 'GravityPrism';
       const updBadge = mkEl('span', 'ag-cs-update-badge', '');
       sa(updBadge, 'data-ag-cs-update-badge', '1');
       setVis(updBadge, false);
@@ -2985,7 +2985,7 @@
           };
 
           const repoChip = mkChip(U('aboutRepoSyncTitle', 'Git'), 'data-ag-cs-repo-status');
-          const repoInfo = ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', `Obsidian Prism v${version}`), repoChip);
+          const repoInfo = ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', `GravityPrism v${version}`), repoChip);
           const syncBtn = mkB('ag-cs-repo-sync-btn', U('aboutRepoSyncBtn', 'Sync'), 'data-ag-cs-repo-sync');
           sa(syncBtn, 'data-tone', 'secondary');
 

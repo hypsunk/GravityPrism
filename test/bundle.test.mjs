@@ -446,7 +446,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(generalPanel.querySelector('#ag-cs-settings-sec'), null);
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
-    assert.equal(settingsSec.querySelector('h3')?.textContent, 'Obsidian Prism');
+    assert.equal(settingsSec.querySelector('h3')?.textContent, 'GravityPrism');
     assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v1.2.5');
     const brandMarkHtml = settingsSec.querySelector('.ag-cs-settings-brand-mark')?.innerHTML || '';
     assert.ok(

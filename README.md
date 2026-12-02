@@ -1,131 +1,147 @@
 <div align="center">
 
-<img src="assets/logo.svg" width="96" height="96" alt="GravityPrism Logo" />
+<img src="assets/screenshots/gp-hero.jpg" width="100%" alt="GravityPrism — Optical UI, Motion & Productivity Suite for Antigravity" />
+
+<br />
 
 # GravityPrism
 
-**Google Antigravity için özelleştirilmiş Obsidian Prism arayüz, tema ve üretkenlik paketi**
+**Optical Dark Graphite UI, Canvas Motion Physics & Productivity Suite for Antigravity**
 
-Koyu Grafit tema · Alt barda canlı `5h` / `7d` kota ve kompakt `c %` göstergesi · 7 animasyonlu Effort Slider · Cam yansımalı Gemini Spark · İkiz sohbet kartı & canlı ASCII arka plan · Tüm adımlarda inline Diff
-
-[**Türkçe**](./README.md) · [**English**](./README.en.md) · [**简体中文**](./README.zh-CN.md) · [**Değişiklik Günlüğü (CHANGELOG)**](./CHANGELOG.md)
+**English** · [Türkçe](./README.tr.md) · [Changelog](./CHANGELOG.md) · [Releases](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <img src="https://img.shields.io/badge/GravityPrism-v1.2.0-2563eb?style=flat-square" alt="GravityPrism v1.2.0" />
-  <img src="https://img.shields.io/badge/Base-Obsidian%20Prism%20v1.0.8--beta.3-0f172a?style=flat-square" alt="Base Version v1.0.8-beta.3" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=flat-square" alt="Platform" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
-  <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v1.2.5-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v1.2.5" /></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
+  <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6366f1?style=for-the-badge" alt="License: GPL-3.0" /></a>
 </p>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hero-dark.webp" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/hero-light.webp" />
-  <img src="assets/screenshots/hero-dark.webp" width="100%" alt="GravityPrism arayüz önizlemesi" />
-</picture>
-
-<sub>Önizleme görselleri kaynak proje Obsidian Prism'e aittir.</sub>
 
 </div>
 
-> **Bağımsızlık Bildirimi**
->
-> **Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.**
-> **GravityPrism** ([`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) temel alınarak özelleştirilmiştir) bağımsız bir açık kaynak projedir; Google LLC ile herhangi bir resmi bağı, sponsorluğu veya onayı yoktur.
+---
+
+## Workspace Overview
+
+GravityPrism elevates Antigravity with a layered **Dark Graphite** glass aesthetic, a `900px` twin-glass conversation layout, hover-reactive ASCII ambient backdrops, live pool telemetry, and zero-jank performance across single and split-pane workflows.
+
+<div align="center">
+  <img src="assets/screenshots/gp-workspace.png" width="100%" alt="GravityPrism Dark Graphite workspace with twin-glass chat card, live telemetry bar, and Overview panel" />
+</div>
+
+<br />
+
+| Surface | Design & Behavior |
+| :--- | :--- |
+| **Layered Dark Graphite** | Replaces harsh pitch-black surfaces with calibrated graphite elevation (`#121318` sidebar · `#16171D` shell · `#191B22` content · `#21232C` glass cards) plus **Daylight Crystal** & **Alabaster** light presets. |
+| **Twin-Glass 900px Layout** | Centers both the conversation stream and floating composer in matching specular glass cards with synchronized Overview panel alignment and unclipped Markdown tables. |
+| **4-Color Gemini Spark** | Hardware-composited 4-color prismatic Spark icon on Gemini & Orchestrator models, paired with unclipped full model names and symmetrical `28×28` icon pills. |
+| **Zero-Jank Typing & Hover** | Isolates composer input mutations, caches pointer walks, and guards dual-pane / floating composer frames so typing and sidebar navigation stay silky smooth. |
 
 ---
 
-## GravityPrism Özelleştirmeleri
+## Optical Motion, Effort Sliders & Live Telemetry
 
-Bu depo, [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism) `v1.0.8-beta.3` tabanı üzerine aşağıdaki özelleştirmeleri ekler:
+Choose from **7 animated HTML5 Canvas effort sliders** with real-time previews, monitor live **5-hour (`5h`)** and **7-day (`7d`)** remaining quota percentages directly on the composer bar, and track context fill in a frosted **512K WebGL2 liquid vial**.
 
-1. **Varsayılan İngilizce Arayüz ([`config.example.json`](./config.example.json)):**
-   - Varsayılan eklenti dili `en`, zorunlu Çince arayüz çevirisi (`hostLocalization`) ise `off` olarak ayarlandı.
-2. **Koyu Grafit Obsidian Paleti ([`style.css`](./style.css)):**
-   - Orijinal zift siyahı tonlar daha okunabilir **Koyu Grafit** paletine yükseltildi:
-     - Sol kenar çubuğu (`--sidebar`): `#121318`
-     - Ana arka plan (`--background` / `--shell`): `#16171D`
-     - İçerik alanı (`--content`): `#191B22`
-     - Kartlar / kutular (`--card` / `--muted`): `#21232C`
-     - Mesaj balonları & ikincil yüzeyler: `#20222B` / `#282B36`
-3. **Alt Bar Canlı Kota ve Kompakt Telemetri ([`vendor/pulse-dashboard/inline-fallback.js`](./vendor/pulse-dashboard/inline-fallback.js)):**
-   - Alt bara seçili model havuzuna göre canlı **5 saatlik (`5h`)** ve **haftalık (`7d`)** kalan kota yüzdeleri eklendi (reset süresi gösterilmez; kota `%35` altına indiğinde sarı, `%15` altına indiğinde kırmızı uyarı rengi alır, tıklandığında detay kartı açılır).
-   - `tok/s` hız etiketi alt bardan kaldırıldı; cache oranı **`c <yüzde>`** biçiminde sadeleştirildi.
-4. **Düzenlenmiş Composer Alt Çubuğu ([`style.css`](./style.css)):**
-   - Model seçici (`[data-testid="model-selector-trigger"]`) genişlik sınırı `max-width: 100%` yapılarak `Orchestrator Gemini 4 Neon High` gibi uzun model adlarının kırpılması (`...`) giderildi.
-   - İzin / **Turbo** butonu (`[data-testid="permissions-selector-trigger"]`) yazısı gizlenerek `28×28px` minimal simge hapına dönüştürüldü.
-   - **Record Audio** ve **Voice Live** butonları `28×28px` tema uyumlu yuvarlak hap stiline getirildi, iç ikonlar tam merkeze ve `6px` eşit boşlukla hizalandı.
-5. **Tüm Adımlarda Çalışan Sohbet İçi (Inline) Diff ([`vendor/inline-diff/inline-diff-client.js`](./vendor/inline-diff/inline-diff-client.js)):**
-   - Yalnızca Git deposu içindeki dosyalarla sınırlı kalmak yerine, adım etiketlerindeki `diffContext` (`cascadeId`, `stepIndex`) üzerinden Antigravity'nin dahili `getCodeActionDiff` servisiyle Git dışı ve `.gemini` dahil tüm adımların satır içi diff önizlemesi açılır.
-   - Eğer bir adımın diff verisi gerçekten yoksa hata kutusu göstermek yerine otomatik olarak Antigravity'nin kendi **Sidebar** diff/dosya görünümüne devreder.
-6. **7 Seçilebilir Animasyonlu Effort Slider + Canlı Ayar Önizlemesi ([`vendor/effort-slider/upstream-client.js`](./vendor/effort-slider/upstream-client.js), [`settings-panel.js`](./settings-panel.js)):**
-   - **Settings → Appearance → Obsidian Prism → Modules → Effort Slider Style** altında klasik kaydırıcıya ek olarak **7 animasyonlu HTML5 Canvas stili** canlı önizlemeyle seçilebilir: `Classic`, `Prism Beam`, `Ferrofluid`, `Gravity Well`, `Oscilloscope`, `Plasma Arc`, `Supernova` ve `Firefly Swarm`.
-7. **Google 4 Renkli Gemini Spark & İkiz Sohbet Kartı ([`animated-icons.js`](./animated-icons.js), [`style.css`](./style.css), [`host-workbench-enhancer.js`](./host-workbench-enhancer.js)):**
-   - Composer'daki 4 renkli Gemini ikonuna `view-box` kırpmalı ipeksi SMIL renk akışı ve cam yansıması parıltısı eklendi; menü sonrası takılan tooltip düzeltildi.
-   - Studio ana ekran kartı dikey ortalanıp composer genişliğine hizalandı; sohbet akışı composer ile aynı Koyu Grafit cam çerçeveye alındı, çevresinde hover-only canlı ASCII arka plan dalgası ve sağ Overview paneli açıkken composer ile senkron kayma sağlandı.
-   - Sohbet geçişlerinde otomatik en alta kaydırma ve açık `Worked for` / `Thinking` kutularında manuel müdahaleye saygılı sticky-bottom otomatik takip eklendi.
+<div align="center">
+  <img src="assets/screenshots/gp-composer-effort.png" width="92%" alt="GravityPrism Model Selector, Supernova Canvas Effort Slider, 4-color Gemini Spark, and live 5h/7d telemetry" />
+</div>
+
+- **7 Selectable Canvas Effort Sliders:** `Classic`, `Prism Beam`, `Ferrofluid`, `Gravity Well`, `Oscilloscope`, `Plasma Arc`, `Supernova`, and `Firefly Swarm` — switchable with live previews inside Settings.
+- **Color-Coded Live Pool Quota:** Compact `c %` cache readout alongside live `5h` and `7d` quota gauges that automatically shift to amber below `35%` and crimson below `15%`, expanding into a pool breakdown on click.
+- **Per-Model Effort Memory:** Remembers your preferred reasoning effort level independently for every model and Orchestrator profile.
 
 ---
 
-## Kurulum
+## Persistent Project Pinning, Hiding & Control Center
 
-### Tek Tık Windows Kurulum Uygulaması (Önerilen)
+Organize busy workspaces effortlessly without touching Antigravity's internal storage, and tune every visual, motion, and utility module from a single collapsible Control Center inside **Settings → Appearance → GravityPrism**.
 
-- [Releases](https://github.com/hypsunk/GravityPrism/releases) sayfasından **`gravity-prism-installer.exe`** dosyasını indirip çalıştırabilirsiniz (kendi `.exe` paketinizi derlemek için `npm run build:installer` komutunu kullanabilirsiniz).
+<table>
+  <tr>
+    <td width="35%" align="center" valign="top">
+      <img src="assets/screenshots/gp-sidebar-pin.png" width="100%" alt="GravityPrism Sidebar Project Pin, Hide, and Hidden Projects glass popover" />
+      <br />
+      <sub><b>Persistent Pin, Hide &amp; Drag-and-Drop</b></sub>
+    </td>
+    <td width="65%" align="center" valign="top">
+      <img src="assets/screenshots/gp-settings-modules.png" width="100%" alt="GravityPrism Control Center with 7 animated Effort Slider previews and module toggles" />
+      <br />
+      <sub><b>GravityPrism Control Center &amp; Live Slider Preview</b></sub>
+    </td>
+  </tr>
+</table>
 
-### Kaynaktan Kurulum
+- **Pin & Collapse Cleanly:** Pin favorite projects to the top of the sidebar with native expand/collapse and child conversations preserved; unpinning restores their exact original position.
+- **0px Virtualized Hiding & Smooth Drag:** Hide unused projects with zero layout gaps, restore individually or all at once via the `👁 N` glass popover, and reorder projects smoothly with a floating drag ghost. State persists atomically in the plugin's own `sidebar-projects.json`.
+- **Universal Inline Diff:** Preview unified diffs directly inside chat steps for **both Git and non-Git / `.gemini` files** via `getCodeActionDiff`, with automatic sidebar fallback when no diff payload exists.
+- **Omni Media & Workspace Tools:** Streamed previews for PDF, SVG, CSV, and video files, automatic long code-block folding, conversation outline navigator, smooth typing caret, and `/btw` context menu.
 
-> Ön koşul: Sistemde **Node.js `>= 22.0.0`** kurulu olmalıdır.
+---
+
+## Installation
+
+### Windows One-Click Installer (Recommended)
+
+Download **`gravity-prism-installer.exe`** from the [**Latest Release**](https://github.com/hypsunk/GravityPrism/releases/latest) page and run it. Integrity hashes are published in `SHA256SUMS.txt` alongside each release.
+
+### Install from Source
+
+> Prerequisite: **Node.js `>= 22.0.0`**
 
 ```bash
 git clone https://github.com/hypsunk/GravityPrism.git
 cd GravityPrism
 
-# Eklentiyi ~/.gemini/config/plugins/obsidian-prism konumuna kur ve arka plan servisini başlat
+# Install plugin into ~/.gemini/config/plugins/obsidian-prism and start daemon
 npm run install:plugin
 
-# Kurulum ve arka plan servisi durumunu doğrula
+# Verify installation and daemon status
 node tools/install-plugin.cjs --status
 ```
 
-Kurulum sonrasında Antigravity içinde **Settings → Appearance → Obsidian Prism** bölümünden tema, animasyon, maskot ve modül ayarlarını özelleştirebilirsiniz.
+Open **Settings → Appearance → GravityPrism** inside Antigravity to customize themes, effort sliders, telemetry, and workspace modules.
 
-### Kaldırma
+### Uninstall
 
 ```bash
 npm run remove
 ```
 
-### Upstream Güncellemelerini Takip Etme
+### Build Windows Installer Locally
 
 ```bash
-git remote -v
-# upstream  https://github.com/RMvdesi/obsidian-prism.git
-git fetch upstream
+npm run build:installer
 ```
 
 ---
 
-## Temel Obsidian Prism (`v1.0.8-beta.3`) Özellikleri
+## Color Palette Reference
 
-- **4 Hazır Tema & Koyu Aura Presetleri:** Koyu (*Obsidian / Koyu Grafit*, *Warm*) ve açık (*Crystal*, *Alabaster*) temalar ile `darkAura` / `darkAuraStyle` ayarları.
-- **8 Dil Desteği:** `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `es`, `fr`, `de` tam arayüz desteği.
-- **512K Bağlam (Context) Tüpü:** WebGL2 sıvı efektli bağlam göstergesi, katman kırılımı ve kota tahmini.
-- **Akıl Yürütme (Effort) Kaydırıcısı & 3D Periyodik Tablo Seçici:** Model menüsünde seviye kaydırıcısı, Orchestrator kristal barı ve uzun basımla açılan 3D WebGL2 periyodik tablo model seçici.
-- **Omni Görüntüleyici, Split View & Çalışma Alanı:** Çoklu bölme (Split View) uyumu, büyük video/PDF/CSV/SVG akışlı önizleme, uzun kod bloklarını katlama, konuşma taslağı (outline) ve sağ tık `/btw` menüsü.
-- **Antivirüs Dostu Kurulum & Bellek Koruması:** Kaspersky/WMI/PowerShell engellerinden arındırılmış hızlı Windows kurulumu, `language_server` bellek koruması ve yerel arşiv çalışma tezgâhı.
+| Token | Hex | Surface |
+| :--- | :--- | :--- |
+| `--sidebar` | `#121318` | Left navigation & projects rail |
+| `--background` | `#16171D` | Main window & workspace shell |
+| `--content` | `#191B22` | Secondary panels & split views |
+| `--card` / `--muted` | `#21232C` | Floating chat card, composer & dialogs |
+| `--bubble` / `--elevated` | `#20222B` · `#282B36` | User message bubbles & elevated surfaces |
 
 ---
 
-## Lisans ve Atıf
+## License
 
-> Built upon [Obsidian Prism](https://github.com/RMvdesi/obsidian-prism) by [@RMvdesi](https://github.com/RMvdesi), licensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Upstream component notices are preserved in `NOTICE` and `THIRD_PARTY_NOTICES.md`.
+GravityPrism is free and open-source software distributed under the **[GNU General Public License v3.0 (`GPL-3.0-only`)](./LICENSE)**.
 
-- Bu proje **[GNU General Public License v3.0 (`GPL-3.0-only`)](./LICENSE)** lisansı altındadır.
-- Kaynak atıf ve üçüncü parti bildirimleri [`NOTICE`](./NOTICE) ve [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) dosyalarında korunmaktadır.
-- Diğer dillerdeki özgün belgeler: [English](./README.en.md) · [简体中文](./README.zh-CN.md).
+<details>
+<summary>Open-Source Notices &amp; Independent Project Disclaimer</summary>
 
-### Üçüncü Parti Açık Kaynak Atıfları (Upstream Credits)
+<br />
+
+> GravityPrism is an independent open-source project and is not affiliated with or endorsed by Google LLC.
+> Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.
+
+Full copyright, attribution, and third-party component notices are preserved in [`NOTICE`](./NOTICE) and [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md):
 
 1. [0DNANCY/agy-claude-style](https://github.com/0DNANCY/agy-claude-style) (`MIT`)
 2. [ATtacK030130/antigrative-dashboard](https://github.com/ATtacK030130/antigrative-dashboard) (`MIT`)
@@ -136,3 +152,5 @@ git fetch upstream
 7. [mobius/dsh-performance-slider](https://github.com/mobius/dsh-performance-slider)
 8. [claudenoshujin/claude-web](https://github.com/claudenoshujin/claude-web)
 9. [wp3171216237/dsh-TUI](https://github.com/wp3171216237/dsh-TUI) (`MIT`)
+
+</details>
