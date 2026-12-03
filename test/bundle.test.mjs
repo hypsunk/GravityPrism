@@ -3217,9 +3217,17 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     'vendor/thought-translator/thought-settings-ui.js must not appear in cdp.RUNTIME_PARTS'
   );
   const cacheStatsBeforeWarm = cdp.getBundleCacheStats();
-  const tWarm0 = performance.now();
-  const expr2 = cdp.buildInjectExpression({ palette: 'warm', motionLevel: 'subtle', accentTone: 'iris' });
-  const warmElapsed = performance.now() - tWarm0;
+  // Take best-of-3 distinct warm configs (all verified 0 cache misses below) so a single
+  // GC/AV-scan pause on shared Windows/macOS CI VMs cannot cause a false failure, while
+  // any accidental full-compile regression (~800ms+/call) still fails reliably.
+  let expr2 = '';
+  let warmElapsed = Infinity;
+  for (const tone of ['amber', 'mono', 'iris']) {
+    const tWarm0 = performance.now();
+    expr2 = cdp.buildInjectExpression({ palette: 'warm', motionLevel: 'subtle', accentTone: tone });
+    const dt = performance.now() - tWarm0;
+    if (dt < warmElapsed) warmElapsed = dt;
+  }
   const cacheStatsAfterWarm = cdp.getBundleCacheStats();
   // Deterministic verification that warm config rebuild reuses the compiled template cache
   // without re-running unified compilation, JS mangling, or CSS minification.

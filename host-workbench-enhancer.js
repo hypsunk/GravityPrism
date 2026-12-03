@@ -1840,6 +1840,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       const origCh = vp.clientHeight || 0;
       if (origTop <= 20) return true;
       const origAtBottom = Math.max(0, origSh - origCh) - origTop <= 28;
+      if (!origAtBottom) cancelOpenScroll();
       let stopped = false;
       const timers = [];
       const stopGuard = () => {

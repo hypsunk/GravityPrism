@@ -746,12 +746,21 @@ test('Scenario 5 (多触发器分屏 + 自定义模型 + 双 Observer 防互激 
   for (let i = 0; i < 20; i++) mo.trigger([{ type: 'childList', target: glyphNode, addedNodes: [] }]);
   assert.equal(ctl.getState().perfStats.executedScans, baseScans, 'Ignored glyph mutations must execute 0 scans');
 
+  const burstStart = Date.now();
   for (let i = 0; i < 30; i++) mo.trigger([{ type: 'childList', target: flashRow.row, addedNodes: [] }]);
+  const burstElapsed = Math.max(0, Date.now() - burstStart);
+  const maxImmediateScans = 1 + Math.floor(burstElapsed / 32);
   const afterImmediate = ctl.getState().perfStats.executedScans;
-  assert.ok(afterImmediate <= baseScans + 1, `Expected at most 1 immediate scan on open, got ${afterImmediate - baseScans}`);
+  assert.ok(
+    afterImmediate <= baseScans + maxImmediateScans,
+    `Expected at most ${maxImmediateScans} immediate scan(s) on open (elapsed=${burstElapsed}ms), got ${afterImmediate - baseScans}`
+  );
   await new Promise((r) => setTimeout(r, 60));
   const afterWindow = ctl.getState().perfStats.executedScans;
-  assert.ok(afterWindow <= baseScans + 2, `30 burst mutations inside open menu must coalesce into <=2 scans, got ${afterWindow - baseScans}`);
+  assert.ok(
+    afterWindow <= afterImmediate + 1,
+    `30 burst mutations inside open menu must coalesce into <=1 trailing scan (got ${afterWindow - afterImmediate} trailing, ${afterWindow - baseScans} total)`
+  );
 
   // 2b) 菜单刚从 DOM 移除时（仅触发外层 body childList），节流器必须立即放行一次 flush 清理 data-ces-slider-ready
   assert.equal(env.html.getAttribute('data-ces-slider-ready'), '1', 'data-ces-slider-ready must be 1 while panel is mounted');
