@@ -802,7 +802,7 @@ test('Task 3: Enforces MAX_CONCURRENCY=3 LIFO/priority semaphore, cancels unstar
     const p7 = svc.translateThought({ text: 'Analyzing Block-G execution path in detail now.', priority: 5, requestId: 'rG' });
     const p6 = svc.translateThought({ text: 'Analyzing Block-F execution path in detail now.', priority: 25, requestId: 'rF' });
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitUntil(() => gates.length === 3 && svc.getQueueStats().queued === 4, 2000, 10);
     assert.equal(peakFetches, 3, 'Must cap concurrent upstream requests at MAX_CONCURRENCY = 3');
     assert.equal(svc.getQueueStats().queued, 4);
 
@@ -814,10 +814,16 @@ test('Task 3: Enforces MAX_CONCURRENCY=3 LIFO/priority semaphore, cancels unstar
     assert.equal(svc.getQueueStats().queued, 3);
 
     // Release slots one by one: F (prio 25) -> G (prio 5, newer LIFO) -> E (prio 5, older)
-    while (gates.length) {
+    let released = 0;
+    while (released < 6) {
+      const ready = await waitUntil(() => gates.length > 0, 2000, 10);
+      assert.equal(ready, true, `Timed out waiting for upstream gate #${released + 1}`);
       const release = gates.shift();
       release();
-      await new Promise((r) => setTimeout(r, 15));
+      released++;
+      if (released < 4) {
+        await waitUntil(() => gates.length >= 3, 2000, 10);
+      }
     }
 
     const [resA, resB, resC, resE, resG, resF] = await Promise.all([p1, p2, p3, p5, p7, p6]);

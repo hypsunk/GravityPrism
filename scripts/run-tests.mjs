@@ -49,10 +49,32 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-const concurrency = Math.min(4, Math.max(2, typeof os.availableParallelism === 'function' ? os.availableParallelism() : 4));
-const res = spawnSync(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...files], {
+const avail = typeof os.availableParallelism === 'function' ? os.availableParallelism() : 4;
+const concurrency = process.platform === 'darwin'
+  ? Math.min(2, Math.max(1, avail - 1))
+  : Math.min(4, Math.max(2, avail));
+
+// On macOS, macos-installer.test.mjs invokes multi-threaded universal `swiftc -O`
+// (arm64 + x86_64) which saturates small CI VMs and starves tight timer assertions
+// in concurrent JS unit suites. Run it isolated after the parallel batch.
+const macHeavyRel = path.join('test', 'macos-installer.test.mjs');
+const isolateMacInstaller = process.platform === 'darwin' && files.length > 1 && files.includes(macHeavyRel);
+const primaryFiles = isolateMacInstaller ? files.filter((f) => f !== macHeavyRel) : files;
+
+const res = spawnSync(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...primaryFiles], {
   cwd: ROOT,
   stdio: 'inherit',
 });
+if ((res.status ?? 1) !== 0) {
+  process.exit(res.status ?? 1);
+}
 
-process.exit(res.status ?? 1);
+if (isolateMacInstaller) {
+  const macRes = spawnSync(process.execPath, ['--test', '--test-concurrency=1', macHeavyRel], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+  process.exit(macRes.status ?? 1);
+}
+
+process.exit(0);
