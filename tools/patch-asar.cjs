@@ -282,8 +282,9 @@ function repackAsarTree(node, origPayload, currentPath, replacements, outChunks,
     if (child && child.files) {
       repackAsarTree(child, origPayload, relPath, replacements, outChunks, state);
     } else if (child && !child.unpacked && child.offset !== undefined && typeof child.size === "number") {
+      const isReplaced = replacements.has(relPath);
       let fileBuf;
-      if (replacements.has(relPath)) {
+      if (isReplaced) {
         fileBuf = replacements.get(relPath);
       } else {
         const oldOffset = Number(child.offset);
@@ -291,7 +292,7 @@ function repackAsarTree(node, origPayload, currentPath, replacements, outChunks,
       }
       child.offset = String(state.offset);
       child.size = fileBuf.length;
-      if (child.integrity) {
+      if (isReplaced && child.integrity) {
         child.integrity = computeIntegrity(fileBuf, child.integrity.blockSize || 4194304);
       }
       outChunks.push(fileBuf);
@@ -367,8 +368,9 @@ function readPreloadFromAsar(asarPath) {
   return { rawAsar, header, payload, preloadEntry, preloadText: text };
 }
 
-function rebuildAsarWithPreload(asarPath, nextPreloadText) {
-  const { header, payload } = readPreloadFromAsar(asarPath);
+function rebuildAsarWithPreload(asarPath, nextPreloadText, parsedOpt = null) {
+  const { header, payload } =
+    parsedOpt && parsedOpt.header && parsedOpt.payload ? parsedOpt : readPreloadFromAsar(asarPath);
   const nextBuf = Buffer.from(nextPreloadText, "utf8");
   const replacements = new Map([["dist/preload.js", nextBuf]]);
   const outChunks = [];
@@ -461,10 +463,10 @@ function writeFileAtomicallySync(filePath, data, encoding) {
   }
 }
 
-function ensureInitialBackup(asarPath) {
+function ensureInitialBackup(asarPath, preloadTextOpt = null) {
   const bakPath = getBackupPath(asarPath);
   if (fs.existsSync(bakPath)) return { created: false, backupPath: bakPath };
-  const { preloadText } = readPreloadFromAsar(asarPath);
+  const preloadText = typeof preloadTextOpt === "string" ? preloadTextOpt : readPreloadFromAsar(asarPath).preloadText;
   if (preloadText.includes(PATCH_START_MARKER) || preloadText.includes(LEGACY_PATCH_START_MARKER)) {
     return { created: false, backupPath: bakPath };
   }
@@ -760,7 +762,15 @@ async function runDeferredSwapDaemon(metaFilePath) {
     mode === "install"
       ? meta.injectExpr || extractInjectExprFromAsarIfPresent(stagedPath) || ""
       : "";
-  const cachedRemoveExpr = meta.removeExpr || FALLBACK_REMOVE_EXPRESSION;
+  const cachedRemoveExpr =
+    meta.removeExpr ||
+    (() => {
+      try {
+        return getCdp().REMOVE_EXPRESSION;
+      } catch {
+        return LEGACY_ONLY_CLEANUP_EXPRESSION;
+      }
+    })();
 
   const sessions = new Map();
 
@@ -1040,10 +1050,13 @@ function patchAsarFile(asarPath, opts = {}) {
   }
   const removedLegacyStaged = cleanupLegacyAgcsStagedFiles(resolved);
   const injectExpr = opts.injectExpr || getCdp().buildInjectExpression(opts.config);
-  const backup = opts.skipBackup ? { created: false, backupPath: getBackupPath(resolved) } : ensureInitialBackup(resolved);
-  const { preloadText } = readPreloadFromAsar(resolved);
+  const parsed = readPreloadFromAsar(resolved);
+  const { preloadText } = parsed;
+  const backup = opts.skipBackup
+    ? { created: false, backupPath: getBackupPath(resolved) }
+    : ensureInitialBackup(resolved, preloadText);
   const nextPreload = patchPreloadContent(preloadText, injectExpr);
-  const outBuf = rebuildAsarWithPreload(resolved, nextPreload);
+  const outBuf = rebuildAsarWithPreload(resolved, nextPreload, parsed);
   const writeRes = writeBufferAtomically(resolved, outBuf, {
     ...opts,
     mode: "install",
@@ -1070,7 +1083,8 @@ function restoreAsarFile(asarPath, opts = {}) {
     cleanupStagedArtifacts(resolved);
     throw new Error(`未找到目标 app.asar: ${resolved}`);
   }
-  const { preloadText } = readPreloadFromAsar(resolved);
+  const parsed = readPreloadFromAsar(resolved);
+  const { preloadText } = parsed;
   if (!preloadText.includes(PATCH_START_MARKER) && !preloadText.includes(LEGACY_PATCH_START_MARKER)) {
     cleanupStagedArtifacts(resolved);
     return {
@@ -1084,7 +1098,7 @@ function restoreAsarFile(asarPath, opts = {}) {
     };
   }
   const cleanPreload = unpatchPreloadContent(preloadText);
-  const outBuf = rebuildAsarWithPreload(resolved, cleanPreload);
+  const outBuf = rebuildAsarWithPreload(resolved, cleanPreload, parsed);
   const writeRes = writeBufferAtomically(resolved, outBuf, {
     ...opts,
     mode: "restore",
@@ -1110,7 +1124,8 @@ function cleanLegacyAsar(asarPath, opts = {}) {
   if (!fs.existsSync(resolved)) {
     throw new Error(`未找到目标 app.asar: ${resolved}`);
   }
-  const { preloadText, rawAsar } = readPreloadFromAsar(resolved);
+  const parsed = readPreloadFromAsar(resolved);
+  const { preloadText, rawAsar } = parsed;
   const hadLegacyBlock = preloadText.includes(LEGACY_PATCH_START_MARKER);
   if (!hadLegacyBlock) {
     // 磁盘 app.asar 不含旧版块：零覆写，仅在不运行时核验汉化指纹
@@ -1131,7 +1146,7 @@ function cleanLegacyAsar(asarPath, opts = {}) {
   }
 
   const strippedPreload = stripMarkerBlock(preloadText, LEGACY_PATCH_START_MARKER, LEGACY_PATCH_END_MARKER);
-  const outBuf = rebuildAsarWithPreload(resolved, strippedPreload);
+  const outBuf = rebuildAsarWithPreload(resolved, strippedPreload, parsed);
   const writeRes = writeBufferAtomically(resolved, outBuf, {
     ...opts,
     mode: "clean-legacy",

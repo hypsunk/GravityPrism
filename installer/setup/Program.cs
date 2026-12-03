@@ -1258,7 +1258,7 @@ namespace AgyClaudeStyle.Installer
                     if (!string.IsNullOrEmpty(workDir) && Directory.Exists(workDir))
                     {
                         string legacyPidFile = Path.Combine(workDir, ".watch.pid");
-                        if (File.Exists(legacyPidFile))
+                        if (File.Exists(legacyPidFile) && !CdpHelper.IsUnsafeReparsePoint(legacyPidFile))
                         {
                             int pid;
                             if (int.TryParse(File.ReadAllText(legacyPidFile, Encoding.UTF8).Trim(), out pid) &&
@@ -1271,22 +1271,43 @@ namespace AgyClaudeStyle.Installer
                                     {
                                         if (!p.HasExited && string.Equals(p.ProcessName, "node", StringComparison.OrdinalIgnoreCase))
                                         {
-                                            p.Kill();
-                                            p.WaitForExit(1500);
-                                            if (log != null)
+                                            bool denied;
+                                            string cmd = (CdpHelper.QueryProcessCommandLineFast(pid, out denied) ?? "")
+                                                .Replace('\\', '/')
+                                                .ToLowerInvariant();
+                                            bool isLegacyPrismNode = !denied && !string.IsNullOrEmpty(cmd) &&
+                                                (cmd.Contains("agy-claude-style") ||
+                                                 cmd.Contains("obsidian-prism") ||
+                                                 cmd.Contains("antigravity-prism") ||
+                                                 cmd.Contains("sidecars/daemon/main.mjs") ||
+                                                 cmd.Contains("watch.js") ||
+                                                 (cmd.Contains("inject.js") && cmd.Contains("--watch")));
+                                            if (isLegacyPrismNode)
                                             {
-                                                log(InstallerI18n.TrFormat(
-                                                    "已停止旧版脚本守护进程 (PID {0})",
-                                                    "Stopped legacy script watcher (PID {0})",
-                                                    pid
-                                                ));
+                                                p.Kill();
+                                                p.WaitForExit(1500);
+                                                if (log != null)
+                                                {
+                                                    log(InstallerI18n.TrFormat(
+                                                        "已停止旧版脚本守护进程 (PID {0})",
+                                                        "Stopped legacy script watcher (PID {0})",
+                                                        pid
+                                                    ));
+                                                }
                                             }
                                         }
                                     }
                                 }
                                 catch { }
                             }
-                            try { File.Delete(legacyPidFile); } catch { }
+                            try
+                            {
+                                if (File.Exists(legacyPidFile) && !CdpHelper.IsUnsafeReparsePoint(legacyPidFile))
+                                {
+                                    File.Delete(legacyPidFile);
+                                }
+                            }
+                            catch { }
                         }
                     }
                 }
@@ -1422,7 +1443,7 @@ namespace AgyClaudeStyle.Installer
                     ),
                     RegistryValueKind.String
                 );
-                key.SetValue("DisplayVersion", version ?? "1.2.7", RegistryValueKind.String);
+                key.SetValue("DisplayVersion", version ?? "2.0.0", RegistryValueKind.String);
                 key.SetValue("Publisher", "Obsidian Prism Contributors", RegistryValueKind.String);
                 key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                 key.SetValue("DisplayIcon", exePath + ",0", RegistryValueKind.String);
@@ -2234,7 +2255,7 @@ namespace AgyClaudeStyle.Installer
                 {
                     try
                     {
-                        Process.Start(psi);
+                        using (Process.Start(psi)) { }
                         watcherStarted = true;
                         break;
                     }
@@ -2558,13 +2579,19 @@ namespace AgyClaudeStyle.Installer
             string manifestPath = Path.Combine(installDir, "manifest.json");
             if (File.Exists(manifestPath))
             {
-                try { removeExpr = PluginManifest.Load(installDir).RemoveExpression; } catch { }
                 try
                 {
                     Dictionary<string, object> rawDisk = MiniJson.ParseObject(File.ReadAllText(manifestPath, Encoding.UTF8));
-                    if (rawDisk != null && rawDisk.ContainsKey("swarmI18nRemoveExpression"))
+                    if (rawDisk != null)
                     {
-                        swarmRemoveExpr = rawDisk["swarmI18nRemoveExpression"] as string;
+                        if (rawDisk.ContainsKey("removeExpression"))
+                        {
+                            removeExpr = rawDisk["removeExpression"] as string;
+                        }
+                        if (rawDisk.ContainsKey("swarmI18nRemoveExpression"))
+                        {
+                            swarmRemoveExpr = rawDisk["swarmI18nRemoveExpression"] as string;
+                        }
                     }
                 }
                 catch { }
@@ -2986,6 +3013,14 @@ namespace AgyClaudeStyle.Installer
         private string _antigravityExe;
         private bool _selfDeleteOnClose;
         private bool _busy;
+        private readonly List<Font> _ownedFonts = new List<Font>();
+        private Icon _ownedIcon;
+
+        private Font TrackFont(Font font)
+        {
+            if (font != null) _ownedFonts.Add(font);
+            return font;
+        }
 
         public InstallerForm(InstallerOptions opts)
         {
@@ -3000,10 +3035,10 @@ namespace AgyClaudeStyle.Installer
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            Font = new Font(uiFontFamily, 9.5f, FontStyle.Regular);
+            Font = TrackFont(new Font(uiFontFamily, 9.5f, FontStyle.Regular));
             ClientSize = new Size(588, 464);
             BackColor = Color.FromArgb(244, 247, 251);
-            try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
+            try { _ownedIcon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); if (_ownedIcon != null) Icon = _ownedIcon; } catch { }
 
             Panel header = new Panel();
             header.Dock = DockStyle.Top;
@@ -3015,7 +3050,7 @@ namespace AgyClaudeStyle.Installer
             _titleLabel.UseMnemonic = false;
             _titleLabel.Text = InstallerI18n.Tr("Obsidian Prism · 黑曜棱镜安装器", "Obsidian Prism Installer");
             _titleLabel.ForeColor = Color.FromArgb(248, 250, 252);
-            _titleLabel.Font = new Font(uiFontFamily, 13.5f, FontStyle.Bold);
+            _titleLabel.Font = TrackFont(new Font(uiFontFamily, 13.5f, FontStyle.Bold));
             _titleLabel.AutoSize = true;
             _titleLabel.Location = new Point(20, 14);
 
@@ -3026,7 +3061,7 @@ namespace AgyClaudeStyle.Installer
                 "Theme, motion, context telemetry & thought translation suite for Antigravity"
             );
             _subtitleLabel.ForeColor = Color.FromArgb(96, 165, 250);
-            _subtitleLabel.Font = new Font(uiFontFamily, 9f, FontStyle.Regular);
+            _subtitleLabel.Font = TrackFont(new Font(uiFontFamily, 9f, FontStyle.Regular));
             _subtitleLabel.AutoSize = true;
             _subtitleLabel.Location = new Point(21, 46);
 
@@ -3046,7 +3081,7 @@ namespace AgyClaudeStyle.Installer
                 ? InstallerI18n.Tr("准备卸载并恢复原版界面...", "Preparing to uninstall & restore native UI...")
                 : InstallerI18n.Tr("正在检测本地 Antigravity 环境...", "Detecting local Antigravity environment...");
             _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
-            _statusHeadline.Font = new Font(uiFontFamily, 11f, FontStyle.Bold);
+            _statusHeadline.Font = TrackFont(new Font(uiFontFamily, 11f, FontStyle.Bold));
             _statusHeadline.Location = new Point(14, 12);
             _statusHeadline.Size = new Size(520, 26);
 
@@ -3069,7 +3104,7 @@ namespace AgyClaudeStyle.Installer
             _metaLabel.UseMnemonic = false;
             _metaLabel.Text = InstallerI18n.Tr("插件目录: ", "Plugin dir: ") + _activePluginDir;
             _metaLabel.ForeColor = Color.FromArgb(120, 113, 108);
-            _metaLabel.Font = new Font(uiFontFamily, 8.2f, FontStyle.Regular);
+            _metaLabel.Font = TrackFont(new Font(uiFontFamily, 8.2f, FontStyle.Regular));
             _metaLabel.Location = new Point(14, 90);
             _metaLabel.Size = new Size(520, 20);
             _metaLabel.AutoEllipsis = true;
@@ -3095,7 +3130,7 @@ namespace AgyClaudeStyle.Installer
             _logBox.ScrollBars = ScrollBars.Vertical;
             _logBox.BackColor = Color.FromArgb(252, 251, 249);
             _logBox.ForeColor = Color.FromArgb(41, 37, 36);
-            _logBox.Font = new Font("Consolas", 8.8f, FontStyle.Regular);
+            _logBox.Font = TrackFont(new Font("Consolas", 8.8f, FontStyle.Regular));
             Controls.Add(_logBox);
 
             _uninstallBtn = new Button();
@@ -3121,7 +3156,10 @@ namespace AgyClaudeStyle.Installer
                     string targetDir = (!string.IsNullOrEmpty(_activePluginDir) && Directory.Exists(_activePluginDir))
                         ? _activePluginDir
                         : _activeInstallDir;
-                    if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir)) Process.Start("explorer.exe", targetDir);
+                    if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir))
+                    {
+                        using (Process.Start("explorer.exe", "\"" + targetDir + "\"")) { }
+                    }
                 }
                 catch { }
             };
@@ -3135,7 +3173,7 @@ namespace AgyClaudeStyle.Installer
             _installBtn.Enabled = false;
             _installBtn.FlatStyle = FlatStyle.Flat;
             _installBtn.FlatAppearance.BorderSize = 0;
-            _installBtn.Font = new Font(uiFontFamily, 9.5f, FontStyle.Bold);
+            _installBtn.Font = TrackFont(new Font(uiFontFamily, 9.5f, FontStyle.Bold));
             _installBtn.Cursor = Cursors.Hand;
             _installBtn.Click += async (s, e) => await ExecuteInstallAsync();
 
@@ -3154,7 +3192,8 @@ namespace AgyClaudeStyle.Installer
                     {
                         ProcessStartInfo lpsi = new ProcessStartInfo(_antigravityExe, CdpHelper.CdpOptInFlag);
                         lpsi.UseShellExecute = false;
-                        Process.Start(lpsi);
+                        lpsi.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE");
+                        using (Process.Start(lpsi)) { }
                     }
                 }
                 catch { }
@@ -3405,16 +3444,13 @@ namespace AgyClaudeStyle.Installer
                 _statusHeadline.ForeColor = Color.FromArgb(21, 128, 61);
                 _statusDetail.Text = res.Detail;
                 _metaLabel.Text = InstallerI18n.Tr("配置: ", "Config: ") + res.ConfigSummary;
-                _openDirBtn.Enabled = (!string.IsNullOrEmpty(_activePluginDir) && Directory.Exists(_activePluginDir)) || Directory.Exists(_activeInstallDir);
-                _uninstallBtn.Enabled = true;
+                bool canOpenDir = (!string.IsNullOrEmpty(_activePluginDir) && Directory.Exists(_activePluginDir)) || Directory.Exists(_activeInstallDir);
                 bool showLaunch = (!string.IsNullOrEmpty(_antigravityExe) && res.InjectedPages.Count == 0 && !res.BareHostDetected);
                 _launchAgBtn.Visible = showLaunch;
-                _launchAgBtn.Enabled = showLaunch;
                 _installBtn.Visible = !showLaunch;
                 if (!showLaunch)
                 {
                     _installBtn.Text = InstallerI18n.Tr("重新安装", "Reinstall");
-                    _installBtn.Enabled = true;
                 }
                 _closeBtn.Text = InstallerI18n.Tr("完成并关闭", "Done & Close");
                 AcceptButton = _closeBtn;
@@ -3425,7 +3461,7 @@ namespace AgyClaudeStyle.Installer
                     Environment.GetEnvironmentVariable("PRISM_NO_RELAUNCH_PROMPT") != "1" &&
                     Environment.GetEnvironmentVariable("AG_PRISM_NO_RELAUNCH_PROMPT") != "1")
                 {
-                    BareHostProcessInfo bareHost = CdpHelper.FindBareAntigravityMainProcess();
+                    BareHostProcessInfo bareHost = await Task.Run(() => CdpHelper.FindBareAntigravityMainProcess());
                     if (bareHost != null)
                     {
                         DialogResult relaunchDr = MessageBox.Show(
@@ -3442,15 +3478,17 @@ namespace AgyClaudeStyle.Installer
                             MessageBoxButtons.YesNo,
                             MessageBoxIcon.Question
                         );
-                        CdpHelper.RecordPromptedForHost(
+                        string relaunchDecision = relaunchDr == DialogResult.Yes ? "yes" : "no";
+                        await Task.Run(() => CdpHelper.RecordPromptedForHost(
                             bareHost.Pid,
                             bareHost.StartTimeMs,
-                            relaunchDr == DialogResult.Yes ? "yes" : "no",
+                            relaunchDecision,
                             res.InstallDir,
                             res.PluginDir
-                        );
+                        ));
                         if (relaunchDr == DialogResult.Yes)
                         {
+                            SetButtonsEnabled(false);
                             _statusHeadline.Text = InstallerI18n.Tr(
                                 "正在带参重新打开 Antigravity 并激活界面...",
                                 "Relaunching Antigravity with CDP enabled..."
@@ -3492,6 +3530,13 @@ namespace AgyClaudeStyle.Installer
                         }
                     }
                 }
+                _openDirBtn.Enabled = canOpenDir;
+                _uninstallBtn.Enabled = true;
+                _launchAgBtn.Enabled = showLaunch;
+                if (!showLaunch)
+                {
+                    _installBtn.Enabled = true;
+                }
             }
             catch (Exception ex)
             {
@@ -3523,6 +3568,7 @@ namespace AgyClaudeStyle.Installer
 
         private async Task HandleUninstallClickAsync()
         {
+            if (_busy) return;
             DialogResult dr = MessageBox.Show(
                 this,
                 InstallerI18n.Tr(
@@ -3601,6 +3647,24 @@ namespace AgyClaudeStyle.Installer
             _launchAgBtn.Enabled = enabled;
             _closeBtn.Enabled = enabled;
             UpdateInstallButtonStyle();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                for (int i = 0; i < _ownedFonts.Count; i++)
+                {
+                    try { _ownedFonts[i].Dispose(); } catch { }
+                }
+                _ownedFonts.Clear();
+                if (_ownedIcon != null)
+                {
+                    try { _ownedIcon.Dispose(); } catch { }
+                    _ownedIcon = null;
+                }
+            }
+            base.Dispose(disposing);
         }
     }
 

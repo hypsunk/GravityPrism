@@ -558,6 +558,7 @@ export class OmniServer {
     this.sockets = new Set();
     this.sandboxMounts = new Map();
     this._workbenchModPromise = null;
+    this._startPromise = null;
   }
 
   get running() {
@@ -566,32 +567,50 @@ export class OmniServer {
 
   async start() {
     if (this.server && this.port > 0) return this.getServerInfo();
+    if (this._startPromise) return this._startPromise;
 
-    const srv = http.createServer((req, res) => {
-      void this._handleHttpRequest(req, res);
-    });
-
-    srv.on('connection', (socket) => {
-      this.sockets.add(socket);
-      socket.on('close', () => this.sockets.delete(socket));
-    });
-
-    await new Promise((resolve, reject) => {
-      srv.once('error', reject);
-      srv.listen(this.requestedPort, this.host, () => {
-        srv.removeListener('error', reject);
-        resolve();
+    const startTask = (async () => {
+      const srv = http.createServer((req, res) => {
+        void this._handleHttpRequest(req, res);
       });
-    });
 
-    const addr = srv.address();
-    this.server = srv;
-    this.port = typeof addr === 'object' && addr ? addr.port : this.requestedPort;
-    this.baseUrl = `http://127.0.0.1:${this.port}`;
-    return this.getServerInfo();
+      srv.on('connection', (socket) => {
+        this.sockets.add(socket);
+        socket.on('close', () => this.sockets.delete(socket));
+      });
+
+      await new Promise((resolve, reject) => {
+        srv.once('error', reject);
+        srv.listen(this.requestedPort, this.host, () => {
+          srv.removeListener('error', reject);
+          resolve();
+        });
+      });
+
+      if (this._startPromise !== startTask) {
+        await new Promise((resolve) => srv.close(() => resolve()));
+        return this.getServerInfo();
+      }
+
+      const addr = srv.address();
+      this.server = srv;
+      this.port = typeof addr === 'object' && addr ? addr.port : this.requestedPort;
+      this.baseUrl = `http://127.0.0.1:${this.port}`;
+      return this.getServerInfo();
+    })();
+
+    this._startPromise = startTask;
+    try {
+      return await startTask;
+    } finally {
+      if (this._startPromise === startTask) {
+        this._startPromise = null;
+      }
+    }
   }
 
   async stop() {
+    this._startPromise = null;
     const srv = this.server;
     this.server = null;
     this.port = 0;
@@ -1080,7 +1099,7 @@ export class OmniServer {
 
         const theme = u.searchParams.get('theme') === 'light' ? 'light' : 'dark';
         const rawPal = u.searchParams.get('palette') || 'obsidian';
-        const palette = rawPal === 'warm' || rawPal === 'host' ? rawPal : 'obsidian';
+        const palette = rawPal === 'warm' || rawPal === 'claude' || rawPal === 'host' ? rawPal : 'obsidian';
         const lightPreset = u.searchParams.get('lightPreset') === 'alabaster' ? 'alabaster' : 'crystal';
         const rawAccent = u.searchParams.get('accent') || 'follow';
         const accent = ['follow', 'cobalt', 'iris', 'amber', 'mono'].includes(rawAccent) ? rawAccent : 'follow';

@@ -830,6 +830,8 @@ final class WatcherApp {
         var hadLiveHost = false
         var exitArchiveInFlight = false
         var lastDaemonSpawnAttempt = Date.distantPast
+        var lastBareHostProbe = Date.distantPast
+        var lastMutedBarePid: Int32 = 0
         while !isExiting() {
             var nativeAlive = !pluginDir.isEmpty && CdpHelper.isNativeDaemonAlive(pluginDir: pluginDir)
             var rawPort: Int? = nil
@@ -940,13 +942,17 @@ final class WatcherApp {
             if livePort == nil && overridePort == nil {
                 let env = ProcessInfo.processInfo.environment
                 let mockDec = env["AG_PRISM_MOCK_RELAUNCH_DECISION"] ?? ""
-                var allowPrompt = !self.noRelaunchPrompt &&
+                let probeInterval: TimeInterval = (lastMutedBarePid > 0) ? 15.0 : 10.0
+                let dueForBareProbe = !mockDec.isEmpty || Date().timeIntervalSince(lastBareHostProbe) >= probeInterval
+                var allowPrompt = dueForBareProbe &&
+                    !self.noRelaunchPrompt &&
                     env["PRISM_NO_RELAUNCH_PROMPT"] != "1" &&
                     env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1" &&
                     (env["NODE_ENV"] ?? "").caseInsensitiveCompare("test") != .orderedSame &&
                     ((env["NODE_TEST_CONTEXT"] ?? "").isEmpty) &&
                     (isDefaultDir || !self.isTempSandboxDir(self.baseDir) || !mockDec.isEmpty)
                 if allowPrompt {
+                    lastBareHostProbe = Date()
                     stateLock.lock()
                     let mSnap = manifest
                     stateLock.unlock()
@@ -956,22 +962,31 @@ final class WatcherApp {
                         else if let s = autoVal.stringValue?.lowercased(), (s == "off" || s == "false") { allowPrompt = false }
                     }
                 }
-                if allowPrompt,
-                   let bare = CdpHelper.findBareAntigravityMainProcess(),
-                   bare.uptimeMs >= 8000 {
-                    let hostVersion = self.readHostAppVersion(appPath: bare.appPath)
-                    if !self.hasPromptedForHostWithVersion(bare: bare, hostVersion: hostVersion) {
-                        self.recordPromptedForHostWithVersion(bare: bare, hostVersion: hostVersion, decision: "prompted")
-                        let confirmed = CdpHelper.promptUserForCdpRelaunch()
-                        self.recordPromptedForHostWithVersion(bare: bare, hostVersion: hostVersion, decision: confirmed ? "yes" : "no")
-                        if confirmed {
-                            let verLabel = hostVersion.isEmpty ? "unknown" : hostVersion
-                            log(InstallerI18n.tr(
-                                "[*] 用户确认带 --remote-debugging-port=0 重新打开 Antigravity (旧 PID \(bare.pid), ver=\(verLabel))",
-                                "[*] User confirmed relaunching Antigravity with --remote-debugging-port=0 (old PID \(bare.pid), ver=\(verLabel))"
-                            ))
-                            _ = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in self.log("[+] \(m)") }
+                if allowPrompt {
+                    if let bare = CdpHelper.findBareAntigravityMainProcess() {
+                        if bare.uptimeMs >= 8000 {
+                            let hostVersion = self.readHostAppVersion(appPath: bare.appPath)
+                            if !self.hasPromptedForHostWithVersion(bare: bare, hostVersion: hostVersion) {
+                                self.recordPromptedForHostWithVersion(bare: bare, hostVersion: hostVersion, decision: "prompted")
+                                let confirmed = CdpHelper.promptUserForCdpRelaunch()
+                                self.recordPromptedForHostWithVersion(bare: bare, hostVersion: hostVersion, decision: confirmed ? "yes" : "no")
+                                if confirmed {
+                                    lastMutedBarePid = 0
+                                    let verLabel = hostVersion.isEmpty ? "unknown" : hostVersion
+                                    log(InstallerI18n.tr(
+                                        "[*] 用户确认带 --remote-debugging-port=0 重新打开 Antigravity (旧 PID \(bare.pid), ver=\(verLabel))",
+                                        "[*] User confirmed relaunching Antigravity with --remote-debugging-port=0 (old PID \(bare.pid), ver=\(verLabel))"
+                                    ))
+                                    _ = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in self.log("[+] \(m)") }
+                                } else {
+                                    lastMutedBarePid = bare.pid
+                                }
+                            } else {
+                                lastMutedBarePid = bare.pid
+                            }
                         }
+                    } else {
+                        lastMutedBarePid = 0
                     }
                 }
             }
@@ -979,6 +994,7 @@ final class WatcherApp {
             if let port = livePort,
                let pages = livePages {
                 hadLiveHost = true
+                lastMutedBarePid = 0
                 if lastPort != port {
                     stateLock.lock()
                     let oldEntries = Array(attached.values)
@@ -1468,7 +1484,6 @@ final class WatcherApp {
                 try payload.write(toFile: tmpPath, atomically: true, encoding: .utf8)
                 // 写盘前无条件移除旧路径（含 lstat 存在但目标失效的悬空软链，避免 fileExists 为 false 导致 moveItem 报 EEXIST）
                 removePathIncludingDanglingSymlink(statePath)
-                try? fm.removeItem(atPath: statePath)
                 #if canImport(Darwin)
                 if rename(tmpPath, statePath) != 0 {
                     try fm.moveItem(atPath: tmpPath, toPath: statePath)

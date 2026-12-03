@@ -67,15 +67,15 @@ CREATE TABLE IF NOT EXISTS deviations(v REAL); CREATE INDEX IF NOT EXISTS deviat
  samplePut(i,value){const eligible=value.reasons.length===0&&value.duration>=1&&value.tps>0?1:0;this.statement('INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?)').run(i,encodeSample(value),value.profile,Number.isFinite(value.tps)?value.tps:null,value.duration,eligible);}
  median(table,where='',params=[]){const n=this.statement(`SELECT count(*) n FROM ${table} ${where}`).get(...params).n;if(!n)return null;const column=table==='samples'?'rate':'v';const values=this.statement(`SELECT ${column} v FROM ${table} ${where} ORDER BY ${column} LIMIT ? OFFSET ?`).all(...params,n%2?1:2,Math.floor((n-1)/2));return values.length===1?values[0].v:(values[0].v+values[1].v)/2;}
  classify(){
-  this.db.exec('CREATE TABLE IF NOT EXISTS limits(profile TEXT PRIMARY KEY,v REAL);DELETE FROM limits;');
+  const limits=new Map();
   for(const row of this.statement('SELECT DISTINCT profile FROM samples WHERE eligible=1').iterate()){
    this.tick();const n=this.statement('SELECT count(*) n FROM samples WHERE profile=? AND eligible=1').get(row.profile).n;if(n<5)continue;
    const center=this.median('samples','WHERE profile=? AND eligible=1',[row.profile]);this.db.exec('DELETE FROM deviations');
    this.statement('INSERT INTO deviations SELECT abs(rate-?) FROM samples WHERE profile=? AND eligible=1').run(center,row.profile);
-   const mad=this.median('deviations');this.statement('INSERT INTO limits VALUES(?,?)').run(row.profile,Math.max(center*8,center+12*mad));
+   const mad=this.median('deviations');limits.set(row.profile,Math.max(center*8,center+12*mad));
   }
   for(const row of this.statement('SELECT i,j FROM samples ORDER BY i').iterate()){
-   this.tick();const s=decodeSample(row.j),limit=this.statement('SELECT v FROM limits WHERE profile=?').get(s.profile)?.v;
+   this.tick();const s=decodeSample(row.j),limit=limits.get(s.profile);
    if(!Number.isFinite(s.tps)&&s.duration>0&&s.responseTokens!==null)s.reasons.push('nonfinite-rate');
    if(s.duration>0&&s.duration<1&&s.responseTokens>0&&s.toolOnly&&s.ttft>=2&&s.ttft/s.duration>=20)s.reasons.push('short-tool-window');
    s.outlier=limit!==undefined&&s.tps>limit;if(s.outlier&&s.duration<1&&!s.reasons.length)s.reasons.push('short-outlier');
@@ -108,7 +108,5 @@ CREATE TABLE IF NOT EXISTS deviations(v REAL); CREATE INDEX IF NOT EXISTS deviat
   this.flush();return {metrics,delegatedIds:[...links]};
   }catch(error){this.rollback();throw error;}
  }
- *iterateUsageRecords(){for(const row of this.statement('SELECT j FROM usage ORDER BY rowid').iterate()){this.tick();yield JSON.parse(row.j);}}
- *iterateTaskRecords(){for(const row of this.statement('SELECT j FROM tasks ORDER BY rowid').iterate()){this.tick();yield JSON.parse(row.j);}}
  close(){this.flush();this.stmts.clear();this.db.close();}
 }

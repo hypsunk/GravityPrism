@@ -121,7 +121,7 @@
       `${S} :is(.ag-cs-thought-input,.ag-cs-thought-select){height:30px;padding:0 9px;}`,
       `${S} .ag-cs-thought-input[data-mono="1"]{font-family:var(--ag-cs-mono-stack);font-size:12px;}`,
       `${S} .ag-cs-thought-textarea{min-height:68px;max-height:180px;padding:7px 9px;line-height:1.45;resize:vertical;}`,
-      `${S} .ag-cs-thought-btn{appearance:none;height:28px;padding:0 11px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-2);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);font-size:12px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:var(--_t2),var(--_ts);}`,
+      `${S} .ag-cs-thought-btn{appearance:none;min-height:28px;padding:0 11px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-2);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);font-size:12px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;cursor:pointer;flex-shrink:0;transition:var(--_t2),var(--_ts);}`,
       `${S} .ag-cs-thought-btn:hover:not(:disabled){background:var(--ag-cs-hover-wash);color:var(--foreground);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));}`,
       `${S} .ag-cs-thought-btn[data-primary="1"]{background:color-mix(in srgb,var(--primary) 14%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--primary) 40%,var(--ag-cs-border-2));color:var(--foreground);}`,
       `${S} .ag-cs-thought-btn[data-danger="1"]:hover:not(:disabled){color:var(--error,#E5534B);border-color:color-mix(in srgb,var(--error,#E5534B) 45%,var(--ag-cs-border-2));}`,
@@ -151,6 +151,12 @@
       `${S} .ag-cs-ep-btn{flex:1;height:21px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted-foreground);font-size:10.5px;font-weight:500;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease;}`,
       `${S} .ag-cs-ep-btn:hover{color:var(--foreground);background:rgba(255,255,255,.05);}`,
       `${S} .ag-cs-ep-btn[data-active="1"]{color:var(--foreground);background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14);}`,
+      `:is(${L1},${L2}) .ag-cs-effort-preview{background:radial-gradient(120% 140% at 50% 0%,#f7f9fd 0%,#eef2f8 72%);box-shadow:inset 0 1px 0 rgba(255,255,255,.78);}`,
+      `:is(${L1},${L2}) .ag-cs-ep-tier{color:#1d4ed8;}`,
+      `:is(${L1},${L2}) .ag-cs-ep-track{background:#e2e8f0;border-color:rgba(15,23,42,.14);box-shadow:inset 0 1px 2px rgba(15,23,42,.12);}`,
+      `:is(${L1},${L2}) .ag-cs-ep-classic{background:rgba(15,23,42,.12);}`,
+      `:is(${L1},${L2}) .ag-cs-ep-btn:hover{background:rgba(15,23,42,.06);}`,
+      `:is(${L1},${L2}) .ag-cs-ep-btn[data-active="1"]{background:rgba(15,23,42,.10);border-color:rgba(15,23,42,.18);}`,
     ].join('\n');
   })();
 
@@ -638,6 +644,7 @@
     let lastArtSource = '';
     let webglStage = null;
     let webglBlocked = false;
+    let canvasContextLost = false;
     let renderBackend = 'canvas2d';
     let ptrNormX = 0;
     let ptrNormY = 0;
@@ -889,8 +896,8 @@
       if (u < 0 || u > 1 || v < 0 || v > 1) return null;
       return { u, v, nx: u * 2 - 1, ny: 1 - v * 2 };
     };
-    const hitSlotFromEvent = (ev) => {
-      const pt = pointerToNdc(ev);
+    const hitSlotFromEvent = (ev, prePt = null) => {
+      const pt = prePt || pointerToNdc(ev);
       if (!pt) return -1;
       if (webglStage && isFn(webglStage.pickSlot)) {
         const hit3d = webglStage.pickSlot(pt.nx, pt.ny);
@@ -908,7 +915,7 @@
         ptrInside = true;
         webglStage?.setPointer?.(pt.nx, pt.ny, true);
       }
-      const hit = hitSlotFromEvent(ev);
+      const hit = hitSlotFromEvent(ev, pt);
       if (hit !== hoveredSlot) {
         hoveredSlot = hit;
         if (isReducedMotion()) drawStageFrame(nowMs(), true);
@@ -942,17 +949,32 @@
 
     const swapToFreshCanvas = () => {
       unbindCanvasEvents(canvas);
+      const prevCv = canvas;
       const nextCv = createStageCanvas();
-      if (canvas.parentNode) {
-        if (isFn(canvas.parentNode.insertBefore)) canvas.parentNode.insertBefore(nextCv, canvas);
-        else ap(stageFrame, nextCv);
-        canvas.remove?.();
-      } else {
-        ap(stageFrame, nextCv);
+      if (prevCv?.id && !nextCv.id) nextCv.id = prevCv.id;
+      if (prevCv?.className && !nextCv.className) nextCv.className = prevCv.className;
+      const parent = prevCv?.parentNode || stageFrame;
+      if (parent) {
+        if (prevCv?.parentNode === parent && isFn(parent.insertBefore)) parent.insertBefore(nextCv, prevCv);
+        else ap(parent, nextCv);
+        if (isFn(prevCv?.remove)) prevCv.remove();
+        else if (prevCv?.parentNode === parent && isFn(parent.removeChild)) parent.removeChild(prevCv);
       }
       canvas = nextCv;
-      api.canvas = nextCv;
+      canvasContextLost = false;
+      if (typeof api === 'object' && api) api.canvas = nextCv;
       bindCanvasEvents(canvas);
+    };
+
+    const needsFreshCanvas = () => {
+      if (canvasContextLost) return true;
+      if (!canvas?.__agWebglBound || webglStage) return false;
+      try {
+        const gl = isFn(canvas.getContext) ? canvas.getContext('webgl2') : null;
+        return Boolean(gl && isFn(gl.isContextLost) && gl.isContextLost());
+      } catch {
+        return false;
+      }
     };
 
     const handleWebglFallback = () => {
@@ -960,6 +982,7 @@
       if (webglStage) {
         try { webglStage.dispose(); } catch {}
         webglStage = null;
+        canvasContextLost = true;
       }
       renderBackend = 'canvas2d';
       swapToFreshCanvas();
@@ -970,6 +993,7 @@
       if (webglStage || webglBlocked || disposed) return webglStage;
       const glEngine = G.__agOctopathStageWebGL || win?.__agOctopathStageWebGL;
       if (!glEngine || !isFn(glEngine.createStage)) return null;
+      if (needsFreshCanvas()) swapToFreshCanvas();
       try {
         const inst = glEngine.createStage({
           canvas,
@@ -978,6 +1002,7 @@
           onAtlasReady: () => { if (isOpen && !doc.hidden) drawStageFrame(nowMs(), true); },
         });
         if (inst) {
+          canvas.__agWebglBound = true;
           webglStage = inst;
           renderBackend = 'webgl2';
           webglStage.setPointer(ptrNormX, ptrNormY, ptrInside);
@@ -1017,6 +1042,7 @@
       const r = readRoster();
       const art = resolveMascotArt();
       lastArtSource = art?.source || 'unknown';
+      if (needsFreshCanvas()) swapToFreshCanvas();
 
       // 1. 统一推进 5 槽位聚光灯插值、欢呼/告别/涟漪与姿态状态
       const smoothK = Math.min(1, dt / 110);
@@ -1078,7 +1104,16 @@
       // 3. 优雅降级：16:9 多层视差 2.5D 星夜酒馆 Canvas 引擎（兼容无 WebGL2 / Mock 测试环境）
       renderBackend = 'canvas2d';
       const dpr = ensureCanvasBacking();
-      const ctx = canvas.getContext?.('2d');
+      let ctx = canvas.getContext?.('2d');
+      if (!ctx && !webglStage && isFn(canvas.getContext)) {
+        try {
+          if (canvas.getContext('webgl2')) {
+            swapToFreshCanvas();
+            ensureCanvasBacking();
+            ctx = canvas.getContext?.('2d');
+          }
+        } catch {}
+      }
       if (!ctx) return;
 
       const hasGrad = isFn(ctx.createLinearGradient);
@@ -1398,6 +1433,7 @@
       if (webglStage) {
         try { webglStage.dispose(); } catch {}
         webglStage = null;
+        canvasContextLost = true;
       }
       canvas.width = 0;
       canvas.height = 0;
@@ -1449,7 +1485,7 @@
     const startDetachObserver = () => {
       stopDetachObserver();
       const MO = win?.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
-      const watchRoot = doc.body || sec.closest?.('[role="dialog"]')?.parentNode || sec.parentNode;
+      const watchRoot = sec.closest?.('[role="dialog"]')?.parentNode || sec.parentNode || doc.body;
       if (!MO || !watchRoot) return;
       try {
         detachMo = new MO(() => {
@@ -1470,6 +1506,7 @@
         sa(blk, 'hidden', '');
         if (blk.style) blk.style.display = 'none';
       }
+      try { sec.__prismDestroyEffortPreview?.(); } catch {}
       view.hidden = false;
       ra(view, 'hidden');
       if (view.style) view.style.display = 'flex';
@@ -1484,6 +1521,7 @@
       doc.addEventListener?.('visibilitychange', onDocVisChange);
       startDetachObserver();
       if (!doc.hidden) {
+        if (needsFreshCanvas()) swapToFreshCanvas();
         drawStageFrame(nowMs(), true);
         if (!isReducedMotion()) rafId = reqAF(stepLoop);
       }
@@ -1507,7 +1545,10 @@
         ra(blk, 'hidden');
         if (blk.style) blk.style.display = '';
       }
-      if (sec.isConnected !== false) syncRoot();
+      if (sec.isConnected !== false) {
+        syncRoot();
+        try { sec.__prismSyncEffortPreview?.(); } catch {}
+      }
     };
 
     const disposeStage = () => {
@@ -1551,6 +1592,39 @@
     return api;
   };
 
+  const normPanelLang = (raw, fallback = 'en') => {
+    const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
+    if (isFn(normFn)) return normFn(raw, fallback);
+    const low = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!low) return fallback;
+    if (/^(zh-)?yue\b|cantonese/.test(low)) return 'zh-CN';
+    if (/^zh-(?:tw|hk|mo|hant)\b/.test(low)) return 'zh-TW';
+    if (/^zh\b/.test(low)) return 'zh-CN';
+    const m = low.match(/^(en|ja|ko|es|fr|de)\b/);
+    return m ? m[1] : fallback;
+  };
+
+  const hasLightCls = (el) => {
+    const cl = el?.classList;
+    return Boolean(cl?.contains?.('light') || cl?.contains?.('theme-light') || cl?.contains?.('light-theme'));
+  };
+  const isLightThemeDoc = (d) => {
+    const de = d?.documentElement;
+    const tAttr = de?.getAttribute?.('data-ag-cs-theme') || '';
+    return tAttr === 'light' || (!tAttr && (hasLightCls(de) || hasLightCls(d?.body)));
+  };
+
+  const EP_TIERS_L = {
+    'zh-CN': ['低', '中', '高', '超高'],
+    'zh-TW': ['低', '中', '高', '超高'],
+    en: ['Low', 'Medium', 'High', 'Extra'],
+    ja: ['低', '中', '高', '最高'],
+    ko: ['낮음', '중간', '높음', '최고'],
+    es: ['Bajo', 'Medio', 'Alto', 'Extra'],
+    fr: ['Bas', 'Moyen', 'Élevé', 'Extra'],
+    de: ['Niedrig', 'Mittel', 'Hoch', 'Extra'],
+  };
+
   const sanitizeKeyVal = (key, rawVal) => {
     if (!hasOwn(PRISM_SETTINGS_SCHEMA, key)) return { valid: false };
     const spec = PRISM_SETTINGS_SCHEMA[key];
@@ -1565,27 +1639,7 @@
         typeof navigator !== 'undefined' && (navigator?.languages?.[0] || navigator?.language)
           ? navigator.languages?.[0] || navigator.language
           : '';
-      const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
-      if (typeof normFn === 'function' && nav) {
-        val = normFn(nav, 'en');
-      } else {
-        const low = String(nav || '').toLowerCase().replace(/_/g, '-');
-        val = /^ja\b/.test(low)
-          ? 'ja'
-          : /^ko\b/.test(low)
-            ? 'ko'
-            : /^es\b/.test(low)
-              ? 'es'
-              : /^fr\b/.test(low)
-                ? 'fr'
-                : /^de\b/.test(low)
-                  ? 'de'
-                  : /^zh-(?:tw|hk|mo|hant)\b/.test(low)
-                    ? 'zh-TW'
-                    : /^zh\b/.test(low)
-                      ? 'zh-CN'
-                      : 'en';
-      }
+      val = nav ? normPanelLang(nav, 'en') : 'en';
     }
     if ((key === 'periodicModelPicker' || key === 'omniModule' || key === 'sidebarStudio' || key === 'autoUpdate' || key === 'sidebarNavFold') && typeof val === 'boolean') val = val ? 'on' : 'off';
     if (key === 'convRipple' && typeof val === 'boolean') val = val ? 'medium' : 'off';
@@ -1593,7 +1647,7 @@
     return spec.allowed.includes(val) ? { valid: true, value: val } : { valid: false };
   };
 
-  const buildSanitizedConfigExport = (currentSettings = {}, rawThoughtCfg = null, version = '1.2.7') => {
+  const buildSanitizedConfigExport = (currentSettings = {}, rawThoughtCfg = null, version = '2.0.0') => {
     const settings = {};
     for (const [k, spec] of O.entries(PRISM_SETTINGS_SCHEMA)) {
       if (k === 'language' && String(currentSettings[k] ?? '').trim().toLowerCase() === 'auto') {
@@ -1603,7 +1657,7 @@
       const c = sanitizeKeyVal(k, currentSettings[k]);
       settings[k] = c.valid ? c.value : spec.default;
     }
-    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '1.2.7'), exportedAt: new Date().toISOString(), settings };
+    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '2.0.0'), exportedAt: new Date().toISOString(), settings };
     const tSrc = isObj(rawThoughtCfg) && isObj(rawThoughtCfg.config) ? rawThoughtCfg.config : rawThoughtCfg;
     if (isObj(tSrc) && !isArr(tSrc) && !isFn(tSrc.then) && tSrc.ok !== false) {
       out.thought = {
@@ -1824,17 +1878,7 @@
     }),
   });
 
-  const getStorageWbUi = (lang) => {
-    const s = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
-    if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s.startsWith('zh-hant')) return STORAGE_WB_UI['zh-TW'];
-    if (s === 'zh' || s === 'zh-cn' || s === 'zh-sg' || s.startsWith('zh-hans') || s === 'yue' || s.startsWith('yue-')) return STORAGE_WB_UI['zh-CN'];
-    if (s === 'ja' || s.startsWith('ja-')) return STORAGE_WB_UI.ja;
-    if (s === 'ko' || s.startsWith('ko-')) return STORAGE_WB_UI.ko;
-    if (s === 'es' || s.startsWith('es-')) return STORAGE_WB_UI.es;
-    if (s === 'fr' || s.startsWith('fr-')) return STORAGE_WB_UI.fr;
-    if (s === 'de' || s.startsWith('de-')) return STORAGE_WB_UI.de;
-    return STORAGE_WB_UI.en;
-  };
+  const getStorageWbUi = (lang) => STORAGE_WB_UI[normPanelLang(lang, 'en')] || STORAGE_WB_UI.en;
 
   let pendingCfgToast = null;
 
@@ -1979,10 +2023,7 @@
       }
 
       const de = doc.documentElement;
-      const themeAttr = de?.getAttribute?.('data-ag-cs-theme') || '';
-      const isLightTheme =
-        themeAttr === 'light' ||
-        (!themeAttr && (Boolean(de?.[K_CL]?.contains?.('light')) || Boolean(doc.body?.[K_CL]?.contains?.('light'))));
+      const isLightTheme = isLightThemeDoc(doc);
       const hiState = de?.getAttribute?.('data-ag-prism-host-i18n') || '';
       const tmMode = getThoughtTranslateMode();
       const thLive = rootEl.__prismThoughtUiHandle;
@@ -2047,7 +2088,7 @@
       }
       const th = hasThUi ? thLive : null;
       if (th?.onLanguageChanged && th.__agLang !== l) {
-        th.onLanguageChanged(l);
+        th.onLanguageChanged(l, u);
         th.__agLang = l;
       }
       if (th?.onViewSwitched) th.onViewSwitched(effVal('thoughtView', l));
@@ -2743,10 +2784,13 @@
               ap(pTrk, pCv, pClassic);
 
               const pTiers = mkEl('div', 'ag-cs-ep-tiers');
-              const epLabels = ['Low', 'Medium', 'High', 'Extra'];
-              const epColors = ['#7dd3fc', '#60a5fa', '#a855f7', '#f59e0b'];
+              const epColorsDark = ['#7dd3fc', '#60a5fa', '#a855f7', '#f59e0b'];
+              const epColorsLight = ['#0369a1', '#1d4ed8', '#7e22ce', '#b45309'];
+              const getEpLabels = (lNow) => EP_TIERS_L[normPanelLang(lNow, 'en')] || EP_TIERS_L.en;
               let epTier = 2, epPos = 2 / 3, epTgt = 2 / 3, epVel = 0, epHover = null, epRaf = 0, epLast = 0, epDrag = false, epCtx = null;
-              const tierBtns = epLabels.map((lbl, idx) => {
+              let epUiSig = '', epLastPctStr = '', epTrkW = 320, epTrkH = 34, epTrkAt = 0;
+              const initLabels = getEpLabels(getLang());
+              const tierBtns = initLabels.map((lbl, idx) => {
                 const tb = mkB('ag-cs-ep-btn', lbl);
                 on(tb, 'click', (ev) => {
                   ev?.stopPropagation?.();
@@ -2763,20 +2807,41 @@
                 const lCur = getLang();
                 const curSt = epHover || effVal('effortSliderStyle', lCur) || 'classic';
                 const isClassic = curSt === 'classic';
-                pStyleLbl[K_TC] = styleNames.get(curSt) || curSt;
-                pTierLbl[K_TC] = epLabels[epTier];
-                if (pTierLbl.style) pTierLbl.style.color = epColors[epTier];
-                tierBtns.forEach((tb, idx) => sa(tb, 'data-active', idx === epTier ? '1' : '0'));
-
-                if (pClassic.style) pClassic.style.display = isClassic ? 'block' : 'none';
-                if (pCv.style) pCv.style.display = isClassic ? 'none' : 'block';
+                const isLight = isLightThemeDoc(doc);
+                const nowTs = nowMs || Date.now();
+                // Read track geometry BEFORE any DOM writes (cached 250ms) to avoid forced synchronous reflow
+                if (!isClassic && (!epTrkAt || nowTs - epTrkAt > 250)) {
+                  const cw = pTrk.clientWidth || 320, ch = pTrk.clientHeight || 34;
+                  if (cw > 0) epTrkW = cw;
+                  if (ch > 0) epTrkH = ch;
+                  epTrkAt = nowTs;
+                }
+                const nextUiSig = `${lCur}|${curSt}|${epTier}|${isLight ? 1 : 0}`;
+                if (nextUiSig !== epUiSig) {
+                  epUiSig = nextUiSig;
+                  const epLabels = getEpLabels(lCur);
+                  const epColors = isLight ? epColorsLight : epColorsDark;
+                  const stLbl = styleNames.get(curSt) || curSt;
+                  if (pStyleLbl[K_TC] !== stLbl) pStyleLbl[K_TC] = stLbl;
+                  if (pTierLbl[K_TC] !== epLabels[epTier]) pTierLbl[K_TC] = epLabels[epTier];
+                  if (pTierLbl.style) pTierLbl.style.color = epColors[epTier];
+                  tierBtns.forEach((tb, idx) => {
+                    if (tb[K_TC] !== epLabels[idx]) tb[K_TC] = epLabels[idx];
+                    sa(tb, 'data-active', idx === epTier ? '1' : '0');
+                  });
+                  if (pClassic.style) pClassic.style.display = isClassic ? 'block' : 'none';
+                  if (pCv.style) pCv.style.display = isClassic ? 'none' : 'block';
+                }
                 const pct = Math.max(0, Math.min(1, epPos));
                 if (isClassic) {
                   const pctStr = `${(10 + pct * 80).toFixed(1)}%`;
-                  if (pFill.style) pFill.style.width = pctStr;
-                  if (pKnob.style) pKnob.style.left = pctStr;
+                  if (pctStr !== epLastPctStr) {
+                    epLastPctStr = pctStr;
+                    if (pFill.style) pFill.style.width = pctStr;
+                    if (pKnob.style) pKnob.style.left = pctStr;
+                  }
                 } else {
-                  const w = pTrk.clientWidth || 320, h = pTrk.clientHeight || 34;
+                  const w = epTrkW, h = epTrkH;
                   const win = getWin();
                   const dpr = Math.max(1, Math.min(2, Number(win?.devicePixelRatio) || 1));
                   const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
@@ -2786,13 +2851,12 @@
                   const paintFn = win?.AntigravityCodexEffortSlider?.paintFxSlider || G.AntigravityCodexEffortSlider?.paintFxSlider;
                   if (ctx && typeof ctx.beginPath === 'function' && typeof paintFn === 'function') {
                     ctx.setTransform?.(dpr, 0, 0, dpr, 0, 0);
-                    paintFn(ctx, curSt, w, h, pct, epVel, 4, effVal('effortSliderModule', lCur) === 'off', (nowMs || Date.now()) * 0.001, effVal('accentTone', lCur) || 'follow');
+                    paintFn(ctx, curSt, w, h, pct, epVel, 4, effVal('effortSliderModule', lCur) === 'off', nowTs * 0.001, effVal('accentTone', lCur) || 'follow');
                   }
                 }
               };
 
               const shouldAnimate = () => {
-                const win = getWin();
                 if (!pBox[K_IC] || ga(sec, 'data-open') !== '1' || doc.hidden) return false;
                 if (typeof pBox.closest === 'function' && pBox.closest('[hidden]')) return false;
                 const lCur = getLang();
@@ -2809,9 +2873,24 @@
                 epLast = 0;
               };
 
+              const getPreviewMinGapMs = () => {
+                const fps = effVal('targetFps', getLang());
+                return fps === '60' ? 15.2 : fps === '120' ? 7.5 : fps === 'native' ? 0 : 4.8;
+              };
+
               const stepPreview = (now) => {
                 epRaf = 0;
-                if (!pBox[K_IC]) return;
+                if (!pBox[K_IC]) { unbindEpVis(); return; }
+                const minGap = getPreviewMinGapMs();
+                if (minGap > 0 && epLast > 0 && now - epLast < minGap) {
+                  if (shouldAnimate()) {
+                    const win = getWin();
+                    if (typeof win?.requestAnimationFrame === 'function') epRaf = win.requestAnimationFrame(stepPreview);
+                  } else if (!doc.hidden) {
+                    unbindEpVis();
+                  }
+                  return;
+                }
                 const dt = epLast > 0 ? Math.min(0.05, Math.max(0.001, (now - epLast) / 1000)) : 0.016;
                 epLast = now;
                 if (!epDrag) {
@@ -2824,18 +2903,51 @@
                 if (shouldAnimate()) {
                   const win = getWin();
                   if (typeof win?.requestAnimationFrame === 'function') epRaf = win.requestAnimationFrame(stepPreview);
+                } else if (!doc.hidden) {
+                  unbindEpVis();
                 }
               };
 
+              let epVisBound = false;
+              const unbindEpVis = () => {
+                if (!epVisBound) return;
+                epVisBound = false;
+                doc.removeEventListener?.('visibilitychange', onEpVis);
+              };
+              const bindEpVis = () => {
+                if (epVisBound) return;
+                epVisBound = true;
+                doc.addEventListener?.('visibilitychange', onEpVis);
+              };
+              const onEpVis = () => {
+                if (!pBox[K_IC]) {
+                  stopPreviewRaf();
+                  unbindEpVis();
+                  return;
+                }
+                if (doc.hidden) stopPreviewRaf();
+                else syncPreview();
+              };
+
               const syncPreview = () => {
+                epTrkAt = 0;
                 const perf = getWin()?.performance || G.performance;
                 paintPreviewFrame(typeof perf?.now === 'function' ? perf.now() : Date.now());
                 const win = getWin();
                 if (shouldAnimate() && !epRaf && typeof win?.requestAnimationFrame === 'function') {
+                  bindEpVis();
                   epRaf = win.requestAnimationFrame(stepPreview);
                 } else if (!shouldAnimate()) {
                   stopPreviewRaf();
+                  if (!doc.hidden || !pBox[K_IC] || ga(sec, 'data-open') !== '1' || (typeof pBox.closest === 'function' && pBox.closest('[hidden]'))) {
+                    unbindEpVis();
+                  }
                 }
+              };
+
+              const destroyPreview = () => {
+                stopPreviewRaf();
+                unbindEpVis();
               };
 
               const setFromX = (clientX) => {
@@ -2881,7 +2993,7 @@
               });
 
               sec.__prismSyncEffortPreview = syncPreview;
-              sec.__prismDestroyEffortPreview = stopPreviewRaf;
+              sec.__prismDestroyEffortPreview = destroyPreview;
               ap(pBox, pHead, pTrk, pTiers);
               ap(row, pBox);
             }
@@ -3223,7 +3335,6 @@
           let goMemBusy = false;
           let detailLoaded = false;
           let selectedBatchName = '';
-          let cachedBatches = [];
           const fmtMbShort = (v) => (Number(v) >= 1024 ? `${(Number(v) / 1024).toFixed(2)} GB` : `${Math.round(Number(v) || 0)} MB`);
           const toggleConfirmBox = (targetBox) => {
             const boxes = [archConfirmBox, restoreConfirmBox, oldMainConfirmBox];
@@ -3256,7 +3367,6 @@
             if (list.length === 0 && latestBatch && typeof latestBatch.batchName === 'string' && latestBatch.batchName) {
               list.push(latestBatch);
             }
-            cachedBatches = list;
             const prevSelected = selectedBatchName;
             restoreBatchSelect[K_TC] = '';
             for (const b of list) {
@@ -3283,6 +3393,8 @@
           const syncAutoExitButtons = (enabled) => {
             const on = Boolean(enabled);
             runGuardedMut(() => {
+              sa(autoExitOffBtn, 'aria-pressed', !on);
+              sa(autoExitOnBtn, 'aria-pressed', on);
               if (!on) sa(autoExitOffBtn, 'data-active', '1');
               else ra(autoExitOffBtn, 'data-active');
               if (on) sa(autoExitOnBtn, 'data-active', '1');
@@ -3815,11 +3927,7 @@
             uiText,
             getCurMascot: () => effVal('mascot', getLang()),
             setMascotValue: (val) => saveSetting('mascot', val),
-            isLightThemeNow: () => {
-              const de = doc.documentElement;
-              const tAttr = de?.getAttribute?.('data-ag-cs-theme') || '';
-              return tAttr === 'light' || (!tAttr && (Boolean(de?.[K_CL]?.contains?.('light')) || Boolean(doc.body?.[K_CL]?.contains?.('light'))));
-            },
+            isLightThemeNow: () => isLightThemeDoc(doc),
             syncRoot: () => {
               const curL = getLang();
               syncRootState(sec, curL, uiText(curL));

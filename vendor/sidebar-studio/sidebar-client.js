@@ -39,7 +39,6 @@
     info: ['M12 21A9 9 0 1 0 12 3A9 9 0 0 0 12 21Z', 'M12 16V12', 'M12 8H12.01'],
     check: ['M5 13L9.5 17.5L19 7.5'],
     arrowUp: ['M12 19V5', 'M6 11L12 5L18 11'],
-    book: ['M4 19.5A2.5 2.5 0 0 1 6.5 17H20', 'M6.5 2H20V22H6.5A2.5 2.5 0 0 1 4 19.5V4.5A2.5 2.5 0 0 1 6.5 2Z'],
     box: ['M21 8L12 3L3 8V16L12 21L21 16Z', 'M3 8L12 13L21 8', 'M12 13V21'],
     more: ['M5 12H5.01', 'M12 12H12.01', 'M19 12H19.01'],
     pin: ['M12 17V22', 'M5 17H19V15L17 13V7L19 5V4H5V5L7 7V13L5 15Z'],
@@ -49,7 +48,6 @@
     trash: ['M3 6H21', 'M8 6V4H16V6', 'M6 6L7 20A2 2 0 0 0 9 21H15A2 2 0 0 0 17 20L18 6'],
     stop: ['M6 6H18V18H6Z'],
     download: ['M12 3V15', 'M7 10L12 15L17 10', 'M5 21H19'],
-    copy: ['M9 9H20V20H9Z', 'M5 15H4A2 2 0 0 1 2 13V4A2 2 0 0 1 4 2H13A2 2 0 0 1 15 4V5'],
     external: ['M14 3H21V10', 'M10 14L21 3', 'M21 14V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H10'],
     x: ['M18 6L6 18', 'M6 6L18 18'],
     folderMove: ['M3 7A2 2 0 0 1 5 5H9.5L11.5 7.5H19A2 2 0 0 1 21 9.5V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17Z', 'M12 11L15 14L12 17', 'M9 14H15'],
@@ -106,7 +104,7 @@
     ':host([data-ag-chat-minimal="1"]) .bar:hover,:host([data-ag-chat-minimal="1"]) .bar:focus-within{opacity:1}',
     ':host([data-ag-chat-minimal="1"]) .sub-badge,:host([data-ag-chat-minimal="1"]) .rounds,:host([data-ag-chat-minimal="1"]) .cache-total{display:none!important}',
     ':host([data-ag-chat-minimal="1"]) :is(.card,#context-card,#context-card[data-ag-pulse-vial-mode])[hidden]{display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:none!important;animation:none!important}',
-    ':host([data-ag-chat-minimal="1"]) :is(.card,#context-card,#context-card[data-ag-pulse-vial-mode]):not([hidden]){width:248px!important;min-width:240px!important;max-width:264px!important;padding:12px 14px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;border-radius:16px!important;background:var(--ag-chat-pulse-bg,#1d1e22)!important;background-color:var(--ag-chat-pulse-bg,#1d1e22)!important;background-image:none!important;color:var(--ag-chat-pulse-fg,#e3e3e3)!important;border:1px solid var(--ag-chat-pulse-bd,rgba(255,255,255,.12))!important;box-shadow:0 16px 40px rgba(0,0,0,.58),0 2px 10px rgba(0,0,0,.32)!important;opacity:1!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation:none!important;z-index:9999!important}',
+    ':host([data-ag-chat-minimal="1"]) :is(.card,#context-card,#context-card[data-ag-pulse-vial-mode]):not([hidden]){width:248px!important;min-width:240px!important;max-width:264px!important;padding:12px 14px!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;border-radius:16px!important;background:var(--ag-chat-pulse-bg,#1d1e22)!important;background-color:var(--ag-chat-pulse-bg,#1d1e22)!important;background-image:none!important;color:var(--ag-chat-pulse-fg,#e3e3e3)!important;border:1px solid var(--ag-chat-pulse-bd,rgba(255,255,255,.12))!important;box-shadow:var(--ag-chat-pulse-sh,0 16px 40px rgba(0,0,0,.58),0 2px 10px rgba(0,0,0,.32))!important;opacity:1!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation:none!important;z-index:9999!important}',
     ':host([data-ag-chat-minimal="1"]) #context-card[data-ag-pulse-vial-mode]:not([hidden]),:host([data-ag-chat-minimal="1"]) .context-card:not([hidden]){display:flex!important;flex-direction:column!important;grid-template-columns:1fr!important;gap:7px!important}',
     ':host([data-ag-chat-minimal="1"]) .pv-rail,:host([data-ag-chat-minimal="1"]) .pv-acts,:host([data-ag-chat-minimal="1"]) .pv-qtabs,:host([data-ag-chat-minimal="1"]) [data-ag-pulse-qtask],:host([data-ag-chat-minimal="1"]) #context-note{display:none!important}',
     ':host([data-ag-chat-minimal="1"]) .heading{font-size:11.5px!important;font-weight:600!important;margin-bottom:0!important;opacity:.88}',
@@ -197,10 +195,10 @@
   // 严守 7 条性能规范的 Google M3 Expressive 样式表（侧栏仅 contain: style，无重型选择器，完整弹簧动效）
   const CLIENT_CSS = [
     '@property --ag-sb-halo-angle{syntax:"<angle>";inherits:false;initial-value:120deg}',
-    ':root{--ag-sb-font-display:"Google Sans Flex","Google Sans","SF Pro Display","Segoe UI Variable Display","PingFang SC","Microsoft YaHei UI","Noto Sans SC",-apple-system,BlinkMacSystemFont,sans-serif;--ag-sb-spring-spatial:cubic-bezier(0.34,1.24,0.64,1);--ag-sb-spring-effect:cubic-bezier(0.2,0,0,1);--ag-sb-bg:#0e0f12;--ag-sb-canvas:#131314;--ag-sb-container:#1e1f20;--ag-sb-tray:#18191b;--ag-sb-high:#282a2c;--ag-sb-popover:rgba(30,31,32,.96);--ag-sb-hairline:rgba(255,255,255,.05);--ag-sb-specular:rgba(255,255,255,.085);--ag-sb-hover:rgba(255,255,255,.058);--ag-sb-pill-track:rgba(255,255,255,.052);--ag-sb-pill-thumb:rgba(255,255,255,.13);--ag-sb-active-pill:rgba(168,199,250,.12);--ag-sb-active-anchor:#8ab4f8;--ag-sb-active-text:#e8f0fe;--ag-sb-fg:#e3e3e3;--ag-sb-muted:#c4c7c5;--ag-sb-dim:#8e918f;--ag-sb-send-idle-bg:rgba(255,255,255,.08);--ag-sb-send-idle-fg:rgba(227,227,227,.36);--ag-sb-send-ready-bg:#e3e3e3;--ag-sb-send-ready-fg:#131314;--ag-sb-shadow:0 14px 40px rgba(0,0,0,.34),0 2px 10px rgba(0,0,0,.20);--ag-sb-focus-shadow:0 12px 36px rgba(0,0,0,.32)}',
-    'html[data-ag-cs-palette="warm"]{--ag-sb-bg:#110f0e;--ag-sb-canvas:#161412;--ag-sb-container:#211e1b;--ag-sb-tray:#1b1917;--ag-sb-high:#2c2824;--ag-sb-popover:rgba(33,30,27,.96);--ag-sb-hairline:rgba(255,245,235,.06);--ag-sb-active-pill:rgba(232,199,165,.12);--ag-sb-active-anchor:#e6b88a;--ag-sb-active-text:#f5efe8;--ag-sb-fg:#efece7;--ag-sb-muted:#bdb6ae;--ag-sb-dim:#8d867e;--ag-sb-send-ready-bg:#efece7;--ag-sb-send-ready-fg:#161412}',
-    'html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light){--ag-sb-bg:#f4f7fc;--ag-sb-canvas:#ffffff;--ag-sb-container:#f0f4f9;--ag-sb-tray:#e7edf6;--ag-sb-high:#e2e9f3;--ag-sb-popover:rgba(255,255,255,.97);--ag-sb-hairline:rgba(15,23,42,.068);--ag-sb-specular:rgba(255,255,255,.92);--ag-sb-hover:rgba(15,23,42,.05);--ag-sb-pill-track:rgba(15,23,42,.055);--ag-sb-pill-thumb:#ffffff;--ag-sb-active-pill:rgba(11,87,208,.09);--ag-sb-active-anchor:#0b57d0;--ag-sb-active-text:#0842a0;--ag-sb-fg:#1f1f1f;--ag-sb-muted:#444746;--ag-sb-dim:#747775;--ag-sb-send-idle-bg:rgba(15,23,42,.075);--ag-sb-send-idle-fg:rgba(15,23,42,.34);--ag-sb-send-ready-bg:#1f1f1f;--ag-sb-send-ready-fg:#ffffff;--ag-sb-shadow:0 8px 28px rgba(15,23,42,.065),0 1px 4px rgba(15,23,42,.04);--ag-sb-focus-shadow:0 10px 28px rgba(15,23,42,.10)}',
-    'html:is(.light,[data-theme="light"],[data-ag-cs-theme="light"]):is([data-ag-cs-palette="warm"],[data-ag-cs-palette="obsidian"][data-ag-cs-light-preset="alabaster"]),html:is([data-ag-cs-palette="warm"],[data-ag-cs-palette="obsidian"][data-ag-cs-light-preset="alabaster"])>body:is(.theme-light,.light-theme,.light){--ag-sb-bg:#f3efe8;--ag-sb-canvas:#faf8f5;--ag-sb-container:#f1ede6;--ag-sb-tray:#eae4da;--ag-sb-high:#e5ddd2;--ag-sb-popover:rgba(250,248,245,.97);--ag-sb-hairline:rgba(68,48,30,.075);--ag-sb-active-pill:rgba(180,104,58,.095);--ag-sb-active-anchor:#b4683a;--ag-sb-active-text:#5c2e14;--ag-sb-fg:#1f1d1a;--ag-sb-muted:#524c44;--ag-sb-dim:#80786e;--ag-sb-send-ready-bg:#1f1d1a;--ag-sb-send-ready-fg:#faf8f5}',
+    ':root{--ag-sb-font-display:"Google Sans Flex","Google Sans","SF Pro Display","Segoe UI Variable Display","PingFang SC","Microsoft YaHei UI","Noto Sans SC",-apple-system,BlinkMacSystemFont,sans-serif;--ag-sb-spring-spatial:cubic-bezier(0.34,1.24,0.64,1);--ag-sb-spring-effect:cubic-bezier(0.2,0,0,1);--ag-sb-canvas:#131314;--ag-sb-container:#1e1f20;--ag-sb-tray:#18191b;--ag-sb-high:#282a2c;--ag-sb-popover:rgba(30,31,32,.96);--ag-sb-hairline:rgba(255,255,255,.05);--ag-sb-specular:rgba(255,255,255,.085);--ag-sb-hover:rgba(255,255,255,.058);--ag-sb-pill-track:rgba(255,255,255,.052);--ag-sb-pill-thumb:rgba(255,255,255,.13);--ag-sb-active-pill:rgba(168,199,250,.12);--ag-sb-active-anchor:#8ab4f8;--ag-sb-active-text:#e8f0fe;--ag-sb-fg:#e3e3e3;--ag-sb-muted:#c4c7c5;--ag-sb-dim:#8e918f;--ag-sb-send-idle-bg:rgba(255,255,255,.08);--ag-sb-send-idle-fg:rgba(227,227,227,.36);--ag-sb-send-ready-bg:#e3e3e3;--ag-sb-send-ready-fg:#131314;--ag-sb-shadow:0 14px 40px rgba(0,0,0,.34),0 2px 10px rgba(0,0,0,.20);--ag-sb-focus-shadow:0 12px 36px rgba(0,0,0,.32)}',
+    'html[data-ag-cs-palette="warm"]{--ag-sb-canvas:#161412;--ag-sb-container:#211e1b;--ag-sb-tray:#1b1917;--ag-sb-high:#2c2824;--ag-sb-popover:rgba(33,30,27,.96);--ag-sb-hairline:rgba(255,245,235,.06);--ag-sb-active-pill:rgba(232,199,165,.12);--ag-sb-active-anchor:#e6b88a;--ag-sb-active-text:#f5efe8;--ag-sb-fg:#efece7;--ag-sb-muted:#bdb6ae;--ag-sb-dim:#8d867e;--ag-sb-send-ready-bg:#efece7;--ag-sb-send-ready-fg:#161412}',
+    'html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light){--ag-sb-canvas:#ffffff;--ag-sb-container:#f0f4f9;--ag-sb-tray:#e7edf6;--ag-sb-high:#e2e9f3;--ag-sb-popover:rgba(255,255,255,.97);--ag-sb-hairline:rgba(15,23,42,.068);--ag-sb-specular:rgba(255,255,255,.92);--ag-sb-hover:rgba(15,23,42,.05);--ag-sb-pill-track:rgba(15,23,42,.055);--ag-sb-pill-thumb:#ffffff;--ag-sb-active-pill:rgba(11,87,208,.09);--ag-sb-active-anchor:#0b57d0;--ag-sb-active-text:#0842a0;--ag-sb-fg:#1f1f1f;--ag-sb-muted:#444746;--ag-sb-dim:#747775;--ag-sb-send-idle-bg:rgba(15,23,42,.075);--ag-sb-send-idle-fg:rgba(15,23,42,.34);--ag-sb-send-ready-bg:#1f1f1f;--ag-sb-send-ready-fg:#ffffff;--ag-sb-shadow:0 8px 28px rgba(15,23,42,.065),0 1px 4px rgba(15,23,42,.04);--ag-sb-focus-shadow:0 10px 28px rgba(15,23,42,.10)}',
+    'html:is(.light,[data-theme="light"],[data-ag-cs-theme="light"]):is([data-ag-cs-palette="warm"],[data-ag-cs-palette="obsidian"][data-ag-cs-light-preset="alabaster"]),html:is([data-ag-cs-palette="warm"],[data-ag-cs-palette="obsidian"][data-ag-cs-light-preset="alabaster"])>body:is(.theme-light,.light-theme,.light){--ag-sb-canvas:#faf8f5;--ag-sb-container:#f1ede6;--ag-sb-tray:#eae4da;--ag-sb-high:#e5ddd2;--ag-sb-popover:rgba(250,248,245,.97);--ag-sb-hairline:rgba(68,48,30,.075);--ag-sb-active-pill:rgba(180,104,58,.095);--ag-sb-active-anchor:#b4683a;--ag-sb-active-text:#5c2e14;--ag-sb-fg:#1f1d1a;--ag-sb-muted:#524c44;--ag-sb-dim:#80786e;--ag-sb-send-ready-bg:#1f1d1a;--ag-sb-send-ready-fg:#faf8f5}',
     '.ag-prism-mode-dock{contain:style;display:flex;align-items:center;gap:6px;padding:6px 10px 6px;flex-shrink:0;font-family:var(--ag-sb-font-display);user-select:none;box-sizing:border-box}',
     '.ag-prism-sb-native-hidden{display:none!important}',
     '.ag-prism-chat-row-hidden{display:none!important}',
@@ -307,7 +305,7 @@
     '.ag-prism-vessel-wrap[data-kind="spark"] .ag-prism-vessel::after{background:conic-gradient(from var(--ag-sb-halo-angle),transparent 0deg,transparent 205deg,rgba(50,121,249,.66) 262deg,rgba(96,165,250,.48) 300deg,rgba(16,185,129,.28) 326deg,rgba(251,191,36,.22) 342deg,rgba(248,113,113,.16) 352deg,transparent 360deg)}',
     '.ag-prism-vessel-wrap[data-focused="1"] .ag-prism-vessel::after{opacity:1;animation-play-state:running}',
     '@keyframes ag-sb-halo{from{--ag-sb-halo-angle:0deg}to{--ag-sb-halo-angle:360deg}}',
-    '.ag-prism-chat-input{min-height:58px;max-height:176px;overflow-y:auto;padding:16px 20px 8px;outline:none;color:var(--ag-sb-fg);font-size:15px;line-height:1.56}',
+    '.ag-prism-chat-input{min-height:58px;max-height:176px;overflow-y:auto;padding:16px 20px 8px;outline:none;color:var(--ag-sb-fg);font-size:15px;line-height:1.56;white-space:pre-wrap;word-break:break-word}',
     '.ag-prism-chat-input:focus,.ag-prism-chat-input:focus-visible{outline:none;box-shadow:none}',
     '.ag-prism-chat-input:empty::before{content:attr(data-placeholder);color:var(--ag-sb-dim);pointer-events:none}',
     '.ag-prism-chat-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 11px}',
@@ -330,7 +328,7 @@
     '.ag-prism-tray-over{overflow:hidden;border-radius:0 0 26px 26px}',
     '.ag-prism-tray-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 11px;border-radius:0 0 26px 26px;background:color-mix(in srgb,var(--ag-sb-tray) 92%,transparent);border-top:1px solid var(--ag-sb-hairline);font-size:12px;color:var(--ag-sb-muted);transform:translate3d(0,-10px,0);opacity:0;transition:transform 300ms var(--ag-sb-spring-spatial),opacity 220ms var(--ag-sb-spring-effect)}',
     '.ag-prism-vessel-wrap[data-spark-tray="1"] .ag-prism-tray-bar{transform:translate3d(0,0,0);opacity:1}',
-    '.ag-prism-sidebar-popover{position:fixed;z-index:2147483000;min-width:224px;max-width:336px;padding:7px;border-radius:18px;background:var(--ag-sb-popover);border:1px solid var(--ag-sb-hairline);box-shadow:0 14px 40px rgba(0,0,0,.38);backdrop-filter:blur(20px) saturate(140%);color:var(--ag-sb-fg);font-family:var(--ag-sb-font-display);display:flex;flex-direction:column;gap:2px;animation:ag-sb-pop-in 220ms var(--ag-sb-spring-spatial) both}',
+    '.ag-prism-sidebar-popover{position:fixed;z-index:2147483000;min-width:224px;max-width:336px;max-height:min(420px,calc(100vh - 24px));overflow-y:auto;padding:7px;border-radius:18px;background:var(--ag-sb-popover);border:1px solid var(--ag-sb-hairline);box-shadow:0 14px 40px rgba(0,0,0,.38);backdrop-filter:blur(20px) saturate(140%);color:var(--ag-sb-fg);font-family:var(--ag-sb-font-display);display:flex;flex-direction:column;gap:2px;animation:ag-sb-pop-in 220ms var(--ag-sb-spring-spatial) both}',
     '.ag-prism-model-popover{width:316px}',
     '@keyframes ag-sb-pop-in{from{opacity:0;transform:translate3d(0,6px,0) scale(.95)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}',
     '.ag-prism-menu-btn{appearance:none;border:none;background:transparent;color:var(--ag-sb-fg);min-height:32px;padding:6px 10px;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-family:inherit;cursor:pointer;width:100%;text-align:left;transition:background-color 140ms ease,transform 140ms var(--ag-sb-spring-spatial)}',
@@ -379,13 +377,14 @@
     '.ag-prism-modal-btn[data-variant="danger"]{background:rgba(242,139,130,.14);color:#f28b82}',
     '.ag-prism-modal-btn[data-variant="danger"]:hover{background:rgba(242,139,130,.22)}',
     ':is(html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light)) .ag-prism-modal-btn[data-variant="danger"]{background:rgba(179,38,30,.10);color:#b3261e}',
+    ':is(html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light)) .ag-prism-modal-btn[data-variant="danger"]:hover{background:rgba(179,38,30,.17)}',
     '.ag-prism-modal-btn[data-variant="ghost"]{background:transparent;color:var(--ag-sb-dim)}',
     '.ag-prism-modal-btn[data-variant="ghost"]:hover{background:var(--ag-sb-hover);color:var(--ag-sb-fg)}',
     '/* Google Gemini 官方网页端风格的 Chat 运行会话页布局（严格限定 html[data-ag-prism-mode="chat"]，切回 Code 零污染） */',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"] [data-ag-cs-conv-seat="1"]:not([data-has-browser-hole="true"]){background-color:var(--ag-sb-canvas)!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"] [data-testid="conversation-view"]::before{display:none!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"] .ag-cs-conv-aura-host,html[data-ag-cs-style][data-ag-prism-mode="chat"] .ag-cs-dual-stage,html[data-ag-cs-style][data-ag-prism-mode="chat"] .ag-cs-crab,html[data-ag-cs-style][data-ag-prism-mode="chat"] .ag-cs-prism-rim-cv{display:none!important}',
-    'html[data-ag-cs-style][data-ag-prism-mode="chat"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer [data-testid="permissions-selector-trigger"],html[data-ag-cs-style][data-ag-cs-composer="on"][data-ag-prism-mode="chat"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer [data-testid="permissions-selector-trigger"]{display:none!important}',
+    'html[data-ag-cs-style][data-ag-prism-mode="chat"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer [data-testid="permissions-selector-trigger"]{display:none!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"][data-ag-cs-has-crab="1"] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"]>div.mx-auto.w-full{padding-bottom:28px!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"]>div.mx-auto.w-full{max-width:min(760px,100%)!important;padding-left:20px!important;padding-right:20px!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"] [data-testid="user-message-bubble"]{border-radius:22px 22px 6px 22px!important;border:none!important;background:var(--ag-sb-container)!important;box-shadow:none!important;padding:11px 18px!important}',
@@ -406,7 +405,7 @@
     'html[data-ag-cs-style][data-ag-prism-mode="chat"][data-ag-prism-chat-kind="pure"] [data-testid="conversation-view"] button.tabular-nums:hover{opacity:1!important;color:var(--ag-sb-fg)!important;background:var(--ag-sb-hover)!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"][data-ag-prism-chat-kind="pure"] .ag-prism-thought-overlay{border-color:var(--ag-sb-hairline)!important;background:color-mix(in srgb,var(--ag-sb-container) 56%,transparent)!important;border-radius:14px!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer{position:static!important;padding:6px 2px 2px!important;gap:8px!important;min-height:34px!important}',
-    'html[data-ag-cs-style][data-ag-prism-mode="chat"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],#ag-pulse-status-bar):not([hidden]):not([data-ag-prism-hidden="1"]),html[data-ag-cs-style][data-ag-cs-composer="on"][data-ag-prism-mode="chat"]:not([data-ag-cs-telemetry="off"]) #antigravity\\.agentSidePanelInputBox .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],#ag-pulse-status-bar):not([hidden]):not([data-ag-prism-hidden="1"]){position:absolute!important;bottom:calc(100% + 7px)!important;left:50%!important;transform:translateX(-50%)!important;margin:0!important;display:inline-flex!important;align-items:center!important;height:22px!important;padding:0 10px!important;border-radius:999px!important;background:var(--ag-sb-container)!important;border:1px solid var(--ag-sb-hairline)!important;backdrop-filter:none!important;opacity:1!important;font-size:11px!important;white-space:nowrap!important;z-index:45!important}',
+    'html[data-ag-cs-style][data-ag-prism-mode="chat"]:not([data-ag-cs-telemetry="off"]) #antigravity\\.agentSidePanelInputBox .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],#ag-pulse-status-bar):not([hidden]):not([data-ag-prism-hidden="1"]),html[data-ag-cs-style][data-ag-cs-composer="on"][data-ag-prism-mode="chat"]:not([data-ag-cs-telemetry="off"]) #antigravity\\.agentSidePanelInputBox .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],#ag-pulse-status-bar):not([hidden]):not([data-ag-prism-hidden="1"]){position:absolute!important;bottom:calc(100% + 7px)!important;left:50%!important;transform:translateX(-50%)!important;margin:0!important;display:inline-flex!important;align-items:center!important;height:22px!important;padding:0 10px!important;border-radius:999px!important;background:var(--ag-sb-container)!important;border:1px solid var(--ag-sb-hairline)!important;backdrop-filter:none!important;opacity:1!important;font-size:11px!important;white-space:nowrap!important;z-index:45!important}',
     'html[data-ag-cs-style][data-ag-prism-mode="chat"][data-ag-prism-chat-telemetry="off"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],#ag-pulse-status-bar):not([hidden]):not([data-ag-prism-hidden="1"]),html[data-ag-cs-style][data-ag-cs-composer="on"][data-ag-prism-mode="chat"][data-ag-prism-chat-telemetry="off"] #antigravity\\.agentSidePanelInputBox .agy-composer-footer>:is(#ag-prism-pulse-bar,[data-ag-prism-pulse-bar],#ag-pulse-status-bar):not([hidden]):not([data-ag-prism-hidden="1"]){display:none!important}',
     '.ag-prism-chat-topbar-acts{display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding-right:4px;font-family:var(--ag-sb-font-display)}',
     '.ag-prism-chat-topbar-btn{appearance:none;border:none;background:transparent;color:var(--ag-sb-dim);width:28px;height:28px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background-color 140ms ease,color 140ms ease,transform 140ms var(--ag-sb-spring-spatial)}',
@@ -444,6 +443,8 @@
     '.ag-prism-sb-batch-btn:disabled{opacity:.38;pointer-events:none}',
     '.ag-prism-sb-batch-btn[data-danger="1"]{color:#f28b82;background:rgba(242,139,130,.12)}',
     '.ag-prism-sb-batch-btn[data-danger="1"]:hover{background:rgba(242,139,130,.22)}',
+    ':is(html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light)) .ag-prism-sb-batch-btn[data-danger="1"]{color:#b3261e;background:rgba(179,38,30,.10)}',
+    ':is(html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light)) .ag-prism-sb-batch-btn[data-danger="1"]:hover{background:rgba(179,38,30,.17)}',
     '.ag-prism-spark-files-pop{width:300px;max-height:360px}',
     '.ag-prism-spark-files-list{overflow-y:auto;max-height:220px;display:flex;flex-direction:column;gap:2px}',
     '.ag-prism-spark-file-size{font-size:10.5px;color:var(--ag-sb-dim);font-variant-numeric:tabular-nums;flex-shrink:0}',
@@ -478,6 +479,7 @@
     '.ag-prism-switch-desc{font-size:11px;line-height:1.4;color:var(--ag-sb-dim);overflow:hidden;text-overflow:ellipsis}',
     '.ag-prism-policy-tag{font-size:10px;line-height:1.3;padding:1px 6px;border-radius:999px;background:var(--ag-sb-pill-track);color:var(--ag-sb-dim);font-weight:450}',
     '.ag-prism-policy-tag[data-tone="warn"]{background:rgba(242,184,75,.14);color:#f2b84b}',
+    ':is(html.light,html[data-theme="light"],html[data-ag-cs-theme="light"],body:is(.theme-light,.light-theme,.light)) .ag-prism-policy-tag[data-tone="warn"]{background:rgba(180,83,9,.11);color:#b45309}',
     '.ag-prism-switch{position:relative;width:36px;height:20px;border-radius:999px;background:var(--ag-sb-pill-track);border:1px solid var(--ag-sb-hairline);flex-shrink:0;transition:background-color 180ms ease,border-color 180ms ease}',
     '.ag-prism-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:999px;background:var(--ag-sb-muted);transition:transform 200ms var(--ag-sb-spring-spatial),background-color 180ms ease}',
     '.ag-prism-switch[data-checked="1"]{background:var(--ag-sb-active-anchor);border-color:transparent}',
@@ -579,13 +581,27 @@
   function createSidebarStudioV2() {
     let destroyed = false;
     let currentCfg = {};
-    let currentMeta = null;
     let reqSeq = 1;
     let rpcQueue = Promise.resolve();
     let snapshot = null;
+    let lastKnownSnapshot = null;
     let catalogItems = [];
     let codeWorkspacePaths = [];
     let liveGeminiModels = DEFAULT_GEMINI_MODELS.slice();
+    let lastModelConfigsRef = null;
+    let lastSummariesRef = null;
+    let lastAssignmentsRef = null;
+    let lastHostProjectsSig = '';
+    let lastCatalogSnapshotCache = null;
+    let lastFiberRoot = null;
+    let fiberScanDone = false;
+    let catalogSyncInFlight = null;
+    let catalogSyncPendingDirty = false;
+    let themeObserver = null;
+    let nativeListObserver = null;
+    let observedNativeListEl = null;
+    let nativeListFilterRaf = null;
+    const utf8Encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
     let searchOpen = false;
     let searchQuery = '';
     let searchComposing = false;
@@ -749,13 +765,14 @@
       closePopover();
       runGuarded(() => {
         markOwnedRoot(pop);
+        pop.addEventListener('click', (e) => e.stopPropagation());
         document.body.appendChild(pop);
         activePopover = pop;
         const vw = W.innerWidth || 1280;
         const vh = W.innerHeight || 800;
         const r = pop.getBoundingClientRect();
         const pw = r.width || 240;
-        const ph = r.height || 180;
+        const ph = Math.min(r.height || 180, Math.max(120, vh - 16));
         let left = 16;
         let top = 60;
         if (anchorEl && typeof anchorEl.getBoundingClientRect === 'function') {
@@ -763,8 +780,9 @@
           left = Math.max(8, Math.min(vw - pw - 8, a.left));
           if (preferAbove && a.top - ph - 8 >= 8) top = a.top - ph - 8;
           else if (a.bottom + ph + 8 <= vh) top = a.bottom + 6;
-          else top = Math.max(8, a.top - ph - 8);
+          else top = Math.max(8, Math.min(vh - ph - 8, a.top - ph - 8));
         }
+        top = Math.max(8, Math.min(vh - ph - 8, top));
         pop.style.left = `${Math.round(left)}px`;
         pop.style.top = `${Math.round(top)}px`;
       });
@@ -789,15 +807,23 @@
     }
 
     // 动态读取宿主实时可见纯 Gemini 模型清单与真实模型枚举号（自动剔除 Orchestrator / Claude / GPT-OSS）
-    function refreshLiveGeminiModels() {
+    function refreshLiveGeminiModels(force) {
       if (!host.store || typeof host.store.getState !== 'function') return;
       try {
         const st = host.store.getState();
         const arrays = [];
         const direct = st?.userStatus?.cascadeModelConfigData?.clientModelConfigs;
+        if (!force && Array.isArray(direct) && direct.length && direct === lastModelConfigsRef) {
+          return;
+        }
         if (Array.isArray(direct) && direct.length) {
           arrays.push(direct);
+          lastModelConfigsRef = direct;
         } else if (st && typeof st === 'object') {
+          const fallbackArr = st?.models?.visibleModelConfigs;
+          if (!force && Array.isArray(fallbackArr) && fallbackArr.length && fallbackArr === lastModelConfigsRef) {
+            return;
+          }
           for (const v1 of Object.values(st)) {
             if (!v1 || typeof v1 !== 'object') continue;
             for (const v2 of Object.values(v1)) {
@@ -808,6 +834,7 @@
               }
             }
           }
+          if (arrays.length === 1) lastModelConfigsRef = arrays[0];
         }
         const grouped = new Map();
         const order = [];
@@ -906,6 +933,15 @@
     function discoverHostContexts() {
       if (destroyed || currentCfg.sidebarStudio !== 'on') return false;
       const rootEl = document.getElementById('root') || (document.body && document.body.firstElementChild) || null;
+      const allFound = Boolean(host.store && host.psp && host.services && host.lsWrapper && host.router && host.windowConfig);
+      const coreFound = Boolean(host.store && host.router && (host.psp || host.services));
+      if (allFound || (coreFound && fiberScanDone && rootEl === lastFiberRoot)) {
+        installChatSendGuard();
+        if (host.circuitTripped && host.store) {
+          readLiveCatalogSnapshot(true);
+        }
+        return Boolean(host.store);
+      }
       if (!rootEl) return false;
       let startFiber = null;
       const keys = Object.keys(rootEl);
@@ -967,6 +1003,9 @@
         if (cur.sibling) queue.push(cur.sibling);
       }
 
+      lastFiberRoot = rootEl;
+      fiberScanDone = true;
+
       installChatSendGuard();
       if (!hostCapabilities.loaded && !hostCapabilities.loading && getHostLsClient()) {
         void refreshHostCapabilities(false);
@@ -974,10 +1013,37 @@
 
       if (host.store) {
         refreshLiveGeminiModels();
-        readLiveCatalogSnapshot();
+        readLiveCatalogSnapshot(host.circuitTripped);
         if (!host.unsubStore) {
           try {
-            host.unsubStore = host.store.subscribe(() => scheduleCatalogSync());
+            host.unsubStore = host.store.subscribe(() => {
+              if (destroyed || !host.store) return;
+              try {
+                const st = host.store.getState();
+                const rawMap =
+                  st?.trajectorySummaries?.summaries ||
+                  st?.conversation?.summaries ||
+                  st?.conversations?.byId ||
+                  null;
+                const rawModels =
+                  st?.userStatus?.cascadeModelConfigData?.clientModelConfigs ||
+                  st?.models?.visibleModelConfigs ||
+                  null;
+                const curAssign = snapshot ? snapshot.assignments : null;
+                if (
+                  !host.circuitTripped &&
+                  lastCatalogSnapshotCache &&
+                  lastCatalogSnapshotCache.items.length > 0 &&
+                  rawMap === lastSummariesRef &&
+                  (!rawModels || rawModels === lastModelConfigsRef) &&
+                  curAssign === lastAssignmentsRef &&
+                  !doesDaemonNeedSync(getLiveCapabilities())
+                ) {
+                  return;
+                }
+              } catch {}
+              scheduleCatalogSync();
+            });
           } catch {
             host.unsubStore = null;
           }
@@ -1701,10 +1767,11 @@
       return 0;
     }
 
-    function readLiveCatalogSnapshot() {
+    function readLiveCatalogSnapshot(force) {
       const wsPaths = [];
       const projectById = new Map();
       const hostProjects = readHostProjects();
+      let projSig = '';
       for (let i = 0; i < hostProjects.length; i++) {
         const p = hostProjects[i];
         const allPaths = Array.isArray(p.paths) && p.paths.length ? p.paths : p.path ? [p.path] : [];
@@ -1712,6 +1779,7 @@
           if (allPaths[j] && !wsPaths.includes(allPaths[j])) wsPaths.push(allPaths[j]);
         }
         if (p.id) projectById.set(p.id, { name: p.name || '', path: p.path || '' });
+        projSig += `${p.id}:${p.path};`;
       }
       codeWorkspacePaths = wsPaths;
 
@@ -1725,6 +1793,18 @@
           st?.conversation?.summaries ||
           st?.conversations?.byId ||
           {};
+        const curAssign = snapshot ? snapshot.assignments : null;
+        if (
+          !force &&
+          !host.circuitTripped &&
+          lastCatalogSnapshotCache &&
+          lastCatalogSnapshotCache.items.length > 0 &&
+          rawMap === lastSummariesRef &&
+          curAssign === lastAssignmentsRef &&
+          projSig === lastHostProjectsSig
+        ) {
+          return lastCatalogSnapshotCache;
+        }
         const items = [];
         const entries = Object.entries(rawMap || {});
         for (let i = 0; i < entries.length; i++) {
@@ -1741,8 +1821,8 @@
             status: computeStatus(s),
             statusStartedAt: parseHostTsMs(s.statusUpdatedAt) || updatedAt,
             updatedAt,
-            workspace: String(wsName || 'Standalone'),
-            workspacePath: String(wsPath || ''),
+            workspace: String(wsName || 'Standalone').slice(0, 120),
+            workspacePath: String(wsPath || '').slice(0, 512),
             hidden: false,
             pinned: Boolean(s.annotations && s.annotations.pinned),
             archived: Boolean(s.annotations && s.annotations.archived),
@@ -1751,7 +1831,11 @@
         }
         items.sort((a, b) => b.updatedAt - a.updatedAt);
         catalogItems = items;
-        return { health: 'ready', items, codeWorkspacePaths: wsPaths, hostProjects };
+        lastSummariesRef = rawMap;
+        lastAssignmentsRef = curAssign;
+        lastHostProjectsSig = projSig;
+        lastCatalogSnapshotCache = { health: 'ready', items, codeWorkspacePaths: wsPaths, hostProjects };
+        return lastCatalogSnapshotCache;
       } catch {
         return { health: 'loading', items: catalogItems, codeWorkspacePaths: wsPaths, hostProjects };
       }
@@ -1794,6 +1878,7 @@
     // 注册受控宿主原语供 Daemon live-host-adapter 安全调用（严格仅操作项目级 projectSettingsProvider 或单会话 lsClient）
     function registerHostOps() {
       if (destroyed || currentCfg.sidebarStudio !== 'on') return;
+      if (W.__agPrismSidebarHostOps && W.__agPrismSidebarHostOps.version === SIDEBAR_STUDIO_CLIENT_V2) return;
       const invokePspSetter = async (methodName, args) => {
         if (!host.psp || typeof host.psp[methodName] !== 'function') {
           return { ok: false, error: `psp.${methodName} unavailable` };
@@ -2218,6 +2303,87 @@
       };
     }
 
+    function estimateUtf8Bytes(str) {
+      if (typeof str !== 'string' || !str) return 0;
+      if (utf8Encoder) return utf8Encoder.encode(str).length;
+      let bytes = 0;
+      for (let i = 0; i < str.length; i++) {
+        const c = str.charCodeAt(i);
+        bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+      }
+      return bytes;
+    }
+
+    function trimSyncCatalogPayload(cat, caps) {
+      // 严守 128 KiB RPC 载荷上限（预留 ~24 KiB 给封包头与边界安全冗余）
+      const MAX_PAYLOAD_BYTES = 104 * 1024;
+      const safeWsPaths = (Array.isArray(cat.codeWorkspacePaths) ? cat.codeWorkspacePaths : [])
+        .slice(0, 64)
+        .map((p) => String(p || '').slice(0, 512));
+      const safeHostProjects = (Array.isArray(cat.hostProjects) ? cat.hostProjects : [])
+        .slice(0, 64)
+        .map((p) => ({
+          id: String(p?.id || '').slice(0, 128),
+          name: String(p?.name || '').slice(0, 120),
+          path: String(p?.path || '').slice(0, 512),
+          paths: Array.isArray(p?.paths) ? p.paths.slice(0, 8).map((sp) => String(sp || '').slice(0, 512)) : [],
+        }));
+      const baseMeta = {
+        catalog: { health: cat.health, items: [] },
+        codeWorkspacePaths: safeWsPaths,
+        hostProjects: safeHostProjects,
+        capabilities: caps,
+      };
+      let usedBytes = estimateUtf8Bytes(JSON.stringify(baseMeta));
+      const rawItems = Array.isArray(cat.items) ? cat.items : [];
+      const assignedMap = snapshot && snapshot.assignments ? snapshot.assignments : null;
+      const activeView = snapshot && typeof snapshot.currentView === 'string' ? snapshot.currentView : '';
+      const activeMatch = activeView.match(/^\/c\/([^/?#]+)/);
+      const activeCid = activeMatch ? decodeURIComponent(activeMatch[1]) : '';
+      // 优先保留 Chat 归属项、当前激活项与 running/blocked 活跃项，其余按时间降序填充至预算上限
+      const priorityItems = [];
+      const normalItems = [];
+      for (let i = 0; i < rawItems.length; i++) {
+        const it = rawItems[i];
+        if (!it || !it.cascadeId) continue;
+        const isPriority =
+          it.cascadeId === activeCid ||
+          it.status === 'running' ||
+          it.status === 'blocked' ||
+          Boolean(assignedMap && Object.prototype.hasOwnProperty.call(assignedMap, it.cascadeId));
+        if (isPriority) priorityItems.push(it);
+        else normalItems.push(it);
+      }
+      const ordered = priorityItems.concat(normalItems);
+      const trimmedItems = [];
+      for (let i = 0; i < ordered.length && trimmedItems.length < 1000; i++) {
+        const it = ordered[i];
+        const compact = {
+          cascadeId: String(it.cascadeId).slice(0, 128),
+          title: String(it.title || '').slice(0, 120),
+          status: it.status || 'idle',
+          statusStartedAt: it.statusStartedAt || 0,
+          updatedAt: it.updatedAt || 0,
+          workspace: String(it.workspace || '').slice(0, 100),
+          workspacePath: String(it.workspacePath || '').slice(0, 320),
+          hidden: Boolean(it.hidden),
+          pinned: Boolean(it.pinned),
+          archived: Boolean(it.archived),
+          unread: Boolean(it.unread),
+        };
+        const itemBytes = estimateUtf8Bytes(JSON.stringify(compact)) + 1;
+        if (usedBytes + itemBytes > MAX_PAYLOAD_BYTES && trimmedItems.length > 0) break;
+        usedBytes += itemBytes;
+        trimmedItems.push(compact);
+      }
+      return {
+        catalog: { health: cat.health, items: trimmedItems },
+        codeWorkspacePaths: safeWsPaths,
+        hostProjects: safeHostProjects,
+        capabilities: caps,
+      };
+    }
+
     function callDaemonRpc(action, payload, extra) {
       if (currentCfg.sidebarStudio !== 'on') {
         return Promise.resolve({ ok: false, disabled: true });
@@ -2226,7 +2392,7 @@
       if (!bridge || typeof bridge.call !== 'function' || !bridge.isOnline()) {
         return Promise.resolve({ ok: false, offline: true });
       }
-      const next = rpcQueue.then(async () => {
+      const runCall = async () => {
         if (destroyed) return { ok: false, disposed: true };
         const req = {
           version: 2,
@@ -2243,7 +2409,9 @@
         }
         const res = await bridge.call(req, action === 'pick-project-directory' ? 120000 : 15000);
         if (res && res.snapshot) {
-          snapshot = res.snapshot;
+          if (action !== 'pick-project-directory' || !snapshot || res.snapshot.rev >= snapshot.rev) {
+            snapshot = res.snapshot;
+          }
         }
         if (res && !res.ok && res.error && res.error.message && action !== 'sync-catalog' && action !== 'get-state') {
           showToast(res.error.message);
@@ -2253,7 +2421,11 @@
         }
         renderAll();
         return res;
-      });
+      };
+      if (action === 'pick-project-directory') {
+        return runCall();
+      }
+      const next = rpcQueue.then(runCall);
       rpcQueue = next.catch(() => {});
       return next;
     }
@@ -2268,34 +2440,60 @@
     }
 
     function syncCatalogNow() {
+      if (catalogSyncInFlight) {
+        catalogSyncPendingDirty = true;
+        return catalogSyncInFlight;
+      }
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+      }
       refreshLiveGeminiModels();
       const cat = readLiveCatalogSnapshot();
       const caps = getLiveCapabilities();
+      const trimmedPayload = trimSyncCatalogPayload(cat, caps);
       const sig = JSON.stringify([
-        cat.health,
-        cat.items.map((x) => `${x.cascadeId}:${x.status}:${x.updatedAt}:${x.title}`),
-        cat.codeWorkspacePaths,
-        (cat.hostProjects || []).map((p) => `${p.id}:${p.path}`),
+        trimmedPayload.catalog.health,
+        trimmedPayload.catalog.items.map((x) => `${x.cascadeId}:${x.status}:${x.updatedAt}:${x.title}`),
+        trimmedPayload.codeWorkspacePaths,
+        trimmedPayload.hostProjects.map((p) => `${p.id}:${p.path}`),
         caps,
       ]);
       if (sig === lastSyncCatalogSig && !doesDaemonNeedSync(caps)) {
         return Promise.resolve({ ok: true, skipped: true });
       }
-      return callDaemonRpc('sync-catalog', {
-        catalog: { health: cat.health, items: cat.items },
-        codeWorkspacePaths: cat.codeWorkspacePaths,
-        hostProjects: cat.hostProjects || [],
-        capabilities: caps,
-      }).then((res) => {
-        if (res && res.ok) {
-          lastSyncCatalogSig = sig;
-        }
-        return res;
-      });
+      catalogSyncPendingDirty = false;
+      const inflight = callDaemonRpc('sync-catalog', trimmedPayload)
+        .then((res) => {
+          if (res && res.ok) {
+            lastSyncCatalogSig = sig;
+          }
+          return res;
+        })
+        .finally(() => {
+          if (catalogSyncInFlight === inflight) {
+            catalogSyncInFlight = null;
+          }
+          if (
+            catalogSyncPendingDirty &&
+            !destroyed &&
+            currentCfg.sidebarStudio === 'on' &&
+            !(typeof document !== 'undefined' && document.hidden)
+          ) {
+            catalogSyncPendingDirty = false;
+            scheduleCatalogSync();
+          }
+        });
+      catalogSyncInFlight = inflight;
+      return inflight;
     }
 
     function scheduleCatalogSync() {
       if (destroyed || (typeof document !== 'undefined' && document.hidden)) return;
+      if (catalogSyncInFlight) {
+        catalogSyncPendingDirty = true;
+        return;
+      }
       if (syncTimer) return;
       const delay = !lastSyncCatalogSig || host.circuitTripped ? 60 : 280;
       syncTimer = setTimeout(() => {
@@ -2444,9 +2642,9 @@
       if (!slots) return false;
 
       // 防空屏硬熔断：仅在无法读到目录且原生有行时，若切到 Chat 模式保护不盲隐藏
-      if (snapshot.activeMode === 'code') {
+      if (snapshot.activeMode === 'code' && catalogItems.length === 0) {
         const nativeRows = slots.nativeList.querySelectorAll('[data-testid="conversation-row-sidebar"], button[data-cascade-id], a[href^="/c/"]');
-        if (nativeRows.length > 0 && catalogItems.length === 0) {
+        if (nativeRows.length > 0) {
           host.circuitTripped = true;
           return false;
         }
@@ -2457,20 +2655,23 @@
       return slots;
     }
 
-    function restoreNativeSidebarVisibility() {
+    function restoreNativeSidebarVisibility(keepChatRowFilter) {
       for (let i = 0; i < host.parkedNativeNodes.length; i++) {
         const n = host.parkedNativeNodes[i];
         if (n && n.classList) n.classList.remove('ag-prism-sb-native-hidden');
       }
       host.parkedNativeNodes = [];
-      try {
-        document.querySelectorAll('.ag-prism-chat-row-hidden').forEach((row) => {
-          row.classList.remove('ag-prism-chat-row-hidden');
-        });
-      } catch {}
+      if (!keepChatRowFilter) {
+        try {
+          document.querySelectorAll('.ag-prism-chat-row-hidden').forEach((row) => {
+            row.classList.remove('ag-prism-chat-row-hidden');
+          });
+        } catch {}
+      }
     }
 
     function disengageStudioSidebar() {
+      stopCodeModeNativeListObserver();
       invalidateSidebarSlotsCache();
       lastChatListRenderSig = '';
       runGuarded(() => {
@@ -2527,15 +2728,7 @@
       const isEn = getCurrentLang() === 'en';
       const pop = el('div', 'ag-prism-sidebar-popover ag-prism-model-popover');
       pop.setAttribute('data-testid', isRunning ? 'prism-chat-running-model-menu' : 'prism-chat-home-model-menu');
-      pop.appendChild(
-        el(
-          'div',
-          'ag-prism-menu-note',
-          isRunning
-            ? isEn ? 'Gemini Models' : 'Gemini 模型'
-            : isEn ? 'Gemini Models' : 'Gemini 模型'
-        )
-      );
+      pop.appendChild(el('div', 'ag-prism-menu-note', isEn ? 'Gemini Models' : 'Gemini 模型'));
 
       for (let i = 0; i < models.length; i++) {
         const m = models[i];
@@ -2718,6 +2911,12 @@
       return set.size;
     }
 
+    function isRunningChatPulseActive() {
+      if (destroyed || !host.engaged || !snapshot || snapshot.activeMode !== 'chat') return false;
+      const curView = snapshot.currentView || '/';
+      return /^\/c\/([^/?#]+)/.test(curView);
+    }
+
     function syncChatPulseMinimalStyle(active) {
       const pulse = document.getElementById('ag-prism-pulse-bar') || document.getElementById('ag-pulse-status-bar');
       if (!pulse) return;
@@ -2727,6 +2926,7 @@
           pulse.style.removeProperty('--ag-chat-pulse-bg');
           pulse.style.removeProperty('--ag-chat-pulse-fg');
           pulse.style.removeProperty('--ag-chat-pulse-bd');
+          pulse.style.removeProperty('--ag-chat-pulse-sh');
         } catch {}
         if (pulse.shadowRoot) {
           const st = pulse.shadowRoot.getElementById(CHAT_PULSE_MINIMAL_STYLE_ID);
@@ -2735,20 +2935,34 @@
         return;
       }
       pulse.setAttribute('data-ag-chat-minimal', '1');
+      const docEl = document.documentElement;
       const isLight = Boolean(
-        (document.documentElement &&
-          (document.documentElement.classList.contains('light') ||
-            document.documentElement.getAttribute('data-theme') === 'light' ||
-            document.documentElement.getAttribute('data-ag-cs-theme') === 'light')) ||
+        (docEl &&
+          (docEl.classList.contains('light') ||
+            docEl.getAttribute('data-theme') === 'light' ||
+            docEl.getAttribute('data-ag-cs-theme') === 'light')) ||
           (document.body &&
             (document.body.classList.contains('theme-light') ||
               document.body.classList.contains('light-theme') ||
               document.body.classList.contains('light')))
       );
+      const palette = docEl ? docEl.getAttribute('data-ag-cs-palette') || '' : '';
+      const lightPreset = docEl ? docEl.getAttribute('data-ag-cs-light-preset') || '' : '';
+      const isWarmLight = isLight && (palette === 'warm' || (palette === 'obsidian' && lightPreset === 'alabaster'));
+      const isWarmDark = !isLight && palette === 'warm';
+      const bg = isLight ? (isWarmLight ? '#faf8f5' : '#ffffff') : isWarmDark ? '#211e1b' : '#1d1e22';
+      const fg = isLight ? (isWarmLight ? '#1f1d1a' : '#1f1f1f') : isWarmDark ? '#efece7' : '#e3e3e3';
+      const bd = isLight
+        ? isWarmLight ? 'rgba(68,48,30,.12)' : 'rgba(15,23,42,.12)'
+        : isWarmDark ? 'rgba(255,245,235,.10)' : 'rgba(255,255,255,.11)';
+      const sh = isLight
+        ? '0 12px 32px rgba(15,23,42,.12),0 2px 8px rgba(15,23,42,.06)'
+        : '0 16px 40px rgba(0,0,0,.58),0 2px 10px rgba(0,0,0,.32)';
       try {
-        pulse.style.setProperty('--ag-chat-pulse-bg', isLight ? '#ffffff' : '#1d1e22');
-        pulse.style.setProperty('--ag-chat-pulse-fg', isLight ? '#1f1f1f' : '#e3e3e3');
-        pulse.style.setProperty('--ag-chat-pulse-bd', isLight ? 'rgba(15,23,42,.12)' : 'rgba(255,255,255,.11)');
+        pulse.style.setProperty('--ag-chat-pulse-bg', bg);
+        pulse.style.setProperty('--ag-chat-pulse-fg', fg);
+        pulse.style.setProperty('--ag-chat-pulse-bd', bd);
+        pulse.style.setProperty('--ag-chat-pulse-sh', sh);
       } catch {}
       if (pulse.shadowRoot) {
         let st = pulse.shadowRoot.getElementById(CHAT_PULSE_MINIMAL_STYLE_ID);
@@ -2772,6 +2986,41 @@
             }
           }
         } catch {}
+      }
+    }
+
+    function startThemeObserver() {
+      if (destroyed || themeObserver) return;
+      const MO = typeof MutationObserver === 'function' ? MutationObserver : W.MutationObserver;
+      if (typeof MO !== 'function') return;
+      try {
+        themeObserver = new MO(() => {
+          if (destroyed || currentCfg.sidebarStudio !== 'on') return;
+          if (isRunningChatPulseActive()) {
+            runGuarded(() => { syncChatPulseMinimalStyle(true); });
+          }
+        });
+        if (document.documentElement) {
+          themeObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class', 'data-theme', 'data-ag-cs-theme', 'data-ag-cs-palette', 'data-ag-cs-light-preset'],
+          });
+        }
+        if (document.body) {
+          themeObserver.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['class'],
+          });
+        }
+      } catch {
+        themeObserver = null;
+      }
+    }
+
+    function stopThemeObserver() {
+      if (themeObserver) {
+        try { themeObserver.disconnect(); } catch {}
+        themeObserver = null;
       }
     }
 
@@ -3320,6 +3569,45 @@
       pendingAttachments = [];
     }
 
+    function readEditableText(node) {
+      if (!node) return '';
+      if (typeof node.innerText === 'string') {
+        return node.innerText.replace(/\r\n?/g, '\n');
+      }
+      const childNodes = node.childNodes;
+      if (childNodes && childNodes.length > 0) {
+        let out = '';
+        for (let i = 0; i < childNodes.length; i++) {
+          const ch = childNodes[i];
+          if (!ch) continue;
+          if (ch.nodeType === 3) {
+            out += ch.nodeValue || ch.textContent || '';
+          } else if (ch.nodeType === 1) {
+            const tag = String(ch.tagName || '').toUpperCase();
+            if (tag === 'BR') out += '\n';
+            else {
+              if ((tag === 'DIV' || tag === 'P') && out.length > 0 && !out.endsWith('\n')) out += '\n';
+              out += readEditableText(ch);
+            }
+          }
+        }
+        return out.replace(/\r\n?/g, '\n');
+      }
+      return String(node.textContent || '').replace(/\r\n?/g, '\n');
+    }
+
+    function updateChatHomeSendState() {
+      if (!host.chatHomeEl || !host.chatHomeEl._refs) return;
+      const refs = host.chatHomeEl._refs;
+      const ready = !sendingFirst && Boolean(composerText.trim() || pendingAttachments.length > 0);
+      refs.sendBtn.setAttribute('data-ready', ready ? '1' : '0');
+      refs.sendBtn.disabled = !ready;
+      if (refs.starterRow) {
+        const showChips = getEffectiveChatPolicy().showStarterChips && !composerText.trim() && pendingAttachments.length === 0;
+        refs.starterRow.setAttribute('data-hidden', showChips ? '0' : '1');
+      }
+    }
+
     function renderPendingAttachments() {
       if (!host.chatHomeEl || !host.chatHomeEl._refs || !host.chatHomeEl._refs.attStrip) return;
       const strip = host.chatHomeEl._refs.attStrip;
@@ -3353,9 +3641,7 @@
         chip.appendChild(rm);
         strip.appendChild(chip);
       }
-      const ready = Boolean(composerText.trim() || pendingAttachments.length > 0);
-      host.chatHomeEl._refs.sendBtn.setAttribute('data-ready', ready ? '1' : '0');
-      host.chatHomeEl._refs.sendBtn.disabled = !ready;
+      updateChatHomeSendState();
     }
 
     async function addPendingAttachments(fileList) {
@@ -3457,16 +3743,23 @@
     }
 
     function openChatFilePicker(importToSparkId) {
-      const inp = document.createElement('input');
+      const inp = markOwnedRoot(document.createElement('input'));
       inp.type = 'file';
       inp.multiple = true;
       inp.accept = importToSparkId
         ? '.pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.html,.xml,.yaml,.yml'
         : 'image/*,.pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.py';
       inp.style.display = 'none';
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        inp.remove();
+      };
+      inp.addEventListener('cancel', cleanup, { once: true });
       inp.addEventListener('change', async () => {
         const fl = inp.files;
-        inp.remove();
+        cleanup();
         if (!fl || fl.length === 0) return;
         if (importToSparkId) {
           const names = await importFilesToSpark(fl, importToSparkId);
@@ -3479,7 +3772,7 @@
         } else {
           await addPendingAttachments(fl);
         }
-      });
+      }, { once: true });
       document.body.appendChild(inp);
       inp.click();
     }
@@ -3579,9 +3872,7 @@
       const sendText = text || '请结合我附上的图片或文件内容帮我分析。';
       sendingFirst = true;
       host.pendingFirstAttachments = pendingAttachments.slice();
-      if (host.chatHomeEl && host.chatHomeEl._refs) {
-        host.chatHomeEl._refs.sendBtn.disabled = true;
-      }
+      updateChatHomeSendState();
       try {
         if (doesDaemonNeedSync(getLiveCapabilities())) {
           await syncCatalogNow();
@@ -3917,6 +4208,7 @@
           onSubmit(v);
         };
         inp.addEventListener('keydown', (e) => {
+          if (e.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter') { e.preventDefault(); submit(); }
           else if (e.key === 'Escape') { e.preventDefault(); close(); }
         });
@@ -4350,15 +4642,13 @@
       }
     }
 
-    function bucketChatTimeGroup(item, nowMs) {
+    function bucketChatTimeGroup(item, startTodayMs) {
       if (item.pinned) return 'pinned';
       const ts = Number(item.updatedAt) || 0;
       if (ts <= 0) return 'earlier';
-      const now = new Date(nowMs);
-      const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      const startYesterday = startToday - 86400000;
-      const start7d = startToday - 6 * 86400000;
-      if (ts >= startToday) return 'today';
+      const startYesterday = startTodayMs - 86400000;
+      const start7d = startTodayMs - 6 * 86400000;
+      if (ts >= startTodayMs) return 'today';
       if (ts >= startYesterday) return 'yesterday';
       if (ts >= start7d) return 'week';
       return 'earlier';
@@ -4384,6 +4674,9 @@
         e.stopPropagation();
         const cid = draggingCid;
         draggingCid = null;
+        if (host.chatPaneRefs && host.chatPaneRefs.pinDropEl) {
+          host.chatPaneRefs.pinDropEl.style.display = 'none';
+        }
         onDropCid(cid);
       });
     }
@@ -4482,11 +4775,13 @@
 
     let lastChatListRenderSig = '';
 
-    function buildChatListRenderSig(activeCid, q, proj, dayKey) {
+    function buildChatListRenderSig(activeCid, q, proj, dayKey, startTodayMs) {
+      const fmtRootItem = (it) =>
+        `${it.cascadeId}|${it.title || ''}|${it.status || ''}|${it.pinned ? 1 : 0}|${it.archived ? 1 : 0}|${bucketChatTimeGroup(it, startTodayMs)}`;
       const fmtItem = (it) =>
-        `${it.cascadeId}|${it.title || ''}|${it.status || ''}|${it.statusStartedAt || 0}|${it.pinned ? 1 : 0}|${it.archived ? 1 : 0}|${it.unread ? 1 : 0}|${it.updatedAt || 0}|${it.workspace || ''}|${it.workspacePath || ''}`;
+        `${it.cascadeId}|${it.title || ''}|${it.status || ''}|${it.pinned ? 1 : 0}|${it.archived ? 1 : 0}`;
       const selIds = multiSelectMode ? [...selectedBatchIds].sort().join(',') : '';
-      const kRootSig = (proj.knowledge.rootItems || []).map(fmtItem).join(';');
+      const kRootSig = (proj.knowledge.rootItems || []).map(fmtRootItem).join(';');
       const kFoldersSig = (proj.knowledge.folders || [])
         .map((f) => `${f.id}|${f.name || ''}|${f.collapsed ? 1 : 0}:${(f.items || []).map(fmtItem).join(',')}`)
         .join(';');
@@ -4495,7 +4790,7 @@
         .join(';');
       const archCount = Number(proj.archived?.totalCount ?? 0);
       const archSig = ((proj.archived && proj.archived.items) || []).map(fmtItem).join(';');
-      return `${dayKey}#${activeCid}#${q}#${multiSelectMode ? 1 : 0}#${selIds}#${inlineFolderOpen ? 1 : 0}#${inlineBoxOpen ? 1 : 0}#${archivedOpen ? 1 : 0}#${draggingCid || ''}#${kRootSig}#${kFoldersSig}#${sProjSig}#${archCount}:${archSig}`;
+      return `${dayKey}#${activeCid}#${q}#${multiSelectMode ? 1 : 0}#${selIds}#${inlineFolderOpen ? 1 : 0}#${inlineBoxOpen ? 1 : 0}#${archivedOpen ? 1 : 0}#${kRootSig}#${kFoldersSig}#${sProjSig}#${archCount}:${archSig}`;
     }
 
     function renderChatSidebarList() {
@@ -4514,7 +4809,8 @@
         const proj = snapshot.chatSidebar || { knowledge: { rootItems: [], folders: [] }, spark: { projects: [] }, archived: { items: [], totalCount: 0 } };
         const nowDate = new Date();
         const dayKey = `${nowDate.getFullYear()}-${nowDate.getMonth()}-${nowDate.getDate()}`;
-        const renderSig = buildChatListRenderSig(activeCid, q, proj, dayKey);
+        const startTodayMs = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+        const renderSig = buildChatListRenderSig(activeCid, q, proj, dayKey, startTodayMs);
         if (renderSig === lastChatListRenderSig && list.childElementCount > 0) {
           updateBatchBarUi();
           return;
@@ -4546,9 +4842,9 @@
         });
         kRight.appendChild(addF);
         kSec.appendChild(kRight);
-        bindChatDropZone(kSec, (cid) => {
-          void callDaemonRpc('move-chat-session', { cascadeId: cid, placement: { kind: 'knowledge', folderId: null } });
-          showToast('已移回 Pure 根目录');
+        bindChatDropZone(kSec, async (cid) => {
+          const r = await callDaemonRpc('move-chat-session', { cascadeId: cid, placement: { kind: 'knowledge', folderId: null } });
+          if (r && r.ok) showToast('已移回 Pure 根目录');
         });
         list.appendChild(kSec);
 
@@ -4557,9 +4853,9 @@
         pinDropEl.style.display = draggingCid ? 'flex' : 'none';
         pinDropEl.appendChild(makeMonoSvg('pin', 11));
         pinDropEl.appendChild(el('span', '', '拖到此处快速置顶'));
-        bindChatDropZone(pinDropEl, (cid) => {
-          void callDaemonRpc('pin-chat-session', { cascadeId: cid, pinned: true });
-          showToast('已置顶该对话');
+        bindChatDropZone(pinDropEl, async (cid) => {
+          const r = await callDaemonRpc('pin-chat-session', { cascadeId: cid, pinned: true });
+          if (r && r.ok) showToast('已置顶该对话');
         });
         host.chatPaneRefs.pinDropEl = pinDropEl;
         list.appendChild(pinDropEl);
@@ -4570,11 +4866,19 @@
           inp.type = 'text';
           inp.placeholder = '输入文件夹名回车创建…';
           inp.addEventListener('keydown', (e) => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === 'Enter' && inp.value.trim()) {
+              e.preventDefault();
+              const nm = inp.value.trim();
               inlineFolderOpen = false;
-              void callDaemonRpc('create-knowledge-folder', { name: inp.value.trim() });
+              if (typeof inp.blur === 'function') inp.blur();
+              renderChatSidebarList();
+              void callDaemonRpc('create-knowledge-folder', { name: nm });
             } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
               inlineFolderOpen = false;
+              if (typeof inp.blur === 'function') inp.blur();
               renderChatSidebarList();
             }
           });
@@ -4585,7 +4889,6 @@
 
         const kRoot = (proj.knowledge.rootItems || []).filter((it) => !q || (it.title || '').toLowerCase().includes(q));
         if (kRoot.length > 0) {
-          const nowMs = Date.now();
           const groupMeta = [
             { key: 'pinned', label: '置顶' },
             { key: 'today', label: '今天' },
@@ -4595,7 +4898,7 @@
           ];
           const buckets = { pinned: [], today: [], yesterday: [], week: [], earlier: [] };
           for (let i = 0; i < kRoot.length; i++) {
-            const gKey = bucketChatTimeGroup(kRoot[i], nowMs);
+            const gKey = bucketChatTimeGroup(kRoot[i], startTodayMs);
             buckets[gKey].push(kRoot[i]);
           }
           for (let gi = 0; gi < groupMeta.length; gi++) {
@@ -4605,9 +4908,9 @@
             const lbl = el('div', 'ag-prism-sb-time-lbl', gm.label);
             lbl.setAttribute('data-time-group', gm.key);
             if (gm.key === 'pinned') {
-              bindChatDropZone(lbl, (cid) => {
-                void callDaemonRpc('pin-chat-session', { cascadeId: cid, pinned: true });
-                showToast('已置顶该对话');
+              bindChatDropZone(lbl, async (cid) => {
+                const r = await callDaemonRpc('pin-chat-session', { cascadeId: cid, pinned: true });
+                if (r && r.ok) showToast('已置顶该对话');
               });
             }
             list.appendChild(lbl);
@@ -4622,9 +4925,9 @@
           const f = kFolders[i];
           const fItems = (f.items || []).filter((it) => !q || (it.title || '').toLowerCase().includes(q));
           const gw = el('div', 'ag-prism-sb-group-wrap');
-          bindChatDropZone(gw, (cid) => {
-            void callDaemonRpc('move-chat-session', { cascadeId: cid, placement: { kind: 'knowledge', folderId: f.id } });
-            showToast(`已移入文件夹「${f.name}」`);
+          bindChatDropZone(gw, async (cid) => {
+            const r = await callDaemonRpc('move-chat-session', { cascadeId: cid, placement: { kind: 'knowledge', folderId: f.id } });
+            if (r && r.ok) showToast(`已移入文件夹「${f.name}」`);
           });
           const gh = el('button', 'ag-prism-sb-group-head');
           gh.type = 'button';
@@ -4646,10 +4949,18 @@
 
           gh.addEventListener('click', () => {
             const nextCollapsed = !f.collapsed;
-            lastChatListRenderSig = '';
+            f.collapsed = nextCollapsed;
             gh.setAttribute('data-collapsed', nextCollapsed ? '1' : '0');
             fGrid.setAttribute('data-collapsed', nextCollapsed ? '1' : '0');
-            void callDaemonRpc('set-knowledge-folder-collapsed', { folderId: f.id, collapsed: nextCollapsed });
+            lastChatListRenderSig = buildChatListRenderSig(activeCid, q, proj, dayKey, startTodayMs);
+            void callDaemonRpc('set-knowledge-folder-collapsed', { folderId: f.id, collapsed: nextCollapsed }).then((r) => {
+              if (!r || !r.ok) {
+                f.collapsed = !nextCollapsed;
+                gh.setAttribute('data-collapsed', f.collapsed ? '1' : '0');
+                fGrid.setAttribute('data-collapsed', f.collapsed ? '1' : '0');
+                lastChatListRenderSig = '';
+              }
+            });
           });
           gh.addEventListener('contextmenu', (e) => {
             e.preventDefault();
@@ -4719,9 +5030,13 @@
           inp.type = 'text';
           inp.placeholder = '输入工作文件夹名回车创建…';
           inp.addEventListener('keydown', async (e) => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === 'Enter' && inp.value.trim()) {
+              e.preventDefault();
               const nm = inp.value.trim();
               inlineBoxOpen = false;
+              if (typeof inp.blur === 'function') inp.blur();
+              renderChatSidebarList();
               const created = await callDaemonRpc('create-spark-box', { name: nm });
               if (created && created.ok && created.result && created.result.selectionToken) {
                 await callDaemonRpc('select-spark-project', {
@@ -4731,7 +5046,10 @@
                 });
               }
             } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
               inlineBoxOpen = false;
+              if (typeof inp.blur === 'function') inp.blur();
               renderChatSidebarList();
             }
           });
@@ -4768,10 +5086,18 @@
 
             gh.addEventListener('click', () => {
               const nextCollapsed = !p.collapsed;
-              lastChatListRenderSig = '';
+              p.collapsed = nextCollapsed;
               gh.setAttribute('data-collapsed', nextCollapsed ? '1' : '0');
               pGrid.setAttribute('data-collapsed', nextCollapsed ? '1' : '0');
-              void callDaemonRpc('set-spark-project-collapsed', { sparkProjectId: p.id, collapsed: nextCollapsed });
+              lastChatListRenderSig = buildChatListRenderSig(activeCid, q, proj, dayKey, startTodayMs);
+              void callDaemonRpc('set-spark-project-collapsed', { sparkProjectId: p.id, collapsed: nextCollapsed }).then((r) => {
+                if (!r || !r.ok) {
+                  p.collapsed = !nextCollapsed;
+                  gh.setAttribute('data-collapsed', p.collapsed ? '1' : '0');
+                  pGrid.setAttribute('data-collapsed', p.collapsed ? '1' : '0');
+                  lastChatListRenderSig = '';
+                }
+              });
             });
             gh.addEventListener('contextmenu', (e) => {
               e.preventDefault();
@@ -4838,9 +5164,14 @@
 
           ah.addEventListener('click', () => {
             archivedOpen = !archivedOpen;
-            lastChatListRenderSig = '';
             ah.setAttribute('data-collapsed', archivedOpen ? '0' : '1');
             aGrid.setAttribute('data-collapsed', archivedOpen ? '0' : '1');
+            if (archivedItems.length > 0) {
+              lastChatListRenderSig = buildChatListRenderSig(activeCid, q, proj, dayKey, startTodayMs);
+            } else {
+              lastChatListRenderSig = '';
+              renderChatSidebarList();
+            }
           });
           dock.appendChild(ah);
           dock.appendChild(aGrid);
@@ -4974,18 +5305,55 @@
             if (pastedFiles.length > 0) {
               e.preventDefault();
               void addPendingAttachments(pastedFiles);
+              return;
+            }
+            const plainText = typeof dt.getData === 'function' ? dt.getData('text/plain') : '';
+            if (typeof plainText === 'string') {
+              e.preventDefault();
+              const normalized = plainText.replace(/\r\n?/g, '\n');
+              if (normalized) {
+                let inserted = false;
+                try {
+                  if (typeof document.execCommand === 'function') {
+                    inserted = Boolean(document.execCommand('insertText', false, normalized));
+                  }
+                } catch {}
+                if (!inserted) {
+                  try {
+                    const sel = W.getSelection && W.getSelection();
+                    if (sel && sel.rangeCount > 0) {
+                      const range = sel.getRangeAt(0);
+                      range.deleteContents();
+                      const tn = document.createTextNode(normalized);
+                      range.insertNode(tn);
+                      range.setStartAfter(tn);
+                      range.collapse(true);
+                      sel.removeAllRanges();
+                      sel.addRange(range);
+                      inserted = true;
+                    }
+                  } catch {}
+                }
+                if (!inserted) {
+                  input.textContent = (readEditableText(input) || '') + normalized;
+                }
+                const nextRaw = readEditableText(input);
+                if (nextRaw !== composerText) {
+                  composerText = nextRaw;
+                  updateChatHomeSendState();
+                }
+              }
             }
           });
           input.addEventListener('input', () => {
-            composerText = input.textContent || '';
-            const ready = Boolean(composerText.trim() || pendingAttachments.length > 0);
-            sendBtn.setAttribute('data-ready', ready ? '1' : '0');
-            sendBtn.disabled = !ready;
-            const stRow = host.chatHomeEl && host.chatHomeEl._refs && host.chatHomeEl._refs.starterRow;
-            if (stRow) {
-              const showChips = getEffectiveChatPolicy().showStarterChips && !composerText.trim() && pendingAttachments.length === 0;
-              stRow.setAttribute('data-hidden', showChips ? '0' : '1');
+            const raw = readEditableText(input);
+            if (!raw.replace(/\n/g, '').length && input.childNodes && input.childNodes.length > 0) {
+              clearNode(input);
+              composerText = '';
+            } else {
+              composerText = raw;
             }
+            updateChatHomeSendState();
           });
           input.addEventListener('keydown', (e) => {
             if (e.isComposing || e.keyCode === 229) return;
@@ -5172,7 +5540,7 @@
         if (refs.h1.textContent !== hero.headline) refs.h1.textContent = hero.headline;
 
         refs.input.setAttribute('data-placeholder', isSpark ? '交给我一件要处理的事务…' : '问点什么，或整理一份想法…');
-        if (document.activeElement !== refs.input && refs.input.textContent !== composerText) {
+        if (document.activeElement !== refs.input && readEditableText(refs.input) !== composerText) {
           refs.input.textContent = composerText;
         }
         refs.subSeg.setAttribute('data-submode', isSpark ? 'spark' : 'knowledge');
@@ -5181,9 +5549,7 @@
 
         const effShort = (CHAT_EFFORT_TIERS.find((t) => t.id === selectedEffort) || CHAT_EFFORT_TIERS[2]).label;
         refs.modelLbl.textContent = `${selectedModel} · ${effShort}`;
-        const ready = Boolean(composerText.trim() || pendingAttachments.length > 0);
-        refs.sendBtn.setAttribute('data-ready', ready ? '1' : '0');
-        refs.sendBtn.disabled = !ready;
+        updateChatHomeSendState();
 
         const proj = (snapshot.sparkProjects || []).find((p) => p.id === snapshot.chatDraft?.sparkProjectId) || null;
         refs.projLbl.textContent = proj ? proj.name : '工作文件夹';
@@ -5234,17 +5600,80 @@
 
     function applyCodeModeChatRowFilter() {
       if (!host.nativeListEl || !snapshot) return;
-      const chatIds = new Set(Object.keys(snapshot.assignments || {}));
+      const assignments = snapshot.assignments || {};
+      const assignedKeys = Object.keys(assignments);
+      const chatIds = assignedKeys.length > 0 ? new Set(assignedKeys) : null;
       try {
         const rows = host.nativeListEl.querySelectorAll('[data-testid="conversation-row-sidebar"]');
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i];
           const cid = row.getAttribute('data-cascade-id') || '';
-          const shouldHide = Boolean(cid && chatIds.has(cid));
-          if (shouldHide) row.classList.add('ag-prism-chat-row-hidden');
-          else row.classList.remove('ag-prism-chat-row-hidden');
+          const shouldHide = Boolean(chatIds && cid && chatIds.has(cid));
+          const isHidden = Boolean(row.classList && row.classList.contains('ag-prism-chat-row-hidden'));
+          if (shouldHide && !isHidden) row.classList.add('ag-prism-chat-row-hidden');
+          else if (!shouldHide && isHidden) row.classList.remove('ag-prism-chat-row-hidden');
         }
       } catch {}
+    }
+
+    const scheduleCodeModeRowFilter = () => {
+      if (destroyed || !snapshot || snapshot.activeMode !== 'code' || !host.engaged) return;
+      if (nativeListFilterRaf) return;
+      if (typeof requestAnimationFrame === 'function') {
+        nativeListFilterRaf = requestAnimationFrame(() => {
+          nativeListFilterRaf = null;
+          if (!destroyed && snapshot && snapshot.activeMode === 'code' && host.engaged) {
+            runGuarded(() => { applyCodeModeChatRowFilter(); });
+          }
+        });
+      } else {
+        runGuarded(() => { applyCodeModeChatRowFilter(); });
+      }
+    };
+
+    function stopCodeModeNativeListObserver() {
+      if (nativeListFilterRaf && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(nativeListFilterRaf); } catch {}
+        nativeListFilterRaf = null;
+      }
+      if (nativeListObserver) {
+        try { nativeListObserver.disconnect(); } catch {}
+        nativeListObserver = null;
+      }
+      if (observedNativeListEl) {
+        try {
+          if (typeof observedNativeListEl.removeEventListener === 'function') {
+            observedNativeListEl.removeEventListener('scroll', scheduleCodeModeRowFilter);
+          }
+        } catch {}
+        observedNativeListEl = null;
+      }
+    }
+
+    function syncCodeModeNativeListObserver(active) {
+      if (!active || destroyed || !host.nativeListEl) {
+        stopCodeModeNativeListObserver();
+        return;
+      }
+      if (observedNativeListEl === host.nativeListEl && nativeListObserver) return;
+      stopCodeModeNativeListObserver();
+      observedNativeListEl = host.nativeListEl;
+      try {
+        if (typeof observedNativeListEl.addEventListener === 'function') {
+          observedNativeListEl.addEventListener('scroll', scheduleCodeModeRowFilter, { passive: true });
+        }
+      } catch {}
+      const MO = typeof MutationObserver === 'function' ? MutationObserver : W.MutationObserver;
+      if (typeof MO === 'function') {
+        try {
+          nativeListObserver = new MO(() => {
+            scheduleCodeModeRowFilter();
+          });
+          nativeListObserver.observe(observedNativeListEl, { childList: true, subtree: true });
+        } catch {
+          nativeListObserver = null;
+        }
+      }
     }
 
     function renderSidebar() {
@@ -5274,7 +5703,7 @@
           }
           // Code 模式：100% 原封不动释放原生侧边栏（保留全部工作区分组、运行态动画、Swarm 与子代理标识）
           const returningNodes = host.parkedNativeNodes.slice();
-          restoreNativeSidebarVisibility();
+          restoreNativeSidebarVisibility(true);
           if (modeJustChanged && currentCfg.motionLevel !== 'off') {
             for (let i = 0; i < returningNodes.length; i++) {
               const n = returningNodes[i];
@@ -5290,11 +5719,13 @@
             }, 240);
           }
           applyCodeModeChatRowFilter();
+          syncCodeModeNativeListObserver(true);
           if (host.chatPaneEl) {
             host.chatPaneEl.setAttribute('data-active', '0');
             host.chatPaneEl.setAttribute('data-entering', '0');
           }
         } else {
+          stopCodeModeNativeListObserver();
           // Chat 模式：仅柔和收起原生列表区（保留原生顶栏与底栏），平滑展开 Chat 面板
           const nextParked = [];
           for (let i = 0; i < slots.codeBodySlots.length; i++) {
@@ -5330,11 +5761,12 @@
       registerHostOps();
       if (ok) {
         scheduleCatalogSync();
-        if (host.psp && host.services && host.router) return;
+        if (host.router && (host.psp || host.services)) return;
       }
-      if (probeAttempts >= 10) return;
+      if (probeTimer) return;
+      const maxProbes = ok ? 3 : 10;
+      if (probeAttempts >= maxProbes) return;
       probeAttempts++;
-      if (probeTimer) clearTimeout(probeTimer);
       probeTimer = setTimeout(() => {
         probeTimer = null;
         scheduleDiscovery();
@@ -5442,13 +5874,15 @@
     function activateRuntime() {
       if (destroyed || currentCfg.sidebarStudio !== 'on') return;
       bindGlobalListeners();
-      registerHostOps();
+      startThemeObserver();
       scheduleDiscovery();
     }
 
     function deactivateRuntime() {
       closePopover();
       closeModal();
+      stopThemeObserver();
+      stopCodeModeNativeListObserver();
       uninstallChatSendGuard();
       if (syncTimer) {
         clearTimeout(syncTimer);
@@ -5471,12 +5905,34 @@
         clearTimeout(composerChipTimer);
         composerChipTimer = null;
       }
+      catalogSyncInFlight = null;
+      catalogSyncPendingDirty = false;
       clearPendingAttachments();
       host.pendingFirstAttachments = [];
       sessionModelOverrides.clear();
       cachedStartCascadeStage = null;
       host.reservedMap.clear();
       host.deliveredMap.clear();
+      selectedBatchIds.clear();
+      multiSelectMode = false;
+      searchOpen = false;
+      searchQuery = '';
+      searchComposing = false;
+      inlineFolderOpen = false;
+      inlineBoxOpen = false;
+      archivedOpen = false;
+      draggingCid = null;
+      composerText = '';
+      sendingFirst = false;
+      lastRenderedMode = 'code';
+      lastNavigatedRoute = '';
+      lastModelConfigsRef = null;
+      lastSummariesRef = null;
+      lastAssignmentsRef = null;
+      lastHostProjectsSig = '';
+      lastCatalogSnapshotCache = null;
+      lastFiberRoot = null;
+      fiberScanDone = false;
       unbindGlobalListeners();
       invalidateSidebarSlotsCache();
       lastChatListRenderSig = '';
@@ -5497,32 +5953,6 @@
       host.router = null;
       host.windowConfig = null;
       disengageStudioSidebar();
-      try { delete W.__agPrismSidebarHostOps; } catch {}
-    }
-
-    function sync(cfg, meta) {
-      if (destroyed) return;
-      if (cfg && typeof cfg === 'object') currentCfg = { ...cfg };
-      if (meta && typeof meta === 'object') currentMeta = { ...meta };
-      if (currentCfg.sidebarStudio !== 'on') {
-        if (snapshot && snapshot.activeMode === 'chat') {
-          navigateHostRoute('/');
-        }
-        deactivateRuntime();
-        return;
-      }
-      activateRuntime();
-      if (!snapshot) {
-        void callDaemonRpc('get-state', {});
-      } else {
-        renderAll();
-      }
-    }
-
-    function destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      deactivateRuntime();
       runGuarded(() => {
         if (host.chatHomeEl) {
           host.chatHomeEl.remove();
@@ -5533,6 +5963,43 @@
           host.chatHomeHostPrevPos = null;
         }
         host.chatHomeHostEl = null;
+      });
+      if (snapshot) {
+        lastKnownSnapshot = snapshot;
+      }
+      snapshot = null;
+      try { delete W.__agPrismSidebarHostOps; } catch {}
+    }
+
+    function sync(cfg) {
+      if (destroyed) return;
+      if (cfg && typeof cfg === 'object') currentCfg = { ...cfg };
+      if (currentCfg.sidebarStudio !== 'on') {
+        if (snapshot && snapshot.activeMode === 'chat') {
+          navigateHostRoute('/');
+        }
+        deactivateRuntime();
+        return;
+      }
+      activateRuntime();
+      if (!snapshot) {
+        if (lastKnownSnapshot) {
+          snapshot = lastKnownSnapshot;
+          lastKnownSnapshot = null;
+          renderAll();
+        }
+        void callDaemonRpc('get-state', {});
+      } else {
+        renderAll();
+      }
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      deactivateRuntime();
+      lastKnownSnapshot = null;
+      runGuarded(() => {
         const stEl = document.getElementById(STYLE_ID);
         if (stEl) stEl.remove();
       });

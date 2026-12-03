@@ -147,14 +147,25 @@ export class TranscriptReader {
   return {error:'missing'};
  }
  async read(entry,current){
+  if(entry.error==='missing'&&entry.retryAt>Date.now())return;
   const located=await this.locate(entry.id);if(!current())return;
-  if(located.error){entry.error=located.error;entry.state=null;return;}
+  if(located.error){
+   entry.error=located.error;entry.state=null;
+   if(located.error==='missing'){
+    entry.missingCount=(entry.missingCount||0)+1;
+    entry.retryAt=Date.now()+Math.min(300000,15000*2**Math.min(entry.missingCount-1,4));
+   }
+   return;
+  }
+  entry.missingCount=0;entry.retryAt=0;
   const {file,info}=located,identity=[file,info.dev,info.ino,info.birthtimeMs].join(':');
   let s=entry.state;const changed=s&&(s.size!==info.size||s.mtime!==info.mtimeMs);
-  if(!s||s.identity!==identity||info.size<s.size||info.size<=s.size&&info.mtimeMs!==s.mtime){
+  const resetNeeded=!s||s.identity!==identity||info.size<s.size||info.size<=s.size&&info.mtimeMs!==s.mtime;
+  if(resetNeeded){
    s=entry.state=newState(identity,info);
   }
   entry.error=null;
+  if(!resetNeeded&&!changed&&(s.eof||s.limit))return;
   const handle=await open(file,'r');
   try{
    const opened=await handle.stat();if(opened.dev!==info.dev||opened.ino!==info.ino){entry.error='io-error';return;}
@@ -164,6 +175,7 @@ export class TranscriptReader {
     if(read.bytesRead!==bytes.length||digest(bytes)!==anchor.hash){s=entry.state=newState(identity,info);break;}
    }}
    s.size=info.size;s.mtime=info.mtimeMs;if(s.limit)return;
+   if(s.offset>=info.size){s.eof=s.offset===info.size;return;}
    const buffer=Buffer.alloc(65536),end=Math.min(info.size,s.offset+this.bytesPerPass),deadline=performance.now()+this.passMs;
    while(s.offset<end&&current()){
     const {bytesRead}=await handle.read(buffer,0,Math.min(buffer.length,end-s.offset),s.offset);

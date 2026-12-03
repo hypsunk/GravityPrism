@@ -18,6 +18,324 @@ html, body {
   color: var(--foreground, #cccccc);
 }
 
+/* ==========================================================================
+   Standalone Fallback Utilities (active ONLY when host-mirror native.css is
+   absent -> html[data-host-mirror="fallback"]). Wrapped in :where(...) for
+   zero specificity (0,0,0) so native.css (when present) and injected Prism
+   style.css ALWAYS take precedence without cascade conflicts.
+   ========================================================================== */
+:where(html[data-host-mirror="fallback"]) {
+  color-scheme: dark;
+  --background: #101010;
+  --shell: #101010;
+  --content: #101010;
+  --body-background: #101010;
+  --foreground: #e4e4e7;
+  --primary: #4c8df6;
+  --primary-foreground: #ffffff;
+  --accent: #4c8df6;
+  --error: #f87171;
+  --warning: #fbbf24;
+  --link: #7cb3ff;
+  --success: #34d399;
+  --code-foreground: #f4b876;
+  --secondary: #24262e;
+  --secondary-foreground: #a8adb8;
+  --muted: #181a20;
+  --muted-foreground: #8b91a0;
+  --placeholder: #6e7484;
+  --border: rgba(255, 255, 255, 0.11);
+  --card: #16181e;
+  --card-border: rgba(255, 255, 255, 0.10);
+  --sidebar: #14151a;
+  --sidebar-secondary: #20222b;
+  --sidebar-muted: #1d1f27;
+  --glass: #181a21;
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --scrim: rgba(0, 0, 0, 0.56);
+  --font-sans: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --max-conversation-width: 768px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+:where(html[data-host-mirror="fallback"] *, html[data-host-mirror="fallback"] *::before, html[data-host-mirror="fallback"] *::after) {
+  box-sizing: border-box;
+  border: 0 solid var(--border);
+}
+:where(html[data-host-mirror="fallback"] button, html[data-host-mirror="fallback"] input, html[data-host-mirror="fallback"] select, html[data-host-mirror="fallback"] textarea) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+:where(html[data-host-mirror="fallback"] button) {
+  appearance: none;
+  cursor: pointer;
+}
+:where(html[data-host-mirror="fallback"] a) {
+  color: inherit;
+  text-decoration: none;
+}
+:where(html[data-host-mirror="fallback"] ul, html[data-host-mirror="fallback"] ol) {
+  margin: 0;
+  padding: 0;
+}
+:where(html[data-host-mirror="fallback"] svg) {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Position, Display & Layout */
+:where(html[data-host-mirror="fallback"] .relative) { position: relative; }
+:where(html[data-host-mirror="fallback"] .absolute) { position: absolute; }
+:where(html[data-host-mirror="fallback"] .left-0) { left: 0; }
+:where(html[data-host-mirror="fallback"] .inset-y-0) { top: 0; bottom: 0; }
+:where(html[data-host-mirror="fallback"] .isolate) { isolation: isolate; }
+:where(html[data-host-mirror="fallback"] .origin-top-right) { transform-origin: top right; }
+:where(html[data-host-mirror="fallback"] .z-10) { z-index: 10; }
+:where(html[data-host-mirror="fallback"] .z-30) { z-index: 30; }
+:where(html[data-host-mirror="fallback"] .z-\[1\]) { z-index: 1; }
+:where(html[data-host-mirror="fallback"] .z-\[2\]) { z-index: 2; }
+:where(html[data-host-mirror="fallback"] .flex) { display: flex; }
+:where(html[data-host-mirror="fallback"] .inline-flex) { display: inline-flex; }
+:where(html[data-host-mirror="fallback"] .inline-block) { display: inline-block; }
+:where(html[data-host-mirror="fallback"] .grid) { display: grid; }
+:where(html[data-host-mirror="fallback"] .grid-cols-2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:where(html[data-host-mirror="fallback"] .flex-row) { flex-direction: row; }
+:where(html[data-host-mirror="fallback"] .flex-col) { flex-direction: column; }
+:where(html[data-host-mirror="fallback"] .flex-1) { flex: 1 1 0%; }
+:where(html[data-host-mirror="fallback"] .flex-auto) { flex: 1 1 auto; }
+:where(html[data-host-mirror="fallback"] .flex-grow) { flex-grow: 1; }
+:where(html[data-host-mirror="fallback"] .shrink-0, html[data-host-mirror="fallback"] .flex-shrink-0) { flex-shrink: 0; }
+:where(html[data-host-mirror="fallback"] .items-center) { align-items: center; }
+:where(html[data-host-mirror="fallback"] .items-start) { align-items: flex-start; }
+:where(html[data-host-mirror="fallback"] .items-end) { align-items: flex-end; }
+:where(html[data-host-mirror="fallback"] .items-baseline) { align-items: baseline; }
+:where(html[data-host-mirror="fallback"] .justify-between) { justify-content: space-between; }
+:where(html[data-host-mirror="fallback"] .justify-center) { justify-content: center; }
+:where(html[data-host-mirror="fallback"] .justify-start) { justify-content: flex-start; }
+:where(html[data-host-mirror="fallback"] .justify-end) { justify-content: flex-end; }
+
+/* Sizing */
+:where(html[data-host-mirror="fallback"] .w-screen) { width: 100vw; }
+:where(html[data-host-mirror="fallback"] .h-\[100dvh\]) { height: 100dvh; }
+:where(html[data-host-mirror="fallback"] .w-full) { width: 100%; }
+:where(html[data-host-mirror="fallback"] .h-full) { height: 100%; }
+:where(html[data-host-mirror="fallback"] .min-h-0) { min-height: 0; }
+:where(html[data-host-mirror="fallback"] .min-w-0) { min-width: 0; }
+:where(html[data-host-mirror="fallback"] .max-w-full) { max-width: 100%; }
+:where(html[data-host-mirror="fallback"] .w-1\.5) { width: 6px; }
+:where(html[data-host-mirror="fallback"] .h-1\.5) { height: 6px; }
+:where(html[data-host-mirror="fallback"] .w-5) { width: 20px; }
+:where(html[data-host-mirror="fallback"] .h-5) { height: 20px; }
+:where(html[data-host-mirror="fallback"] .w-6) { width: 24px; }
+:where(html[data-host-mirror="fallback"] .h-6) { height: 24px; }
+:where(html[data-host-mirror="fallback"] .w-7) { width: 28px; }
+:where(html[data-host-mirror="fallback"] .h-7) { height: 28px; }
+:where(html[data-host-mirror="fallback"] .min-h-7) { min-height: 28px; }
+:where(html[data-host-mirror="fallback"] .h-8) { height: 32px; }
+:where(html[data-host-mirror="fallback"] .min-h-8) { min-height: 32px; }
+:where(html[data-host-mirror="fallback"] .h-10) { height: 40px; }
+:where(html[data-host-mirror="fallback"] .h-px) { height: 1px; }
+:where(html[data-host-mirror="fallback"] .w-\[1px\]) { width: 1px; }
+:where(html[data-host-mirror="fallback"] .w-\[200px\]) { width: 200px; }
+:where(html[data-host-mirror="fallback"] .w-\[560px\]) { width: 560px; }
+:where(html[data-host-mirror="fallback"] .w-\[860px\]) { width: 860px; }
+:where(html[data-host-mirror="fallback"] .h-\[170px\]) { height: 170px; }
+:where(html[data-host-mirror="fallback"] .h-\[660px\]) { height: 660px; }
+:where(html[data-host-mirror="fallback"] .max-w-\[48rem\]) { max-width: 48rem; }
+:where(html[data-host-mirror="fallback"] .max-w-\[85\%\]) { max-width: 85%; }
+:where(html[data-host-mirror="fallback"] .max-w-\[calc\(100vw-32px\)\]) { max-width: calc(100vw - 32px); }
+:where(html[data-host-mirror="fallback"] .max-w-\[calc\(100vw-48px\)\]) { max-width: calc(100vw - 48px); }
+:where(html[data-host-mirror="fallback"] .max-h-\[340px\]) { max-height: 340px; }
+:where(html[data-host-mirror="fallback"] .max-h-\[calc\(100vh-64px\)\]) { max-height: calc(100vh - 64px); }
+
+/* Overflow & Scrollbar */
+:where(html[data-host-mirror="fallback"] .overflow-hidden) { overflow: hidden; }
+:where(html[data-host-mirror="fallback"] .overflow-y-auto) { overflow-y: auto; }
+:where(html[data-host-mirror="fallback"] .overflow-x-auto) { overflow-x: auto; }
+:where(html[data-host-mirror="fallback"] .scrollbar-none, html[data-host-mirror="fallback"] .scrollbar-hide) { scrollbar-width: none; }
+
+/* Gap, Space & Divide */
+:where(html[data-host-mirror="fallback"] .gap-0) { gap: 0; }
+:where(html[data-host-mirror="fallback"] .gap-px) { gap: 1px; }
+:where(html[data-host-mirror="fallback"] .gap-0\.5) { gap: 2px; }
+:where(html[data-host-mirror="fallback"] .gap-1) { gap: 4px; }
+:where(html[data-host-mirror="fallback"] .gap-1\.5) { gap: 6px; }
+:where(html[data-host-mirror="fallback"] .gap-2) { gap: 8px; }
+:where(html[data-host-mirror="fallback"] .gap-2\.5) { gap: 10px; }
+:where(html[data-host-mirror="fallback"] .gap-3) { gap: 12px; }
+:where(html[data-host-mirror="fallback"] .gap-4) { gap: 16px; }
+:where(html[data-host-mirror="fallback"] .gap-6) { gap: 24px; }
+:where(html[data-host-mirror="fallback"] .space-y-2 > * + *) { margin-top: 8px; }
+:where(html[data-host-mirror="fallback"] .divide-y > * + *) { border-top-width: 1px; }
+:where(html[data-host-mirror="fallback"] .divide-border > * + *) { border-color: var(--border); }
+
+/* Margin & Padding */
+:where(html[data-host-mirror="fallback"] .m-0) { margin: 0; }
+:where(html[data-host-mirror="fallback"] .mx-auto) { margin-left: auto; margin-right: auto; }
+:where(html[data-host-mirror="fallback"] .ml-auto) { margin-left: auto; }
+:where(html[data-host-mirror="fallback"] .mt-auto) { margin-top: auto; }
+:where(html[data-host-mirror="fallback"] .ml-1) { margin-left: 4px; }
+:where(html[data-host-mirror="fallback"] .ml-1\.5) { margin-left: 6px; }
+:where(html[data-host-mirror="fallback"] .ml-2) { margin-left: 8px; }
+:where(html[data-host-mirror="fallback"] .mb-1) { margin-bottom: 4px; }
+:where(html[data-host-mirror="fallback"] .mt-0\.5) { margin-top: 2px; }
+:where(html[data-host-mirror="fallback"] .mt-1) { margin-top: 4px; }
+:where(html[data-host-mirror="fallback"] .mt-4) { margin-top: 16px; }
+:where(html[data-host-mirror="fallback"] .mx-1\.5) { margin-left: 6px; margin-right: 6px; }
+:where(html[data-host-mirror="fallback"] .my-1) { margin-top: 4px; margin-bottom: 4px; }
+:where(html[data-host-mirror="fallback"] .-mr-2) { margin-right: -8px; }
+:where(html[data-host-mirror="fallback"] .-mt-2\.5) { margin-top: -10px; }
+:where(html[data-host-mirror="fallback"] .-mx-3\.5) { margin-left: -14px; margin-right: -14px; }
+:where(html[data-host-mirror="fallback"] .-my-1) { margin-top: -4px; margin-bottom: -4px; }
+:where(html[data-host-mirror="fallback"] .p-0) { padding: 0; }
+:where(html[data-host-mirror="fallback"] .p-px) { padding: 1px; }
+:where(html[data-host-mirror="fallback"] .p-0\.5) { padding: 2px; }
+:where(html[data-host-mirror="fallback"] .p-1) { padding: 4px; }
+:where(html[data-host-mirror="fallback"] .p-1\.5) { padding: 6px; }
+:where(html[data-host-mirror="fallback"] .p-2) { padding: 8px; }
+:where(html[data-host-mirror="fallback"] .p-2\.5) { padding: 10px; }
+:where(html[data-host-mirror="fallback"] .p-3) { padding: 12px; }
+:where(html[data-host-mirror="fallback"] .p-3\.5) { padding: 14px; }
+:where(html[data-host-mirror="fallback"] .p-6) { padding: 24px; }
+:where(html[data-host-mirror="fallback"] .px-0\.5) { padding-left: 2px; padding-right: 2px; }
+:where(html[data-host-mirror="fallback"] .px-1) { padding-left: 4px; padding-right: 4px; }
+:where(html[data-host-mirror="fallback"] .px-1\.5) { padding-left: 6px; padding-right: 6px; }
+:where(html[data-host-mirror="fallback"] .px-2) { padding-left: 8px; padding-right: 8px; }
+:where(html[data-host-mirror="fallback"] .px-2\.5) { padding-left: 10px; padding-right: 10px; }
+:where(html[data-host-mirror="fallback"] .px-3) { padding-left: 12px; padding-right: 12px; }
+:where(html[data-host-mirror="fallback"] .px-3\.5) { padding-left: 14px; padding-right: 14px; }
+:where(html[data-host-mirror="fallback"] .px-6) { padding-left: 24px; padding-right: 24px; }
+:where(html[data-host-mirror="fallback"] .py-0\.5) { padding-top: 2px; padding-bottom: 2px; }
+:where(html[data-host-mirror="fallback"] .py-1) { padding-top: 4px; padding-bottom: 4px; }
+:where(html[data-host-mirror="fallback"] .py-1\.5) { padding-top: 6px; padding-bottom: 6px; }
+:where(html[data-host-mirror="fallback"] .py-2) { padding-top: 8px; padding-bottom: 8px; }
+:where(html[data-host-mirror="fallback"] .py-2\.5) { padding-top: 10px; padding-bottom: 10px; }
+:where(html[data-host-mirror="fallback"] .py-6) { padding-top: 24px; padding-bottom: 24px; }
+:where(html[data-host-mirror="fallback"] .py-8) { padding-top: 32px; padding-bottom: 32px; }
+:where(html[data-host-mirror="fallback"] .py-10) { padding-top: 40px; padding-bottom: 40px; }
+:where(html[data-host-mirror="fallback"] .pt-0\.5) { padding-top: 2px; }
+:where(html[data-host-mirror="fallback"] .pt-1) { padding-top: 4px; }
+:where(html[data-host-mirror="fallback"] .pt-2) { padding-top: 8px; }
+:where(html[data-host-mirror="fallback"] .pt-3) { padding-top: 12px; }
+:where(html[data-host-mirror="fallback"] .pt-6) { padding-top: 24px; }
+:where(html[data-host-mirror="fallback"] .pb-px) { padding-bottom: 1px; }
+:where(html[data-host-mirror="fallback"] .pb-1) { padding-bottom: 4px; }
+:where(html[data-host-mirror="fallback"] .pb-2) { padding-bottom: 8px; }
+:where(html[data-host-mirror="fallback"] .pb-3) { padding-bottom: 12px; }
+:where(html[data-host-mirror="fallback"] .pl-2) { padding-left: 8px; }
+:where(html[data-host-mirror="fallback"] .pl-3) { padding-left: 12px; }
+:where(html[data-host-mirror="fallback"] .pl-3\.5) { padding-left: 14px; }
+:where(html[data-host-mirror="fallback"] .pl-4) { padding-left: 16px; }
+:where(html[data-host-mirror="fallback"] .pr-1\.5) { padding-right: 6px; }
+:where(html[data-host-mirror="fallback"] .pr-2) { padding-right: 8px; }
+
+/* Borders & Radii */
+:where(html[data-host-mirror="fallback"] .border) { border-width: 1px; }
+:where(html[data-host-mirror="fallback"] .border-t) { border-top-width: 1px; }
+:where(html[data-host-mirror="fallback"] .border-b) { border-bottom-width: 1px; }
+:where(html[data-host-mirror="fallback"] .border-l) { border-left-width: 1px; }
+:where(html[data-host-mirror="fallback"] .border-l-2) { border-left-width: 2px; }
+:where(html[data-host-mirror="fallback"] .border-r) { border-right-width: 1px; }
+:where(html[data-host-mirror="fallback"] .border-none) { border-style: none; border-width: 0; }
+:where(html[data-host-mirror="fallback"] .border-collapse) { border-collapse: collapse; }
+:where(html[data-host-mirror="fallback"] .border-border) { border-color: var(--border); }
+:where(html[data-host-mirror="fallback"] .border-border\/50) { border-color: color-mix(in srgb, var(--border) 50%, transparent); }
+:where(html[data-host-mirror="fallback"] .border-border\/60) { border-color: color-mix(in srgb, var(--border) 60%, transparent); }
+:where(html[data-host-mirror="fallback"] .border-card-border) { border-color: var(--card-border, var(--border)); }
+:where(html[data-host-mirror="fallback"] .border-primary) { border-color: var(--primary); }
+:where(html[data-host-mirror="fallback"] .rounded) { border-radius: 4px; }
+:where(html[data-host-mirror="fallback"] .rounded-md) { border-radius: 6px; }
+:where(html[data-host-mirror="fallback"] .rounded-lg) { border-radius: 8px; }
+:where(html[data-host-mirror="fallback"] .rounded-xl) { border-radius: 12px; }
+:where(html[data-host-mirror="fallback"] .rounded-2xl) { border-radius: 16px; }
+:where(html[data-host-mirror="fallback"] .rounded-full) { border-radius: 9999px; }
+:where(html[data-host-mirror="fallback"] .rounded-r-lg) { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+:where(html[data-host-mirror="fallback"] .rounded-\[calc\(theme\(borderRadius\.xl\)-1px\)\]) { border-radius: 11px; }
+:where(html[data-host-mirror="fallback"] .rounded-\[calc\(theme\(borderRadius\.2xl\)-1px\)\]) { border-radius: 15px; }
+
+/* Backgrounds */
+:where(html[data-host-mirror="fallback"] .bg-transparent) { background-color: transparent; }
+:where(html[data-host-mirror="fallback"] .bg-shell) { background-color: var(--shell); }
+:where(html[data-host-mirror="fallback"] .bg-sidebar) { background-color: var(--sidebar); }
+:where(html[data-host-mirror="fallback"] .bg-sidebar-muted) { background-color: var(--sidebar-muted); }
+:where(html[data-host-mirror="fallback"] .bg-sidebar-secondary) { background-color: var(--sidebar-secondary); }
+:where(html[data-host-mirror="fallback"] .bg-background) { background-color: var(--background); }
+:where(html[data-host-mirror="fallback"] .bg-card) { background-color: var(--card); }
+:where(html[data-host-mirror="fallback"] .bg-muted) { background-color: var(--muted); }
+:where(html[data-host-mirror="fallback"] .bg-muted\/50) { background-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+:where(html[data-host-mirror="fallback"] .bg-muted\/60) { background-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+:where(html[data-host-mirror="fallback"] .bg-secondary) { background-color: var(--secondary); }
+:where(html[data-host-mirror="fallback"] .bg-border) { background-color: var(--border); }
+:where(html[data-host-mirror="fallback"] .bg-primary) { background-color: var(--primary); }
+:where(html[data-host-mirror="fallback"] .bg-diffEditor-insertedLineBackground) { background-color: rgba(34, 197, 94, 0.14); }
+:where(html[data-host-mirror="fallback"] .bg-diffEditor-insertedTextBackground) { background-color: rgba(34, 197, 94, 0.28); }
+:where(html[data-host-mirror="fallback"] .bg-diffEditor-removedLineBackground) { background-color: rgba(239, 68, 68, 0.14); }
+:where(html[data-host-mirror="fallback"] .bg-diffEditor-removedTextBackground) { background-color: rgba(239, 68, 68, 0.28); }
+
+/* Text & Typography */
+:where(html[data-host-mirror="fallback"] .text-foreground) { color: var(--foreground); }
+:where(html[data-host-mirror="fallback"] .text-foreground\/90) { color: color-mix(in srgb, var(--foreground) 90%, transparent); }
+:where(html[data-host-mirror="fallback"] .text-secondary-foreground) { color: var(--secondary-foreground); }
+:where(html[data-host-mirror="fallback"] .text-muted-foreground) { color: var(--muted-foreground); }
+:where(html[data-host-mirror="fallback"] .text-muted-foreground\/50) { color: color-mix(in srgb, var(--muted-foreground) 50%, transparent); }
+:where(html[data-host-mirror="fallback"] .text-muted-foreground\/80) { color: color-mix(in srgb, var(--muted-foreground) 80%, transparent); }
+:where(html[data-host-mirror="fallback"] .text-primary) { color: var(--primary); }
+:where(html[data-host-mirror="fallback"] .text-primary-foreground) { color: var(--primary-foreground); }
+:where(html[data-host-mirror="fallback"] .text-success) { color: var(--success); }
+:where(html[data-host-mirror="fallback"] .text-\[10px\]) { font-size: 10px; line-height: 14px; }
+:where(html[data-host-mirror="fallback"] .text-\[11px\]) { font-size: 11px; line-height: 15px; }
+:where(html[data-host-mirror="fallback"] .text-xs) { font-size: 12px; line-height: 16px; }
+:where(html[data-host-mirror="fallback"] .text-\[12\.5px\]) { font-size: 12.5px; line-height: 18px; }
+:where(html[data-host-mirror="fallback"] .text-sm) { font-size: 13.5px; line-height: 20px; }
+:where(html[data-host-mirror="fallback"] .text-\[14\.5px\]) { font-size: 14.5px; line-height: 22px; }
+:where(html[data-host-mirror="fallback"] .text-lg) { font-size: 18px; line-height: 26px; }
+:where(html[data-host-mirror="fallback"] .text-3xl) { font-size: 28px; line-height: 34px; }
+:where(html[data-host-mirror="fallback"] .font-normal) { font-weight: 400; }
+:where(html[data-host-mirror="fallback"] .font-medium) { font-weight: 500; }
+:where(html[data-host-mirror="fallback"] .font-semibold) { font-weight: 600; }
+:where(html[data-host-mirror="fallback"] .leading-snug) { line-height: 1.375; }
+:where(html[data-host-mirror="fallback"] .leading-relaxed) { line-height: 1.625; }
+:where(html[data-host-mirror="fallback"] .tracking-tight) { letter-spacing: -0.02em; }
+:where(html[data-host-mirror="fallback"] .text-left) { text-align: left; }
+:where(html[data-host-mirror="fallback"] .text-center) { text-align: center; }
+:where(html[data-host-mirror="fallback"] .truncate) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(html[data-host-mirror="fallback"] .whitespace-nowrap) { white-space: nowrap; }
+:where(html[data-host-mirror="fallback"] .no-underline) { text-decoration: none; }
+:where(html[data-host-mirror="fallback"] .tabular-nums) { font-variant-numeric: tabular-nums; }
+:where(html[data-host-mirror="fallback"] .list-none) { list-style: none; }
+
+/* Opacity, Shadows & Interaction */
+:where(html[data-host-mirror="fallback"] .opacity-50) { opacity: 0.5; }
+:where(html[data-host-mirror="fallback"] .opacity-55) { opacity: 0.55; }
+:where(html[data-host-mirror="fallback"] .opacity-60) { opacity: 0.6; }
+:where(html[data-host-mirror="fallback"] .opacity-65) { opacity: 0.65; }
+:where(html[data-host-mirror="fallback"] .opacity-70) { opacity: 0.7; }
+:where(html[data-host-mirror="fallback"] .opacity-75) { opacity: 0.75; }
+:where(html[data-host-mirror="fallback"] .opacity-80) { opacity: 0.8; }
+:where(html[data-host-mirror="fallback"] .opacity-85) { opacity: 0.85; }
+:where(html[data-host-mirror="fallback"] .shadow-md) { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28); }
+:where(html[data-host-mirror="fallback"] .shadow-xl) { box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36); }
+:where(html[data-host-mirror="fallback"] .shadow-2xl) { box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5); }
+:where(html[data-host-mirror="fallback"] .select-none) { user-select: none; }
+:where(html[data-host-mirror="fallback"] .outline-none) { outline: none; }
+:where(html[data-host-mirror="fallback"] .cursor-pointer) { cursor: pointer; }
+:where(html[data-host-mirror="fallback"] .pointer-events-none) { pointer-events: none; }
+:where(html[data-host-mirror="fallback"] .transition-colors) { transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease; }
+:where(html[data-host-mirror="fallback"] .duration-200) { transition-duration: 200ms; }
+:where(html[data-host-mirror="fallback"] .hover\:bg-secondary:hover) { background-color: var(--secondary); }
+:where(html[data-host-mirror="fallback"] .hover\:bg-muted:hover) { background-color: var(--muted); }
+:where(html[data-host-mirror="fallback"] .hover\:bg-sidebar-muted:hover) { background-color: var(--sidebar-muted); }
+:where(html[data-host-mirror="fallback"] .hover\:bg-sidebar-secondary:hover) { background-color: var(--sidebar-secondary); }
+:where(html[data-host-mirror="fallback"] .hover\:text-foreground:hover) { color: var(--foreground); }
+:where(html[data-host-mirror="fallback"] .hover\:opacity-90:hover) { opacity: 0.9; }
+:where(html[data-host-mirror="fallback"] .group\/user-input-step:hover .group-hover\/user-input-step\:opacity-100) { opacity: 1; }
+:where(html[data-host-mirror="fallback"] .hidden, html[data-host-mirror="fallback"] [hidden]) { display: none; }
+
 /* Native Antigravity Light Theme fallback tokens (when toggled to Light without Prism) */
 body.theme-light:not([data-ag-cs-style]),
 html:not([data-ag-cs-style]) body.theme-light {
@@ -205,6 +523,16 @@ html[data-ag-cs-has-crab="1"] .ag-composer-shell {
   color: var(--muted-foreground);
   user-select: none;
 }
+.ag-diff-stat-add { color: var(--ag-replica-diff-add, #4ade80); }
+.ag-diff-stat-del { color: var(--ag-replica-diff-del, #f87171); }
+html[data-ag-cs-theme="light"] .ag-diff-stat-add,
+html:not([data-ag-cs-theme="dark"]) > body:is(.theme-light, .light-theme, .light) .ag-diff-stat-add {
+  color: var(--ag-replica-diff-add-light, #146c35);
+}
+html[data-ag-cs-theme="light"] .ag-diff-stat-del,
+html:not([data-ag-cs-theme="dark"]) > body:is(.theme-light, .light-theme, .light) .ag-diff-stat-del {
+  color: var(--ag-replica-diff-del-light, #b91c1c);
+}
 
 /* Wave 1 authentic host row hover actions & floating scroll/selection/tooltip helpers (geometry only) */
 .agy-sidebar-row .agy-row-actions,
@@ -329,7 +657,7 @@ html[data-ag-cs-has-crab="1"] .ag-scroll-bottom-seat {
   gap: 4px !important;
 }
 .wb-sim-btn:hover { color: #ffffff !important; background: rgba(255, 255, 255, 0.08) !important; }
-.wb-sim-btn[data-active="true"] { background: #4c8df6 !important; color: #ffffff !important; }
+.wb-sim-btn[data-active="true"] { background: #1d5fd1 !important; color: #ffffff !important; }
 .wb-sim-btn.is-native[data-active="true"] { background: #333640 !important; color: #ffffff !important; }
 
 .wb-sim-drawer {

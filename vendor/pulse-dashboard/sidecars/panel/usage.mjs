@@ -168,7 +168,8 @@ export class UsageLedger{
     return removed;
   }
   async _maybePrune(isNewFile){
-    if(isNewFile&&this._knownFileCount!==null)this._knownFileCount+=1;
+    if(!isNewFile)return;
+    if(this._knownFileCount!==null)this._knownFileCount+=1;
     this._pruneWrites+=1;
     if(this._knownFileCount!==null&&this._knownFileCount<=this.maxFiles&&this._pruneWrites<20)return;
     this._pruneWrites=0;
@@ -718,12 +719,10 @@ export class DesktopUsage{
     let journal=reused?this.fullJournal:this.host?await this.ledger.backfillState(scope,this.host,{preferred:[...candidates.keys()].map(hash)}):{};
     if(!reused&&journal.checkpointPartial)missing++;
     if(completePass)this.fullJournal=journal;
-    const ordered=[...candidates.values()].sort((a,b)=>{
-      const running=c=>/RUNNING|IN_PROGRESS/.test(String(c.listed?.status||''));
-      if(running(a)!==running(b))return running(b)-running(a);
-      const time=c=>Date.parse(c.listed?.modifiedAt||c.listed?.lastModifiedTime||'')||0;
-      return time(b)-time(a);
-    });
+    const ordered=[...candidates.values()]
+      .map(c=>({c,running:/RUNNING|IN_PROGRESS/.test(String(c.listed?.status||''))?1:0,ts:Date.parse(c.listed?.modifiedAt||c.listed?.lastModifiedTime||'')||0}))
+      .sort((a,b)=>b.running-a.running||b.ts-a.ts)
+      .map(x=>x.c);
     const selected=completePass?ordered:ordered.slice(0,this.maxCandidates);
     const started=this.now();let processed=0,more=false,dirty=false,partial=!completePass&&ordered.length>selected.length;
     for(const c of selected){
@@ -752,7 +751,7 @@ export class DesktopUsage{
         const completed=this.store.sessions?.get(c.id),revision=JSON.stringify([s?.stepCount??null,s?.modifiedAt??s?.lastModifiedTime??null,s?.status??null,s?.lastUserInputStepIndex??null]);
         if(s&&completed?.backgroundUsageComplete===true&&completed.backgroundRevision===revision){
           const stable=!c.readSignature||await c.readSignature()===c.signature;if(!current())return {current};if(!stable)throw Error('History changed during import');
-          const children=(completed.data?.delegatedConversations||[]).filter(child=>conversationId(child)&&child!==c.id);
+          const children=(completed.data?.delegatedConversations||[]).filter(child=>conversationId.test(child)&&child!==c.id);
           for(const child of children)if(!candidates.has(child)&&!this.passSeen.has(child)){
             if(candidates.size>=this.maxMapEntries||completePass&&this.passSeen.size+this.fullRemaining.size>=this.maxMapEntries){missing++;break;}
             candidates.set(child,{id:child});if(completePass)this.fullRemaining.set(child,{id:child});

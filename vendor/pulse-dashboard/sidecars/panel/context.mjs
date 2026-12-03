@@ -40,12 +40,6 @@ export function modelContextReference(model){
  // inventing a precise 1,048,576-token limit or applying it to this host.
  return null;
 }
-export function modelContextCapacity(model){return modelContextReference(model)?.tokens??null;}
-export function modelCompressionLimit(_model){
- // The inspected host schema has no compaction-threshold field. Neither the
- // provider's capacity nor the host's maxContextTokens proves a trigger value.
- return null;
-}
 const CONTEXT_SOURCES=new Set([
  'Antigravity context window metadata',
  'Antigravity context window usage',

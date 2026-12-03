@@ -5,6 +5,37 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.0] - 2026-12-03
+
+> **GravityPrism `v2.0.0`**: Major full-stack visual, performance, memory/VRAM, WebGL2, daemon/Pulse/CDP, workbench, and native installer overhaul across 100+ files — delivering WCAG AA contrast compliance across all themes, tighter Channel 1 bundle compilation (`577.4 KB` max across all 9 locales), GPU/DOM leak elimination, and hardened Windows C# & macOS Swift installers.
+
+### Visual, Theme & Contrast Polish
+- **Theme & WCAG AA Contrast Overhaul (`style.css`, `home-studio-panel.js`, `settings-panel.js`, `workbench/replica.js`, `workbench/replica.css`):** Fixed heatmap corner clipping in Studio bento view (`.ag-v2-bento-heat-zone`), eliminated rectangular box artifacts behind `.ag-v2-composer-dock` over aurora surfaces, raised contrast for Studio counters, pool stats, chrome outline trigger, and light-theme inline-diff summary spans (`.ag-diff-stat-add` / `.ag-diff-stat-del`, `>= 4.5:1` across Obsidian Dark, Crystal Light, Alabaster Light, and Native Light).
+- **Replica & Periodic Demo Workbench (`workbench/`, `periodic-demo.html`):** Fixed 8 HTTP 404s on `/periodic-demo.html`, eliminated top bar overlap with `.ag-titlebar`, restored authentic side-by-side layout and 35px single-line titlebar in standalone fallback, and verified live 3D WebGL2 desk console rendering in both Dark and Crystal Light modes.
+- **Conversation Bar & Token Usage Accuracy (`vendor/pulse-dashboard/`, `test/v234-compat.test.mjs`):** Improved cache-hit calculation for Vertex/Evergreen enums, proto3 zero-input records, streaming completeness, `taskUsage`, and conversation ID isolation with additive regression coverage.
+
+### Performance, Memory & WebGL2 Optimizations
+- **WebGL2 / Canvas & Mascot Efficiency (`prism-rim-canvas.js`, `motion-engine.js`, `animated-icons.js`, `vendor/periodic-picker/`, `vendor/mascot/`):** Eliminated redundant GPU texture/buffer churn, improved WebGL2 resource cleanup and VRAM management, paused offscreen/hidden animation loops, and reduced per-frame layout/DOM allocations.
+- **Channel 1 Compiler & Bundle Budget (`cdp.js`):** Added lossless compiler optimizations (adaptive wide-window + free-ASCII 2-byte LZSS, tier-preserving sorted string pooling, safe constant aliasing), cutting Channel 1 size below baseline across all 9 locales (`ja` max `577,437 B`, `< 580,000 B` budget) with ~`2 ms` warm rebuilds.
+- **Core UI, Sidebar, Thought Translator, Inline Diff & Omni Viewer (`ui-runtime.js`, `host-workbench-enhancer.js`, `vendor/*`):** Reduced mutation observer overhead, eliminated redundant DOM walks and forced reflows, fixed lifecycle cleanup leaks on `destroy()`, and smoothed hover/typing responsiveness.
+- **Daemon, Pulse Dashboard & Injector (`cdp.js`, `inject.js`, `remove.js`, `sidecars/daemon/*`, `vendor/pulse-dashboard/*`, `tools/*`, `scripts/*`):** Replaced blocking sync I/O on hot paths with cached/async checks, tightened file/process lifecycle cleanup, guarded dynamic `cdp` module exports in `inject.js`, and eliminated redundant polling work.
+
+### Native Installers (Windows C# & macOS Swift)
+- **Windows C# (`installer/common/CdpClient.cs`, `installer/setup/Program.cs`, `installer/watcher/Program.cs`):**
+  - Added PEB command-line verification (`QueryProcessCommandLineFast`) and fail-closed `!IsUnsafeReparsePoint` guards in `StopLegacyNodeWatchers` to prevent PID-reuse kills of unrelated `node.exe` processes.
+  - Quoted paths passed to `explorer.exe` (`Open Config Dir` works when paths contain spaces) and stripped `ELECTRON_RUN_AS_NODE` when launching/relaunching `Antigravity.exe`.
+  - Serialized `FileSystemWatcher` hot-reload (eliminating overlapping `async void` timer callbacks & script-ID races), handled `skipped-non-host` in `fastCfgExpr` fallback and `RunOnceAsync`, deduplicated `config.json`/bundle reads and unchanged `NewDocument` re-uploads.
+  - Fixed `CdpSession` disposal across all watcher teardown paths (atomic `MarkClosed()` via `Interlocked.Exchange`), unregistered `RegisteredWaitHandle` & guarded `ProcessExit` against disposed `exitEvent`, throttled bare-host `.lnk` shortcut rescans, moved blocking relaunch probes off the WinForms UI thread, kept action buttons disabled during relaunch (`_busy` guard), and disposed `Process` & GDI `Font`/`Icon` handles cleanly.
+  - Verified clean compilation with `csc.exe /warnaserror` (0 warnings, 0 errors).
+- **macOS Swift (`installer/macos/Common/CdpClient.swift`, `installer/macos/Setup/main.swift`, `installer/macos/Watcher/main.swift`):**
+  - Fixed pipe-buffer deadlock in `CdpHelper.runPsQuery` (drain stdout before `waitUntilExit()`, redirect stderr to `FileHandle.nullDevice`).
+  - Replaced cross-string `String.Index` slicing in `findBareAntigravityMainProcess` with `.caseInsensitive` range lookup on `cmd`.
+  - Broke permanent `CdpSession` / `URLSession` retain cycles on remote disconnect (`listeners.removeAll()`, `onClose = nil`, `invalidateAndCancel()`).
+  - Kept `NSApplication.shared.delegate` alive under `-O` via `withExtendedLifetime(delegate)`, disabled action buttons & guarded `handleUninstallClick()` during relaunch, and throttled idle `/bin/ps -ax` polling (`10s` idle / `15s` muted bare host).
+
+### Dead-Code Cleanup
+- Removed provably dead compatibility modules (`vendor/pulse-dashboard/compat/usage-ui.cjs`, `vendor/pulse-dashboard/sidecars/panel/sdk.mjs`), unused JS helpers across core/vendor/daemon modules, and unused 0-caller C#/Swift installer helpers (`TryGetReparseTag`, 1-arg `QueryWindowsProcessCommandLine`, uncalled 2-arg manifest overloads, `stateFileMatchesHost`/`hasPromptedForHost`, duplicate `manifest.json` read and duplicate `removeItem` syscall).
+
 ## [1.2.7] - 2026-12-02
 
 > **GravityPrism `v1.2.7`**: Model seçici menüsündeki `New` rozetlerini kaldırarak `Orchestrator` alt model adının kompakt genişlikte kırpılmadan tam görünmesini sağlar ve yerel sohbet arşivleme çalışma zamanı iyileştirmelerini içerir.

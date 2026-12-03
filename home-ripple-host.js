@@ -30,7 +30,7 @@
   const cl = (v, a, b) => M.max(a, M.min(b, v));
   const cAF = (id) => { if (id && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); return 0; };
   const rAF = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : 0);
-  const parseAmb = (r) => G.__agPrismRipple?.parseAmbientScale ? G.__agPrismRipple.parseAmbientScale(r) : r == null || r === '' ? 1 : cl(Number(r) > 1 ? Number(r) / 100 : Number.isFinite(Number(r)) ? Number(r) : 1, 0, 1);
+  const parseAmb = (r) => G.__agCsRippleCore?.parseAmbientScale ? G.__agCsRippleCore.parseAmbientScale(r) : r == null || r === '' ? 1 : cl(Number(r) > 1 ? Number(r) / 100 : Number.isFinite(Number(r)) ? Number(r) : 1, 0, 1);
 
   function createHomeRippleController({
     rippleCore,
@@ -61,6 +61,9 @@
     let streamChkFn = null;
     let refLvFn = null;
 
+    let holeQAt = -1, holeQVal = false;
+    const PAL_AURA_BUF = {}, PAL_BUF = {}, GLOW_DRAW_BUF = {};
+
     const getHtml = () => docOf()?.documentElement || null;
 
     function setConvState(on, el) {
@@ -71,17 +74,16 @@
       if (convHost) setAttrIfChanged(convHost, H_ATTR, '1');
     }
 
-    function isConvBlocked() {
-      const d = docOf();
-      const h = d?.documentElement;
-      return Boolean(
-        motionReduced() ||
-          ga(h, 'data-ag-cs-motion') === 'off' ||
-          ga(h, 'data-ag-prism-wallpaper') === 'on' ||
-          hasHole(h) ||
-          hasHole(d?.body) ||
-          d?.querySelector?.('[data-has-browser-hole="true"],[data-has-drawer-browser-hole="true"]')
-      );
+    function isConvBlocked(forceQuery = false) {
+      const d = docOf(), h = d?.documentElement;
+      if (motionReduced() || ga(h, 'data-ag-cs-motion') === 'off' || ga(h, 'data-ag-prism-wallpaper') === 'on' || hasHole(h) || hasHole(d?.body)) return true;
+      if (!isF(d?.querySelector)) return false;
+      const now = nowOf();
+      if (forceQuery || holeQAt < 0 || M.abs(now - holeQAt) >= 250) {
+        holeQVal = Boolean(d.querySelector(`[${HOLE_A}="true"],[${DHOLE_A}="true"]`));
+        holeQAt = now;
+      }
+      return holeQVal;
     }
 
     function convLv() {
@@ -160,30 +162,16 @@
     }
 
     function buildPal(tok, aSt, now, ambRaw, sp, mode, lv) {
-      const t = tok || defTokens(isDarkTheme(), sp);
-      const amb = cl(Number.isFinite(ambRaw) ? ambRaw : 1, 0, 1);
-      const c = mode === 'conv';
-      const cp = c ? C_P[lv] || C_P.medium : null;
-      const radius = cp ? cp[7] : 230;
-      const fd = aSt?.f ?? 1;
+      const t = tok || defTokens(isDarkTheme(), sp), amb = cl(Number.isFinite(ambRaw) ? ambRaw : 1, 0, 1);
+      const c = mode === 'conv', cp = c ? C_P[lv] || C_P.medium : null, rad = cp ? cp[7] : 230, fd = aSt?.f ?? 1;
       const on = Boolean(aSt?.active && fd > 0.005 && !motionReduced() && amb > 0.001);
-      const baseP = sp === 'mono' ? 0.45 : 1;
-      return {
-        ink: t.ink,
-        wave: t.wave,
-        dark: t.dark,
-        fontFamily: t.fontFamily,
-        conv: c,
-        alphaScale: cp ? (amb <= 0.001 ? 0 : cp[0]) : 1,
-        nebulaLiftScale: cp ? cp[1] : 1,
-        auraLiftScale: cp ? cp[2] : 1,
-        prismStrength: amb * baseP * (cp ? cp[8] : 1),
-        ambientIntensity: amb,
-        spectrum: sp,
-        nebula: amb <= 0.001 ? false : undefined,
-        aura: on ? { x: aSt.x, y: aSt.y, radius, strength: amb * (cp ? cp[3] : 1) * fd, active: true } : { x: 0, y: 0, radius, strength: 0, active: false },
-        auraPhase: (now || 0) * (cp ? 0.00045 + 0.00015 * cp[3] : 0.0006),
-      };
+      const A = PAL_AURA_BUF, P = PAL_BUF;
+      A.x = on ? aSt.x : 0; A.y = on ? aSt.y : 0; A.radius = rad; A.strength = on ? amb * (cp ? cp[3] : 1) * fd : 0; A.active = on;
+      P.ink = t.ink; P.wave = t.wave; P.dark = t.dark; P.fontFamily = t.fontFamily; P.conv = c;
+      P.alphaScale = cp ? (amb <= 0.001 ? 0 : cp[0]) : 1; P.nebulaLiftScale = cp ? cp[1] : 1; P.auraLiftScale = cp ? cp[2] : 1;
+      P.prismStrength = amb * (sp === 'mono' ? 0.45 : 1) * (cp ? cp[8] : 1); P.ambientIntensity = amb; P.spectrum = sp;
+      P.nebula = amb <= 0.001 ? false : undefined; P.aura = A; P.auraPhase = (now || 0) * (cp ? 0.00045 + 0.00015 * cp[3] : 0.0006);
+      return P;
     }
 
     function bindRoot(el, m, add) {
@@ -261,6 +249,7 @@
     }
 
     function syncRipple() {
+      holeQAt = -1;
       if (!rippleCore) return;
       if (!isAllowed() && convLv() === 'off') return unmountRipple();
       const target = resolveTarget();
@@ -363,7 +352,7 @@
       const hasSz = (c) => Boolean(c && c.width > 0 && c.height > 0);
       const invAll = () => { state.field?.invalidate?.(); state.glow?.invalidate?.(); };
       const setVis = (el, on) => { if (el?.style) el.style.display = on ? '' : 'none'; };
-      const isLost = (cv, inst) => Boolean(inst?.isContextLost?.() || (inst?.mode !== '2d' && cv?.getContext?.('webgl2')?.isContextLost?.()));
+      const isLost = (cv, inst) => Boolean(inst?.isContextLost ? inst.isContextLost() : (inst?.mode !== '2d' && inst?.mode !== 'none' && cv?.getContext?.('webgl2')?.isContextLost?.()));
       const hasG = isF(rippleCore.mountBrandHorizonGlow);
 
       function swapCv(oldEl, cls, tid, bf) {
@@ -468,7 +457,14 @@
 
       function syncG(w, h) {
         const gc = state.glowCanvas;
-        if (!gc || w <= 0 || h <= 0) return;
+        if (!gc) return;
+        if (w <= 0 || h <= 0) {
+          if (gc.width || gc.height) {
+            try { state.glow?.releaseBackingStore?.(); } catch {}
+            gc.width = gc.height = 0;
+          }
+          return;
+        }
         if (gLost || isLost(gc, state.glow)) mountGlow(recTries >= 2, 1);
         const cur = state.glowCanvas;
         if (!cur || (hasG && state.glow?.mode === 'none')) return;
@@ -591,7 +587,8 @@
           (state.mode === 'home' || state.convLevel === 'full') && (state.waves?.active?.() || (auraState.active && lsa > 0 && now - lsa < 180) || (tideAt > 0 && now - tideAt < 480))
             ? rawGap
             : M.max(33, rawGap);
-        if (!still && drawn && !force1 && minGap > 0 && lastDraw > 0 && now - lastDraw < minGap && !hP()) {
+        const paused = hP();
+        if (!still && drawn && !force1 && minGap > 0 && lastDraw > 0 && now - lastDraw < minGap && !paused) {
           const rem = minGap - (now - lastDraw);
           if (typeof setTimeout === 'function' && rem > M.max(8, vsDt + 2)) {
             if (timer) clearTimeout(timer);
@@ -644,14 +641,16 @@
               if (!gZero) { state.glow?.clear?.(); gZero = true; }
             } else {
               gZero = false;
-              state.glow?.draw?.(aT, { dark: pal.dark, still, strength: inT ? state.aura.strength : 1, reach: state.aura.reach, ambientIntensity: amb, spectrum: sp });
+              const B = GLOW_DRAW_BUF;
+              B.dark = pal.dark; B.still = still; B.strength = inT ? state.aura.strength : 1; B.reach = state.aura.reach; B.ambientIntensity = amb; B.spectrum = sp;
+              state.glow?.draw?.(aT, B);
             }
           }
           state.field.draw(aT, pal, still);
           drawn = true;
         }
 
-        if (isDestroyed() || hP() || still || !(inT || busy || inI || aRec)) enterIdleSleep();
+        if (isDestroyed() || paused || still || !(inT || busy || inI || aRec)) enterIdleSleep();
         else wake();
       }
 
@@ -715,12 +714,13 @@
           return;
         }
         const now = nowOf();
+        const ambNow = ambScale();
         if (lx !== null && ly !== null) {
           const dist = M.hypot(x - lx, y - ly);
           const spd = dist / M.max(0.004, (now - lsa) / 1000);
           const ms = cp ? cp[5] : 220;
           const cs = cp ? cp[6] : 42;
-          if (spd >= ms) {
+          if (spd >= ms && (!c || ambNow > 0.001)) {
             carry += dist;
             if (carry >= cs) {
               carry = M.min(20, carry - cs);
@@ -731,7 +731,7 @@
         lx = x;
         ly = y;
         lsa = now;
-        if (ambScale() > 0.001) {
+        if (ambNow > 0.001) {
           if (!auraState.active || state.sleeping) aWk = now;
           auraState.x = x;
           auraState.y = y;
@@ -739,7 +739,7 @@
           if (state.sleeping) prev = now;
           invNonGl();
           wake();
-        } else if (state.waves.active()) {
+        } else if (!c && state.waves.active()) {
           if (state.sleeping) prev = now;
           state.field.invalidate();
           wake();
@@ -773,6 +773,7 @@
       };
 
       const onVis = () => {
+        holeQAt = -1;
         if (d.hidden) return reclaim();
         if (state.mode === 'conv' || convLv() !== 'off' || isSeatConv()) {
           if (isConvBlocked()) { if (!state.parked) parkRipple(); return; }

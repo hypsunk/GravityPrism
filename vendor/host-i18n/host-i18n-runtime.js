@@ -156,6 +156,40 @@
   };
   var USER_CONTENT_CLASS_MAP = toLookupMap(USER_CONTENT_BOUNDARY.classes);
 
+  var ALL_DIRECT_IGNORED_CLASS_MAP = Object.create(null);
+  (function () {
+    var lists = [IGNORED_CLASSES, CHAT_PROSE_CLASSES, USER_CONTENT_BOUNDARY.classes];
+    for (var li = 0; li < lists.length; li++) {
+      for (var ci = 0; ci < lists[li].length; ci++) {
+        ALL_DIRECT_IGNORED_CLASS_MAP[lists[li][ci]] = 1;
+      }
+    }
+  })();
+
+  var ALL_DIRECT_IGNORED_IDS = Object.create(null);
+  (function () {
+    var k;
+    for (k in PRISM_OWNED_IDS) ALL_DIRECT_IGNORED_IDS[k] = 1;
+    for (k in EXTERNAL_OWNED_IDS) ALL_DIRECT_IGNORED_IDS[k] = 1;
+  })();
+
+  var ALL_DIRECT_IGNORED_TESTIDS = Object.create(null);
+  (function () {
+    var k;
+    for (k in MODEL_SELECTOR_TESTIDS) ALL_DIRECT_IGNORED_TESTIDS[k] = 1;
+    for (k in CHAT_PROSE_TESTIDS) ALL_DIRECT_IGNORED_TESTIDS[k] = 1;
+    for (k in USER_CONTENT_BOUNDARY.testids) ALL_DIRECT_IGNORED_TESTIDS[k] = 1;
+  })();
+
+  var ALL_IGNORED_PRESENCE_ATTRS = toLookupMap(
+    PRISM_OWNED_ATTRS.concat(
+      EXTERNAL_OWNED_ATTRS,
+      ['data-effort', 'data-ag-cs-model-submenu', 'data-ag-cs-orch-l2', 'data-ag-cs-orch-l3', 'data-ces-orch-row'],
+      CHAT_PROSE_ATTRS,
+      USER_CONTENT_BOUNDARY.attrs
+    )
+  );
+
   var MAX_SAFE_BOUNDARY_DEPTH = 128;
 
   var TRANSLATABLE_ATTRS = ['title', 'placeholder', 'aria-label', 'data-tooltip', 'alt', 'aria-description'];
@@ -245,6 +279,15 @@
     return cnt;
   }
 
+  function hasPrismClassPrefix(token) {
+    var c0 = token.charCodeAt(0);
+    if (c0 !== 97 && c0 !== 99) return false; // 'a' or 'c'
+    for (var p = 0; p < PRISM_CLASS_PREFIXES.length; p++) {
+      if (token.indexOf(PRISM_CLASS_PREFIXES[p]) === 0) return true;
+    }
+    return false;
+  }
+
   function isPrismOwnedSelf(el, preTokens) {
     if (!el || el.nodeType !== 1) return false;
     var id = el.id || getAttr(el, 'id') || '';
@@ -252,12 +295,11 @@
     for (var i = 0; i < PRISM_OWNED_ATTRS.length; i++) {
       if (hasAttr(el, PRISM_OWNED_ATTRS[i])) return true;
     }
+    var rawCls = typeof el.className === 'string' ? el.className : '';
+    if (!rawCls || (rawCls.indexOf('ag-') === -1 && rawCls.indexOf('ces-') === -1)) return false;
     var tokens = preTokens || getClassTokens(el);
     for (var t = 0; t < tokens.length; t++) {
-      var cls = tokens[t];
-      for (var p = 0; p < PRISM_CLASS_PREFIXES.length; p++) {
-        if (cls.indexOf(PRISM_CLASS_PREFIXES[p]) === 0) return true;
-      }
+      if (hasPrismClassPrefix(tokens[t])) return true;
     }
     return false;
   }
@@ -384,16 +426,68 @@
     if (!el || el.nodeType !== 1) return false;
     var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
     if (IGNORED_TAGS[tag]) return true;
-    if (el.isContentEditable === true || getAttr(el, 'contenteditable') === 'true') return true;
-    var tokens = getClassTokens(el);
+    if (el.isContentEditable === true) return true;
+
+    var id = el.id || '';
+    if (id && id in ALL_DIRECT_IGNORED_IDS) return true;
+
+    var rawCls = typeof el.className === 'string' ? el.className : '';
+    if (rawCls) {
+      var checkPrismPrefix = rawCls.indexOf('ag-') !== -1 || rawCls.indexOf('ces-') !== -1;
+      var cl = el.classList;
+      if (cl && typeof cl.length === 'number') {
+        for (var ci = 0; ci < cl.length; ci++) {
+          var tok = cl[ci];
+          if (tok in ALL_DIRECT_IGNORED_CLASS_MAP) return true;
+          if (checkPrismPrefix && hasPrismClassPrefix(tok)) return true;
+        }
+      } else {
+        var cStart = 0;
+        var cLen = rawCls.length;
+        while (cStart < cLen) {
+          while (cStart < cLen && rawCls.charCodeAt(cStart) <= 32) cStart++;
+          if (cStart >= cLen) break;
+          var cEnd = cStart;
+          while (cEnd < cLen && rawCls.charCodeAt(cEnd) > 32) cEnd++;
+          var cTok = cStart === 0 && cEnd === cLen ? rawCls : rawCls.slice(cStart, cEnd);
+          if (cTok in ALL_DIRECT_IGNORED_CLASS_MAP) return true;
+          if (checkPrismPrefix && hasPrismClassPrefix(cTok)) return true;
+          cStart = cEnd;
+        }
+      }
+    }
+
+    var attrs = el.attributes;
+    if (
+      attrs &&
+      typeof attrs.length === 'number' &&
+      (attrs.length === 0 || (attrs[0] && typeof attrs[0].name === 'string'))
+    ) {
+      for (var ai = 0; ai < attrs.length; ai++) {
+        var aName = attrs[ai].name;
+        if (aName in ALL_IGNORED_PRESENCE_ATTRS) return true;
+        if (aName === 'data-testid') {
+          var tidVal = attrs[ai].value;
+          if (tidVal && tidVal in ALL_DIRECT_IGNORED_TESTIDS) return true;
+        } else if (aName === 'contenteditable') {
+          if (attrs[ai].value === 'true') return true;
+        } else if (aName === 'id' && !id) {
+          var idVal = attrs[ai].value;
+          if (idVal && idVal in ALL_DIRECT_IGNORED_IDS) return true;
+        }
+      }
+      return false;
+    }
+
+    if (getAttr(el, 'contenteditable') === 'true') return true;
+    if (!id) {
+      var attrId = getAttr(el, 'id');
+      if (attrId && attrId in ALL_DIRECT_IGNORED_IDS) return true;
+    }
     var tid = getAttr(el, 'data-testid');
-    if (isPrismOwnedSelf(el, tokens)) return true;
-    if (isExternalPluginOwnedSelf(el)) return true;
-    if (isModelSelectorSelf(el, tid)) return true;
-    if (isChatProseSelf(el, tokens, tid)) return true;
-    if (isUserContentBoundarySelf(el, tokens, tid)) return true;
-    for (var i = 0; i < tokens.length; i++) {
-      if (IGNORED_CLASS_MAP[tokens[i]]) return true;
+    if (tid && tid in ALL_DIRECT_IGNORED_TESTIDS) return true;
+    for (var pa in ALL_IGNORED_PRESENCE_ATTRS) {
+      if (hasAttr(el, pa)) return true;
     }
     return false;
   }
@@ -1211,17 +1305,75 @@
     return out;
   }
 
+  function isWsCharCode(str, idx) {
+    var code = str.charCodeAt(idx);
+    if (code <= 32) return code === 32 || (code >= 9 && code <= 13);
+    return code >= 160 && /\s/.test(str.charAt(idx));
+  }
+
   function splitOuterWhitespace(str) {
     var len = str.length;
     var start = 0;
-    while (start < len && /\s/.test(str.charAt(start))) start++;
+    while (start < len && isWsCharCode(str, start)) start++;
     var end = len;
-    while (end > start && /\s/.test(str.charAt(end - 1))) end--;
+    while (end > start && isWsCharCode(str, end - 1)) end--;
     return {
-      leading: str.slice(0, start),
-      core: str.slice(start, end),
-      trailing: str.slice(end),
+      leading: start > 0 ? str.slice(0, start) : '',
+      core: start === 0 && end === len ? str : str.slice(start, end),
+      trailing: end < len ? str.slice(end) : '',
     };
+  }
+
+  function expandMatchReplacement(text, match, replacement) {
+    var idx = match.index;
+    var matchedLen = match[0].length;
+    var prefix = idx > 0 ? text.slice(0, idx) : '';
+    var suffix = idx + matchedLen < text.length ? text.slice(idx + matchedLen) : '';
+    if (replacement.indexOf('$') === -1) {
+      return prefix + replacement + suffix;
+    }
+    var out = '';
+    var last = 0;
+    var rLen = replacement.length;
+    for (var i = 0; i < rLen; i++) {
+      if (replacement.charCodeAt(i) !== 36 || i + 1 >= rLen) continue;
+      var nextCh = replacement.charCodeAt(i + 1);
+      var sub = null;
+      var step = 2;
+      if (nextCh === 36) {
+        sub = '$';
+      } else if (nextCh === 38) {
+        sub = match[0];
+      } else if (nextCh === 96) {
+        sub = prefix;
+      } else if (nextCh === 39) {
+        sub = suffix;
+      } else if (nextCh >= 48 && nextCh <= 57) {
+        var d1 = nextCh - 48;
+        var gIdx = d1;
+        if (i + 2 < rLen) {
+          var next2 = replacement.charCodeAt(i + 2);
+          if (next2 >= 48 && next2 <= 57) {
+            var d2 = d1 * 10 + (next2 - 48);
+            if (d2 >= 1 && d2 < match.length) {
+              gIdx = d2;
+              step = 3;
+            }
+          }
+        }
+        if (gIdx >= 1 && gIdx < match.length) {
+          sub = match[gIdx] !== undefined ? match[gIdx] : '';
+        }
+      }
+      if (sub !== null) {
+        if (i > last) out += replacement.slice(last, i);
+        out += sub;
+        i += step - 1;
+        last = i + 1;
+      }
+    }
+    if (last < rLen) out += replacement.slice(last);
+    return prefix + out + suffix;
   }
 
   function createHostI18nEngine(dictData, engineOptions) {
@@ -1268,6 +1420,7 @@
     var digitBucket = [];
     var generalBucket = [];
     var mergedByFirstChar = Object.create(null);
+    var mergedCacheCount = 0;
 
     for (var i = 0; i < rawPatterns.length; i++) {
       var p = rawPatterns[i];
@@ -1304,8 +1457,12 @@
       if (cachedList !== undefined) return cachedList;
       var cBucket = charBuckets[ch0] || null;
       var dBucket = ch0 >= '0' && ch0 <= '9' ? digitBucket : null;
-      var merged = !cBucket && !dBucket ? generalBucket : mergeSortedPatternLists(cBucket, dBucket, generalBucket);
-      mergedByFirstChar[ch0] = merged;
+      if (!cBucket && !dBucket) return generalBucket;
+      var merged = mergeSortedPatternLists(cBucket, dBucket, generalBucket);
+      if (mergedCacheCount < 128) {
+        mergedByFirstChar[ch0] = merged;
+        mergedCacheCount++;
+      }
       return merged;
     }
 
@@ -1320,6 +1477,10 @@
     }
 
     var exactLookup = Object.create(null);
+    var exactTrimmedLookup = Object.create(null);
+    var longExactLookup = Object.create(null);
+    var hasLongExact = false;
+    var maxLongExactLen = 512;
     var translatedValues = Object.create(null);
     var reverseScores = direction === 'reverse' ? Object.create(null) : null;
 
@@ -1351,8 +1512,29 @@
     } else {
       for (var k in exactDict) {
         if (hasOwn.call(exactDict, k)) {
-          exactLookup[k] = exactDict[k];
-          translatedValues[exactDict[k]] = true;
+          var v = exactDict[k];
+          exactLookup[k] = v;
+          translatedValues[v] = true;
+          if (k.length > 512) {
+            hasLongExact = true;
+            if (k.length > maxLongExactLen) maxLongExactLen = k.length;
+            longExactLookup[k] = v;
+            var longNormK = normalizeWhitespace(k);
+            if (longNormK.length > 512 && !(longNormK in longExactLookup)) {
+              longExactLookup[longNormK] = v;
+            }
+          }
+        }
+      }
+      for (var k2 in exactLookup) {
+        var trimmedK = normalizeWhitespace(k2);
+        if (trimmedK && trimmedK !== k2 && !(trimmedK in exactLookup) && !(trimmedK in exactTrimmedLookup)) {
+          var rawVal = exactLookup[k2];
+          var trimmedVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
+          if (trimmedVal) {
+            exactTrimmedLookup[trimmedK] = trimmedVal;
+            translatedValues[trimmedVal] = true;
+          }
         }
       }
     }
@@ -1382,9 +1564,9 @@
         var pat = cands[ci];
         if (!matchesPatternAnchors(text, pat)) continue;
         pat.regex.lastIndex = 0;
-        if (pat.regex.test(text)) {
-          pat.regex.lastIndex = 0;
-          var result = text.replace(pat.regex, pat.replacement);
+        var match1 = pat.regex.exec(text);
+        if (match1 !== null) {
+          var result = expandMatchReplacement(text, match1, pat.replacement);
           if (!result) return result;
           var cands2 = getCandidatesForText(result);
           var c2Idx = 0;
@@ -1395,11 +1577,11 @@
               continue;
             }
             pat2.regex.lastIndex = 0;
-            if (pat2.regex.test(result)) {
-              pat2.regex.lastIndex = 0;
+            var match2 = pat2.regex.exec(result);
+            if (match2 !== null) {
               var prevCh0 = result.charAt(0);
               var matchedOrder = pat2.order;
-              result = result.replace(pat2.regex, pat2.replacement);
+              result = expandMatchReplacement(result, match2, pat2.replacement);
               if (!result) break;
               if (result.charAt(0) !== prevCh0) {
                 cands2 = getCandidatesForText(result);
@@ -1654,11 +1836,33 @@
       return cacheAndReturn(normalized, null);
     }
 
+    function translateForwardUnit(rawStr) {
+      if (!rawStr || typeof rawStr !== 'string') return null;
+      if (rawStr.length > 512) {
+        if (!hasLongExact || rawStr.length > maxLongExactLen + 128) return null;
+        if (rawStr in longExactLookup) return longExactLookup[rawStr];
+        var longNorm = normalizeWhitespace(rawStr);
+        if (longNorm.length > 512 && longNorm in longExactLookup) {
+          return longExactLookup[longNorm];
+        }
+        return null;
+      }
+      var res = translateSingleUnit(rawStr);
+      if (res !== null) return res;
+      var norm = normalizeWhitespace(rawStr);
+      if (norm && norm in exactTrimmedLookup) {
+        return exactTrimmedLookup[norm];
+      }
+      return null;
+    }
+
     function translateForwardText(rawStr) {
-      if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512) return null;
+      if (!rawStr || typeof rawStr !== 'string') return null;
+      var maxLen = hasLongExact ? maxLongExactLen + 128 : 512;
+      if (rawStr.length > maxLen) return null;
       var parts = splitOuterWhitespace(rawStr);
       if (!parts.core) return null;
-      var coreRes = translateSingleUnit(parts.core);
+      var coreRes = translateForwardUnit(parts.core);
       if (coreRes === null || coreRes === parts.core) return null;
       return parts.leading + coreRes + parts.trailing;
     }
@@ -1667,7 +1871,7 @@
       direction: 'forward',
       translate: translateSingleUnit,
       translateText: translateForwardText,
-      translateUnit: translateSingleUnit,
+      translateUnit: translateForwardUnit,
       exactDict: exactLookup,
       patterns: patterns,
       crossNodeRules: crossNodeRules,
@@ -1737,11 +1941,12 @@
     var hasWeakRef = typeof WeakRef === 'function';
     if (!hasWeakRef) {
       var fallbackSet = new Set();
+      var fallbackPruneAt = 256;
       return {
         add: function (node) {
           if (!node) return;
           fallbackSet.add(node);
-          if (fallbackSet.size > 256) this.prune();
+          if (fallbackSet.size >= fallbackPruneAt) this.prune();
         },
         delete: function (node) {
           fallbackSet.delete(node);
@@ -1750,6 +1955,7 @@
           fallbackSet.forEach(function (n) {
             if (!n || n.isConnected === false) fallbackSet.delete(n);
           });
+          fallbackPruneAt = Math.max(256, fallbackSet.size * 2);
         },
         forEachAll: function (cb) {
           fallbackSet.forEach(function (n) {
@@ -1765,22 +1971,25 @@
             }
             count++;
           });
+          fallbackPruneAt = Math.max(256, count * 2);
           return count;
         },
         clear: function () {
           fallbackSet.clear();
+          fallbackPruneAt = 256;
         },
       };
     }
     var refs = new Set();
     var nodeToRef = new WeakMap();
+    var pruneThreshold = 256;
     return {
       add: function (node) {
         if (!node || nodeToRef.has(node)) return;
         var ref = new WeakRef(node);
         nodeToRef.set(node, ref);
         refs.add(ref);
-        if (refs.size > 256) this.prune();
+        if (refs.size >= pruneThreshold) this.prune();
       },
       delete: function (node) {
         if (!node) return;
@@ -1798,6 +2007,7 @@
             if (n) nodeToRef.delete(n);
           }
         });
+        pruneThreshold = Math.max(256, refs.size * 2);
       },
       forEachAll: function (cb) {
         refs.forEach(function (ref) {
@@ -1820,11 +2030,13 @@
           }
           count++;
         });
+        pruneThreshold = Math.max(256, count * 2);
         return count;
       },
       clear: function () {
         refs.clear();
         nodeToRef = new WeakMap();
+        pruneThreshold = 256;
       },
     };
   }
@@ -1972,7 +2184,7 @@
     function selectEngineForMode(targetMode) {
       if (targetMode === 'off') {
         if (!reverseEngine) {
-          reverseEngine = createHostI18nEngine(internalDictSeed, {
+          reverseEngine = createHostI18nEngine(internalDictSeed || { exact: {}, patterns: [] }, {
             direction: 'reverse',
             reversePatterns: customReversePatterns,
             reverseExactOverrides: customReverseOverrides,
@@ -1986,7 +2198,7 @@
         activeCrossNodeRules = reverseEngine.crossNodeRules || [];
       } else {
         if (!forwardEngine) {
-          forwardEngine = createHostI18nEngine(internalDictSeed, {
+          forwardEngine = createHostI18nEngine(internalDictSeed || { exact: {}, patterns: [] }, {
             direction: 'forward',
             root: win,
           });
@@ -1995,6 +2207,9 @@
         translateSingleUnit = forwardEngine.translateUnit || forwardEngine.translate;
         translatedValues = forwardEngine.translatedValues || Object.create(null);
         activeCrossNodeRules = [];
+      }
+      if (forwardEngine && reverseEngine) {
+        internalDictSeed = null;
       }
     }
 
@@ -2035,6 +2250,7 @@
 
     var observer = null;
     var observing = false;
+    var mutationHandler = null;
     var dirtyObserver = null;
     var dirtyProbeActive = false;
     var winBlurObserver = null;
@@ -2057,6 +2273,8 @@
     var delayedExternalNodes = new Set();
     var globalConflictRecords = [];
     var lastHoverTime = 0;
+    var lastHoverTarget = null;
+    var lastFlushPruneAt = 0;
     var pausedByWindowBlur = false;
     var hibernating = false;
     var missedWhilePaused = false;
@@ -2291,12 +2509,23 @@
       return textCount + attrCount;
     }
 
-    function disconnectObserver() {
+    function disconnectObserver(skipDrain) {
       if (observer && observing) {
+        var drained = null;
+        if (!skipDrain && state.active && !state.destroyed && !hibernating && typeof observer.takeRecords === 'function') {
+          try {
+            drained = observer.takeRecords();
+          } catch (e) {}
+        }
         try {
           observer.disconnect();
         } catch (e) {}
         observing = false;
+        if (drained && drained.length > 0 && typeof mutationHandler === 'function') {
+          try {
+            mutationHandler(drained);
+          } catch (e) {}
+        }
       }
     }
 
@@ -2422,6 +2651,8 @@
       }
       domReadyHandler = null;
       hoverHandler = null;
+      lastHoverTarget = null;
+      mutationHandler = null;
       visibilityHandler = null;
       blurHandler = null;
       focusHandler = null;
@@ -2532,6 +2763,15 @@
 
       if (removeRootAttrFlag) {
         removeRootStatusAttr();
+        if (nextReason === 'destroyed') {
+          internalDictSeed = null;
+          forwardEngine = null;
+          reverseEngine = null;
+          activeEngine = null;
+          translateSingleUnit = null;
+          translatedValues = Object.create(null);
+          activeCrossNodeRules = [];
+        }
       } else {
         setRootStatusAttr(nextStatus);
       }
@@ -2812,18 +3052,6 @@
       }
     }
 
-    function sliceEdgeWhitespace(str) {
-      var len = str.length;
-      var start = 0;
-      while (start < len && /\s/.test(str.charAt(start))) start++;
-      var end = len;
-      while (end > start && /\s/.test(str.charAt(end - 1))) end--;
-      return {
-        leading: str.slice(0, start),
-        trailing: str.slice(end),
-      };
-    }
-
     function enqueueNode(node) {
       if (!node || !state.active || state.destroyed) return;
       if (node.isConnected === false) return;
@@ -2929,7 +3157,7 @@
         }
         var restored = translateSingleUnit(trimmed);
         if (restored !== null && restored !== trimmed) {
-          var revEdges = sliceEdgeWhitespace(original);
+          var revEdges = splitOuterWhitespace(original);
           applyTextWrite(node, original, revEdges.leading + restored + revEdges.trailing);
         } else {
           textUntranslatedCache.set(node, original);
@@ -2944,7 +3172,7 @@
 
       var translated = translateSingleUnit(trimmed);
       if (translated !== null && translated !== trimmed) {
-        var edges = sliceEdgeWhitespace(original);
+        var edges = splitOuterWhitespace(original);
         var leadingSpace = edges.leading;
         var trailingSpace = edges.trailing;
         if (!leadingSpace && node.previousSibling) {
@@ -3285,8 +3513,12 @@
         else missedWhilePaused = true;
         return;
       }
-      modifiedTextNodes.prune();
-      modifiedAttrElements.prune();
+      var nowPrune = nowFn();
+      if (nowPrune - lastFlushPruneAt >= 5000) {
+        lastFlushPruneAt = nowPrune;
+        modifiedTextNodes.prune();
+        modifiedAttrElements.prune();
+      }
       if (pendingNodes.length === 0) return;
 
       var takeCount = Math.min(pendingNodes.length, MAX_NODES_PER_FRAME);
@@ -3490,12 +3722,12 @@
       reconnectObserver();
     }
 
-    function runHoverTargetScan(target) {
+    function runHoverTargetScan(target, preBound) {
       if (!state.active || state.destroyed || isPaused() || !target || target.nodeType !== 1) return;
       if (target.isConnected === false || exemptElements.has(target)) return;
       if (isDialogOrPortalWrappingDialog(target) || isWorkbenchOrRoot(target, doc)) return;
 
-      var targetCtx = measureSafeBoundaryDepth(target);
+      var targetCtx = preBound || measureSafeBoundaryDepth(target);
       if (targetCtx.blocked) return;
 
       var scanTarget = getChildElementCount(target) <= 12;
@@ -3507,8 +3739,17 @@
         !isDialogOrPortalWrappingDialog(parent) &&
         getChildElementCount(parent) <= 8
       ) {
-        var pCtx = measureSafeBoundaryDepth(parent);
-        if (!pCtx.blocked) parentCtx = pCtx;
+        if (targetCtx.state === 0) {
+          parentCtx = {
+            blocked: false,
+            canDescendConv: false,
+            state: 0,
+            remDepth: targetCtx.remDepth + 1,
+          };
+        } else {
+          var pCtx = measureSafeBoundaryDepth(parent);
+          if (!pCtx.blocked) parentCtx = pCtx;
+        }
       }
 
       if (!scanTarget && !parentCtx) return;
@@ -3635,7 +3876,7 @@
       };
 
       if (MutationObserverClass) {
-        observer = new MutationObserverClass(function (mutations) {
+        mutationHandler = function (mutations) {
           if (!state.active || state.destroyed) return;
           var inLayer2b = state.mode === 'auto' && nowFn() - bootAt <= LAYER2B_WINDOW_MS;
           var pausedNow = isPaused();
@@ -3733,7 +3974,8 @@
           if (!pausedNow && pendingNodes.length > 0) {
             scheduleFlush();
           }
-        });
+        };
+        observer = new MutationObserverClass(mutationHandler);
       }
 
       if (!isPaused()) {
@@ -3831,25 +4073,39 @@
         if (!target || target.nodeType !== 1 || target.isConnected === false) return;
 
         var isContextMenu = Boolean(e && e.type === 'contextmenu');
+        var hoverBound = null;
         if (isContextMenu) {
           pendingFullFloatScan = true;
         } else if (e && e.type === 'pointerenter') {
           var tg = String(target.tagName || '').toUpperCase();
           if (tg === 'PATH' || tg === 'CIRCLE' || tg === 'RECT' || tg === 'LINE' || tg === 'POLYLINE' || tg === 'POLYGON' || tg === 'ELLIPSE' || tg === 'G' || tg === 'DEFS' || tg === 'USE' || tg === 'STOP') return;
-          if (exemptElements.has(target) || isDialogOrPortalWrappingDialog(target)) return;
+          if (hoverScanTimer !== null && target === lastHoverTarget && nowFn() - lastHoverTime < 120) return;
+          if (exemptElements.has(target) || isDirectIgnoredSelf(target) || isDialogOrPortalWrappingDialog(target) || isWorkbenchOrRoot(target, doc)) return;
+          if (
+            getChildElementCount(target) > 12 &&
+            !isSmallHoverControlSelf(target) &&
+            !hasAttr(target, 'aria-describedby') &&
+            !hasAttr(target, 'aria-controls') &&
+            !hasAttr(target, 'data-state') &&
+            !hasAttr(target, 'aria-expanded') &&
+            !isFloatingElement(target, doc)
+          ) {
+            return;
+          }
           if (target.closest?.('[data-testid="conversation-row-sidebar"],[data-testid="project-header"],[data-testid="conversation-list-sidebar"],[data-testid="sidebar-split"]>div:first-child,[data-hover-card-popup]')) return;
-          var hoverBound = measureSafeBoundaryDepth(target);
+          hoverBound = measureSafeBoundaryDepth(target);
           if (hoverBound.blocked) return;
           if (isInsideDialog(target) && !isSmallHoverControl(target)) return;
         }
 
         var now = nowFn();
         var elapsed = now - lastHoverTime;
+        lastHoverTarget = target;
         var ranImmediate = false;
         if (elapsed >= 120) {
           lastHoverTime = now;
           ranImmediate = true;
-          runHoverTargetScan(target);
+          runHoverTargetScan(target, hoverBound);
         }
         if (hoverScanTimer !== null) {
           clearTimeoutFn(hoverScanTimer);
@@ -3859,7 +4115,7 @@
           hoverScanTimer = null;
           lastHoverTime = nowFn();
           if (!ranImmediate) {
-            runHoverTargetScan(target);
+            runHoverTargetScan(target, hoverBound);
           }
           var doFull = pendingFullFloatScan;
           pendingFullFloatScan = false;

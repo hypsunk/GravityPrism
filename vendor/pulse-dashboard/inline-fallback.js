@@ -32,9 +32,9 @@
     for (let i = 0; i < t.length; i++) s = s.split('$' + i).join(t[i]);
     return s.replace(/!(?!important)/g, '!important');
   };
-  const TIER_CSS = expCss('[hidden]{display:none!}:host{--e:cubic-bezier(.22,1,.36,1);--pt-c:var(--pv-tint,var(--pulse-ring,#3186ff))}.bar{transition:gap .28s $0}.bar>:is(.chip,.dot){$4max-width:132px;opacity:1;transform-origin:right;transition:max-width .28s $0,opacity .17s ease-out,padding .28s $0,margin .28s $0,gap .28s $0,transform .28s $0,background .16s,border-color .22s,box-shadow .22s}.bar>[data-card="cache"]{max-width:240px}.bar>$2context"]{max-width:136px}.bar>.dot{max-width:16px}:where(.bar>.chip>*:not(.context-ring):not(svg)){$4max-width:108px;flex-shrink:0;opacity:1;transform-origin:right;transition:max-width .28s $0,opacity .17s ease-out,margin .28s $0,padding .28s $0,transform .28s $0}.context-ring{will-change:transform;transition:transform .28s $0}$12"]) :is(.cache-total,.sub-badge,$2cache"] .dim,.countdown),$14"]) $2context"] .context-label,$15"]) $2context"]>:not(.context-ring){max-width:0!important;flex-shrink:1!important;opacity:0!;margin:0!;padding:0!;$5}$13"]) .bar>:is($2cache"],$2speed"),$14"]) .bar>:is($2week"],.dot),$15"]) .bar>$2five"]{max-width:0!;min-width:0!;flex-shrink:1!;opacity:0!;padding:0!;margin:0!;gap:0!;border:0!;$5}$13"]) .bar>$2cache"]::before,$13"]) .bar>$2five"]::before,$15"]) .bar>$2context"]::before{opacity:0!;content:none!}$13"]) .bar>$2five"],$15"]) .bar>$2context"]{margin-left:0!}$14"]) .bar{gap:0}$15"]) $2context"]{width:26px!;min-width:26px!;height:26px!;padding:0!;gap:0!;$6999px!;justify-content:center!;$7$39%,transparent);border:1px solid $328%,rgba(148,163,184,.28))}$15"]) $2context"]:is(:hover,[aria-expanded="true"]){$7$317%,transparent);border-color:$348%,rgba(148,163,184,.4));box-shadow:0 0 10px -2px $345%,transparent)}$15"]) .context-ring{transform:scale(1.27)}:host([data-pv-motion="off"]) :is(.bar,.bar *),:host-context(html[data-ag-cs-resizing="1"]) :is(.bar,.bar *){transition:none!}@media (prefers-reduced-motion:reduce){:is(.bar,.bar *){transition:none!}}');
+  const TIER_CSS = expCss('[hidden]{display:none!}:host{--e:cubic-bezier(.22,1,.36,1);--pt-c:var(--pv-tint,var(--pulse-ring,#3186ff))}.bar{transition:gap .28s $0}.bar>:is(.chip,.dot){white-space:nowrap;max-width:132px;opacity:1;transform-origin:right;transition:max-width .28s $0,opacity .17s ease-out,padding .28s $0,margin .28s $0,gap .28s $0,transform .28s $0,background .16s,border-color .22s,box-shadow .22s}.bar>[data-card="cache"]{max-width:240px}.bar>$2context"]{max-width:136px}.bar>.dot{overflow:hidden;max-width:16px}:where(.bar>.chip>*:not(.context-ring):not(svg)){$4max-width:108px;flex-shrink:0;opacity:1;transform-origin:right;transition:max-width .28s $0,opacity .17s ease-out,margin .28s $0,padding .28s $0,transform .28s $0}.context-ring{will-change:transform;transition:transform .28s $0}$12"]) :is(.cache-total,.sub-badge,$2cache"] .dim,.countdown),$14"]) $2context"] .context-label,$15"]) $2context"]>:not(.context-ring){max-width:0!important;flex-shrink:1!important;opacity:0!;margin:0!;padding:0!;$5}$13"]) .bar>:is($2cache"],$2speed"]),$14"]) .bar>:is($2week"],.dot),$15"]) .bar>$2five"]{overflow:hidden;max-width:0!;min-width:0!;flex-shrink:1!;opacity:0!;padding:0!;margin:0!;gap:0!;border:0!;$5}$13"]) .bar>$2cache"]::before,$13"]) .bar>$2five"]::before,$15"]) .bar>$2context"]::before{opacity:0!;content:none!}$13"]) .bar>$2five"],$15"]) .bar>$2context"]{margin-left:0!}$14"]) .bar{gap:0}$15"]) $2context"]{width:26px!;min-width:26px!;height:26px!;padding:0!;gap:0!;$6999px!;justify-content:center!;$7$39%,transparent);border:1px solid $328%,rgba(148,163,184,.28))}$15"]) $2context"]:is(:hover,[aria-expanded="true"]){$7$317%,transparent);border-color:$348%,rgba(148,163,184,.4));box-shadow:0 0 10px -2px $345%,transparent)}$15"]) .context-ring{transform:scale(1.27)}:host([data-pv-motion="off"]) :is(.bar,.bar *),:host-context(html[data-ag-cs-resizing="1"]) :is(.bar,.bar *){transition:none!}@media (prefers-reduced-motion:reduce){:is(.bar,.bar *){transition:none!}}');
 
-  const SHADOW_CSS = expCss(':host,*,::before,::after{box-sizing:border-box}:host,.bar,.chip{display:inline-flex;align-items:center}:host{--ch:#dae2f0db;--mu:#94a0b6b8;--f:#eef1f7;--pv-tint:#3186ff;flex:0 0 auto;position:relative;font:11px/16px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--ch);user-select:none;z-index:20}:host-context(html[data-ag-cs-theme="light"]),:host([data-pv-light="1"]){--ch:#1e293b;--mu:#475569;--f:#0f172a;--pv-tint:#2563eb}:host([hidden]),.sub-badge[hidden],.card[hidden],.footnote[hidden],.footnote:empty,:host([data-layout="blocked"])>.bar{display:none!}:host([data-layout="blocked"]){position:fixed!;left:-9999px!;top:-9999px!;width:0!;height:0!;margin:0!;padding:0!;overflow:hidden!;visibility:hidden!;pointer-events:none!}.bar{gap:2px;flex:none}.bar .chip{flex:none;white-space:nowrap;gap:3.5px;height:24px;padding:0 5px;border:0;$65px;$7transparent;color:var(--ch);font:inherit;line-height:16px;font-size:11px;cursor:pointer;overflow:visible;font-variant-numeric:tabular-nums;transition:background .15s,color .15s}.bar .chip:is(:hover,[aria-expanded="true"]){$7rgba(255,255,255,.05);color:var(--f)}:host-context(html[data-ag-cs-theme="light"]) .bar .chip:is(:hover,[aria-expanded="true"]),:host([data-pv-light="1"]) .bar .chip:is(:hover,[aria-expanded="true"]){$7rgba(15,23,42,.05)}.bar .chip strong{font-weight:600}.chip svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.5;fill:none;opacity:.75;flex:none}.chip[data-warn="1"] strong{color:#f59e0b}.chip[data-warn="2"] strong{color:#f87171}.bar .chip .dim,.bar .chip .c-lbl{color:var(--mu);opacity:.66;font-size:9.5px}.bar .chip [data-i18n="cache"]{opacity:.62}.bar .chip[data-card="speed"]>span:last-child{opacity:.66;font-size:10px}:host(:not(.icons-only)) :is(.chip[data-card="speed"]>:is(svg,.rounds),.chip[data-card="cache"]>:is(svg:first-child,.cache-total,.dim),.chip[data-card="context"]>.context-label){display:none!}:host(:not(.icons-only)) .bar .chip:not([hidden])~.chip:not([hidden]){position:relative;margin-left:6px}:host(:not(.icons-only)) .bar .chip:not([hidden])~.chip:not([hidden])::before{content:"·";position:absolute;left:-4px;top:50%;transform:translate(-50%,-50%);color:var(--mu);opacity:.32;pointer-events:none}.sub-badge{font-size:10px;opacity:.82;color:var(--primary,#38bdf8);font-weight:500;margin-right:2px}.context-ring{width:11px;height:11px;$650%;$7conic-gradient(var(--pv-tint,#3186ff) var(--used-angle,36deg),rgba(148,163,184,.28) 0);display:inline-block;position:relative;flex:none}.context-ring::after{content:"";position:absolute;inset:2.2px;$650%;$7var(--card,#141720)}:host-context(html[data-ag-cs-theme="light"]) .context-ring::after,:host([data-pv-light="1"]) .context-ring::after{$7var(--card,#f8fafc)}.card{position:absolute;right:0;left:auto;bottom:calc(100% + 10px);width:min(304px,calc(100vw - 24px));padding:12px 13px;$610px;border:1px solid rgba(148,163,184,.22);$7var(--card,#12151ef5);color:var(--foreground,#eef1f7);box-shadow:0 16px 40px rgba(0,0,0,.36);z-index:9999}$14"]) .card{right:-84px;width:min(296px,calc(100vw - 32px))}.heading{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;margin-bottom:6px}.heading>span:first-child{white-space:nowrap}#context-summary{display:block;font-size:13px;font-weight:600;margin-bottom:2px}#context-tokens{margin:0 0 8px;font-size:11px;opacity:.76}.track{height:5px;$6999px;$7rgba(148,163,184,.18);overflow:hidden;margin:6px 0 10px}.track>i{display:block;height:100%;width:0%;$6999px;$7linear-gradient(90deg,#2563eb,#38bdf8)}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0;font-size:11px}dt{opacity:.64}dd{margin:0;text-align:right;font-weight:500;$4text-overflow:ellipsis}.footnote{margin:6px 0 0;font-size:10px;opacity:.58}') + TIER_CSS;
+  const SHADOW_CSS = expCss(':host,*,::before,::after{box-sizing:border-box}:host,.bar,.chip{display:inline-flex;align-items:center}:host{--ch:#dae2f0db;--mu:#94a0b6b8;--f:#eef1f7;--pv-tint:#3186ff;flex:0 0 auto;position:relative;font:11px/16px Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--ch);user-select:none;z-index:20}:host-context(html[data-ag-cs-theme="light"]),:host([data-pv-light="1"]){--ch:#1e293b;--mu:#475569;--f:#0f172a;--pv-tint:#2563eb}:host([hidden]),.sub-badge[hidden],.card[hidden],.footnote[hidden],.footnote:empty,:host([data-layout="blocked"])>.bar{display:none!}:host([data-layout="blocked"]){position:fixed!;left:-9999px!;top:-9999px!;width:0!;height:0!;margin:0!;padding:0!;overflow:hidden!;visibility:hidden!;pointer-events:none!}.bar{gap:2px;flex:none}.bar .chip{flex:none;white-space:nowrap;gap:3.5px;height:24px;padding:0 5px;border:0;$65px;$7transparent;color:var(--ch);font:inherit;line-height:16px;font-size:11px;cursor:pointer;overflow:visible;font-variant-numeric:tabular-nums;transition:background .15s,color .15s}.bar .chip:is(:hover,[aria-expanded="true"]){$7rgba(255,255,255,.05);color:var(--f)}:host-context(html[data-ag-cs-theme="light"]) .bar .chip:is(:hover,[aria-expanded="true"]),:host([data-pv-light="1"]) .bar .chip:is(:hover,[aria-expanded="true"]){$7rgba(15,23,42,.05)}.bar .chip strong{font-weight:600}.chip[data-warn="1"] strong{color:#f59e0b}.chip[data-warn="2"] strong{color:#f87171}.bar .chip .dim,.bar .chip .c-lbl{color:var(--mu);opacity:.66;font-size:9.5px}:host(:not(.icons-only)) :is(.rounds,.chip[data-card="context"]>.context-label){display:none!}:host(:not(.icons-only)) .bar .chip:not([hidden])~.chip:not([hidden]){position:relative;margin-left:6px}:host(:not(.icons-only)) .bar .chip:not([hidden])~.chip:not([hidden])::before{content:"·";position:absolute;left:-4px;top:50%;transform:translate(-50%,-50%);color:var(--mu);opacity:.32;pointer-events:none}.sub-badge{font-size:10px;opacity:.82;color:var(--primary,#38bdf8);font-weight:500;margin-right:2px}.context-ring{width:11px;height:11px;$650%;$7conic-gradient(var(--pv-tint,#3186ff) var(--used-angle,36deg),rgba(148,163,184,.28) 0);display:inline-block;position:relative;flex:none}.context-ring::after{content:"";position:absolute;inset:2.2px;$650%;$7var(--card,#141720)}:host-context(html[data-ag-cs-theme="light"]) .context-ring::after,:host([data-pv-light="1"]) .context-ring::after{$7var(--card,#f8fafc)}.card{position:absolute;right:0;left:auto;bottom:calc(100% + 10px);width:min(304px,calc(100vw - 24px));padding:12px 13px;$610px;border:1px solid rgba(148,163,184,.22);$7var(--card,#12151ef5);color:var(--foreground,#eef1f7);box-shadow:0 16px 40px rgba(0,0,0,.36);z-index:9999}:host-context(html[data-ag-cs-theme="light"]) .card,:host([data-pv-light="1"]) .card{$7var(--card,#fffffff5);color:var(--foreground,#0f172a)}$14"]) .card{right:0;width:min(296px,calc(100vw - 32px))}.heading{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;margin-bottom:6px}.heading>span:first-child{white-space:nowrap}#context-summary{display:block;font-size:13px;font-weight:600;margin-bottom:2px}#context-tokens{margin:0 0 8px;font-size:11px;opacity:.76}.track{height:5px;$6999px;$7rgba(148,163,184,.18);overflow:hidden;margin:6px 0 10px}.track>i{display:block;height:100%;width:0%;$6999px;$7linear-gradient(90deg,#2563eb,#38bdf8)}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0;font-size:11px}dt{opacity:.64}dd{margin:0;text-align:right;font-weight:500;$4text-overflow:ellipsis}.footnote{margin:6px 0 0;font-size:10px;opacity:.58}') + TIER_CSS;
 
   const isFin = (v) => typeof v === 'number' && Number.isFinite(v);
   const FB_ROWS = {
@@ -108,11 +108,11 @@
     const gW = () => (envOpts && envOpts.window) || (typeof window !== 'undefined' ? window : globalRoot);
     const gD = () => (envOpts && envOpts.document) || gW()?.document || null;
 
-    let mode = 'auto', waitTm = null, rescTm = null, pollTm = null;
+    let mode = 'auto', waitTm = null, rescTm = null, pollTm = null, refreshP = null;
     let hasHost = false, yielded = false, lastSig = '', detAt = 0;
     let docOff = null, popOff = null, winResOff = null, lastSnap = null, mApi = null, mRes = null, seatObs = null, healTm = null;
     let expLang = '', activeHost = null, winBlur = false, pollSusp = false, blurOff = null, blurObs = null, extGuardHeld = false;
-    const pend = new Map(), insts = new Map(), instByHost = new WeakMap(), extTiers = new Map(), snapByCid = new Map(), locSnaps = new WeakMap();
+    const pend = new Map(), insts = new Map(), instByHost = new WeakMap(), extTiers = new Map(), snapByCid = new Map(), locSnaps = new WeakMap(), lblLang = new WeakMap();
 
     const TIER_CUTS = [640, 515, 450, 395, 345], FT_SEL = '.agy-composer-footer,[data-testid="input-box-bottom-toolbar"]';
     const isConn = (doc, el) => {
@@ -294,6 +294,9 @@
       }
     };
 
+    const lc = (s) => (s ? String(s).toLowerCase() : '');
+    const gId = (v) => (typeof v === 'string' && GUID_RE.test((v = v.trim())) ? v : null);
+    const putSnap = (k, s) => { snapByCid.set(k, s); if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value); };
     const bindHook = () => {
       const w = gW();
       if (!w) return;
@@ -304,17 +307,12 @@
           clearTimeout(it.timer);
           pend.delete(id);
           if (pl && pl.connection !== 'local-estimate' && pl.groups?.length > 0) {
-            const prev = (it.cid && snapByCid.get(it.cid)) || lastSnap;
-            const keepSpeed = !pl.speed && prev?.speed;
-            const keepConvs = !pl.conversations?.length && prev?.conversations?.length;
-            const merged = keepSpeed || keepConvs
-              ? { ...pl, ...(keepSpeed ? { speed: prev.speed } : {}), ...(keepConvs ? { conversations: prev.conversations } : {}) }
-              : pl;
-            if (it.cid) {
-              snapByCid.set(it.cid, merged);
-              if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
-            }
-            if (!lastSnap || !it.cid || resolveActiveInst()?.cid === it.cid) lastSnap = merged;
+            const ck = lc(it.cid), okC = (s) => { const x = gId(s?.speed?.conversationId); return !ck || !x || lc(x) === ck; };
+            const prev = ck ? (snapByCid.get(ck) || (lc(lastSnap?.speed?.conversationId) === ck ? lastSnap : null)) : lastSnap;
+            const kS = !pl.speed && prev?.speed && okC(prev), kC = !pl.conversations?.length && prev?.conversations?.length;
+            const m = kS || kC ? { ...pl, ...(kS ? { speed: prev.speed } : {}), ...(kC ? { conversations: prev.conversations } : {}) } : pl;
+            if (ck && okC(m)) putSnap(ck, m);
+            if (!lastSnap || !ck || lc(resolveActiveInst()?.cid) === ck) lastSnap = m;
           }
           it.resolve(pl);
         };
@@ -336,7 +334,7 @@
       if (insts.size === 0 || mode === 'off') return;
       if (isBlur()) { pollSusp = true; return; }
       pollSusp = false;
-      pollTm = setInterval(() => { isBlur() ? (pollSusp = true, clrPoll()) : void refresh(); }, 4000);
+      pollTm = setInterval(() => { isBlur() ? (pollSusp = true, clrPoll()) : (!refreshP && void refresh()); }, 4000);
       pollTm?.unref?.();
     };
     const syncBlur = (res) => {
@@ -541,6 +539,7 @@
     };
 
     const unmountFb = (keepBridge = false) => {
+      refreshP = null;
       clrWait();
       clrPoll();
       clrBlur();
@@ -550,6 +549,9 @@
         for (const it of pend.values()) { clearTimeout(it.timer); it.resolve(null); }
         pend.clear();
         rmHost();
+      } else {
+        clrExtTiers();
+        if (winResOff) { try { winResOff(); } catch {} winResOff = null; }
       }
       const list = Array.from(insts.values());
       for (let i = 0; i < list.length; i++) disposeInst(list[i], false);
@@ -560,20 +562,59 @@
       activeHost = null;
     };
 
-    const detCid = (node, multiPane = false) => {
+    const rG = (e) => gId(e?.getAttribute?.('data-cascade-id'));
+    const rF = (e, st, lm = 60, sm = 0) => {
+      const fk = e && Object.keys(e).find((k) => k.startsWith('__reactFiber$'));
+      if (!fk) return null;
+      for (let f = e[fk], sf = st?.[fk], h = 0; f && f !== sf && h < lm; f = f.return, h++) {
+        const p = f.memoizedProps || f.pendingProps;
+        if (!sm) { const v = gId(p?.cascadeId) || gId(p?.conversationId); if (v) return v; continue; }
+        let s = isFn(p?.store?.getState) ? p.store : null;
+        for (let d = s ? null : f.dependencies?.firstContext; d; d = d.next) if (isFn(d.memoizedValue?.store?.getState)) { s = d.memoizedValue.store; break; }
+        if (s) { const c = s.getState?.()?.conversation?.convoState; return gId(c?.type === 'subagent' ? c.childConversationId : c?.cascadeId); }
+      }
+      return null;
+    };
+    const detCid = (n, mp = false) => {
       try {
-        const cid = node?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id');
-        if (cid && GUID_RE.test(cid)) return cid;
-        const cv = node?.closest?.('[data-testid="conversation-view"]');
-        const cvCid = cv?.getAttribute?.('data-cascade-id') || cv?.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id');
-        if (cvCid && GUID_RE.test(cvCid)) return cvCid;
-        if (!multiPane) {
+        const CA = '[data-cascade-id]', CV = '[data-testid="conversation-view"]', IB = '[data-testid="agent-input-box"]', PB = 'aside,[role="tabpanel"],[data-aux-pane-open],[data-pane-id]';
+        const c0 = rG(n?.closest?.(CA));
+        if (c0) return c0;
+        const cv = n?.closest?.(CV), c1 = rG(cv) || rG(cv?.querySelector?.(CA));
+        if (c1) return c1;
+        const bx = n?.closest?.(IB) || n?.parentElement || n, d = gD();
+        for (let b = bx, sc = bx?.parentElement, h = 0; sc && sc !== d?.body && sc !== d?.documentElement && h < 10; b = sc, sc = sc.parentElement, h++) {
+          const c2 = rG(sc);
+          if (c2) return c2;
+          if (sc.children) {
+            const fd = []; let ob = 0;
+            for (const s of sc.children) {
+              if (!s || s === b || s.hidden) continue;
+              if (s.matches?.(IB) || s.querySelector?.(IB)) { ob = 1; continue; }
+              const m = rG(s) || rG(s.querySelector?.(CA));
+              if (m && !fd.includes(m)) fd.push(m);
+            }
+            if (ob || fd.length > 1) break;
+            if (fd.length === 1) return fd[0];
+          }
+          if (sc.matches?.(PB)) return rF(bx, sc, 45);
+        }
+        const fc = rF(bx, mp ? (cv || bx?.closest?.(PB)) : null) || rF(cv, null, 35);
+        if (fc) return fc;
+        if (!mp) {
           const m = gW()?.location?.pathname?.match?.(/\/c\/([0-9a-f-]{36})/i);
           if (m) return m[1];
+          const sr = rG(d?.querySelector?.('[data-testid^="conversation-row-"][data-selected="true"]' + CA));
+          const vs = isFn(d?.querySelectorAll) ? Array.from(d.querySelectorAll(CV + CA)).filter((v) => !v.hidden && v.style?.display !== 'none').map(rG).filter(Boolean) : [];
+          if (sr && vs.some((x) => lc(x) === lc(sr))) return sr;
+          if (vs.length === 1) return vs[0];
+          return rF(bx || cv || d?.querySelector?.(CV + ',' + IB), null, 80, 1) || sr;
         }
         return null;
       } catch { return null; }
     };
+    const setCid = (it, c) => { if (c && it.cid && lc(c) !== lc(it.cid)) it.snap = null; it.cid = it.host._cid = c; return c; };
+    const cidOk = (it, rc) => { const cc = detCid(it.host, insts.size > 1); return !cc || !rc || lc(cc) === lc(rc); };
 
     const estSnap = (node = null) => {
       const doc = gD();
@@ -613,8 +654,8 @@
       bindHook();
       const si = inp && typeof inp === 'object' ? { ...inp } : {};
       if (si.usageSync) delete si.usageSync;
-      const cid = typeof si.conversationId === 'string' ? si.conversationId : null;
-      const fallbackSnap = () => (cid && snapByCid.get(cid)) || (!cid && lastSnap) || estSnap(scopeNode);
+      const cid = gId(si.conversationId), ck = lc(cid);
+      const fallbackSnap = () => (ck && snapByCid.get(ck)) || (!ck && lastSnap) || estSnap(scopeNode);
       if (w && typeof w[METRICS_BINDING] === 'function') {
         return new Promise((resolve) => {
           const cap = Math.max(8, insts.size * 3);
@@ -640,10 +681,13 @@
       const cand = (attr && attr !== 'auto' ? attr : '') || (expLang && expLang !== 'auto' ? expLang : '');
       return normFbLang(cand, gW());
     };
-    const gStr = () => FB_I18N[resolveCurLang()] || FB_I18N.en;
-    const syncLblsFor = (sr) => {
+    const gStr = (lk) => FB_I18N[lk || resolveCurLang()] || FB_I18N.en;
+    const syncLblsFor = (sr, langArg, tArg) => {
       if (!sr) return;
-      const t = gStr(), ns = sr.querySelectorAll?.('[data-fb-i18n]') || [];
+      const lang = langArg || resolveCurLang();
+      if (lblLang.get(sr) === lang) return;
+      lblLang.set(sr, lang);
+      const t = tArg || gStr(lang), ns = sr.querySelectorAll?.('[data-fb-i18n]') || [];
       for (let i = 0; i < ns.length; i++) {
         const k = ns[i].getAttribute('data-fb-i18n');
         if (k && typeof t[k] === 'string' && ns[i].textContent !== t[k]) ns[i].textContent = t[k];
@@ -681,37 +725,42 @@
 
     const applySnapToInst = (it, snap) => {
       if (!it || !it.sr || !it.host) return;
-      if (snap && typeof snap === 'object') {
-        it.snap = snap;
-        if (it.cid) {
-          snapByCid.set(it.cid, snap);
-          if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
+      const ck = lc(it.cid), sc = gId(snap?.speed?.conversationId), sm = !!(ck && sc && lc(sc) !== ck);
+      const effSnap = sm ? { ...snap, speed: null } : snap;
+      if (effSnap && typeof effSnap === 'object') {
+        const isValid = effSnap.connection !== 'local-estimate' && effSnap.connection !== 'offline';
+        if (isValid || !it.snap) it.snap = effSnap;
+        if (isValid && !sm) {
+          if (ck) putSnap(ck, effSnap);
+          const act = resolveActiveInst();
+          if (!lastSnap || !act || act === it) lastSnap = effSnap;
         }
-        const act = resolveActiveInst();
-        if (!lastSnap || !act || act === it) lastSnap = snap;
       }
       const sr = it.sr, fbEl = it.host;
-      const sp = snap?.speed || {}, ctx = sp.context || {};
+      const sp = effSnap?.speed || {}, ctx = sp.context || {};
       const maxTok = ctx.maxTokens > 0 ? ctx.maxTokens : 512000;
-      const uf = isFin(ctx.usedFraction) ? Math.max(0, Math.min(1, ctx.usedFraction)) : 0.04;
+      const uf = isFin(ctx.usedFraction) ? Math.max(0, Math.min(1, ctx.usedFraction)) : 0;
       const uTok = isFin(ctx.usedTokens) ? ctx.usedTokens : Math.round(uf * maxTok);
       const pct = Math.round(uf * 100), rem = Math.max(0, 100 - pct);
       const model = ctx.model || sp.model || 'Antigravity Model';
-      const tot = sp.taskUsage?.total?.totalTokens ?? sp.tokens?.totalTokens ?? sp.cache?.totalTokens ?? sp.totalTokens ?? 0;
-      const hit = isFin(sp.cache?.hitRate) ? sp.cache.hitRate : sp.cacheHitRate;
+      const tu = Number.isSafeInteger(sp.taskUsage?.subagents) && sp.taskUsage.subagents > 0 ? sp.taskUsage : null;
+      const cObj = tu?.cache || sp.cache;
+      const rH = isFin(cObj?.hitRate) ? cObj.hitRate : isFin(sp.cache?.hitRate) ? sp.cache.hitRate : sp.cacheHitRate;
+      const hitPct = isFin(rH) && rH >= 0 ? Math.max(0, Math.min(100, rH <= 1 ? rH * 100 : rH)) : null;
       const subs = Number(sp.taskUsage?.subagents || 0);
-      const proc = snap?.collection?.state === 'processing';
+      const proc = effSnap?.collection?.state === 'processing';
 
       if (proc) fbEl.setAttribute('data-collection', 'processing');
       else fbEl.removeAttribute('data-collection');
 
-      const t = gStr();
-      syncLblsFor(sr);
+      const curLang = resolveCurLang(), t = gStr(curLang);
+      syncLblsFor(sr, curLang, t);
       const sT = (id, v) => { const e = sr.getElementById(id), s = String(v); if (e && e.textContent !== s) e.textContent = s; };
-      sT('rounds', sp.rounds > 0 ? `${sp.rounds}r` : '—');
       sT('tps', isFin(sp.tps) && sp.tps > 0 ? sp.tps.toFixed(1) : '—');
-      sT('cache-total', `${fmtTok(tot > 0 ? tot : uTok)} tok`);
-      sT('cache-rate', isFin(hit) ? `${(hit * 100).toFixed(1)}%` : '—');
+      sT('cache-rate', hitPct !== null ? `${hitPct.toFixed(1)}%` : '—');
+      if (it.cChip) hitPct !== null && isFin(cObj?.cachedTokens) && isFin(cObj?.inputTokens) && cObj.inputTokens > 0
+        ? it.cChip.setAttribute('title', `${t.cache}: ${fmtTok(cObj.cachedTokens)} / ${fmtTok(cObj.inputTokens)} (${hitPct.toFixed(1)}%)`)
+        : it.cChip.removeAttribute?.('title');
 
       const sb = sr.getElementById('subagent-badge');
       if (sb) {
@@ -723,12 +772,12 @@
       }
 
       sT('context-percent', `${pct}%`);
-      sT('ttft', typeof sp.ttftSeconds === 'number' ? `${sp.ttftSeconds.toFixed(2)}s` : '—');
-      sT('latest-rate', typeof sp.latestTps === 'number' ? `${sp.latestTps.toFixed(1)} tok/s` : '—');
+      sT('ttft', isFin(sp.ttftSeconds) ? `${sp.ttftSeconds.toFixed(2)}s` : '—');
+      sT('latest-rate', isFin(sp.latestTps) ? `${sp.latestTps.toFixed(1)} tok/s` : '—');
       sT('context-summary', t.summary(pct, rem));
       sT('context-tokens', `${fmtTok(uTok)} / ${fmtTok(maxTok)} tok`);
       sT('context-model', model);
-      const gs = Array.isArray(snap?.groups) ? snap.groups : [];
+      const gs = Array.isArray(effSnap?.groups) ? effSnap.groups : [];
       const qg = pickQuotaGroup(gs, model);
       const r5 = qRem(qg?.windows?.['5h'] || qg?.fiveHour);
       const rW = qRem(qg?.windows?.weekly || qg?.weekly);
@@ -738,7 +787,7 @@
       const updQChip = (chipEl, cardName, v) => {
         const el = chipEl || sr.querySelector?.(`[data-card="${cardName}"]`);
         if (!el) return;
-        el.hidden = gs.length === 0 && v === null;
+        el.hidden = v === null;
         el.setAttribute('data-warn', v === null ? '0' : v <= 0.15 ? '2' : v <= 0.35 ? '1' : '0');
       };
       updQChip(it.fChip, 'five', r5);
@@ -753,7 +802,7 @@
       if (fl?.style) fl.style.width = `${pct}%`;
       const rg = sr.getElementById('context-ring');
       rg?.style?.setProperty?.('--used-angle', `${Math.round(uf * 360)}deg`);
-      try { gW()?.__agPulseExternalBridge?.({ event: 'render', data: snap, host: fbEl, conversationId: it.cid }); } catch {}
+      try { gW()?.__agPulseExternalBridge?.({ event: 'render', data: effSnap, host: fbEl, conversationId: it.cid }); } catch {}
     };
 
     const isHidAnc = (el) => {
@@ -845,6 +894,7 @@
       if (!it || (!it.xCard || it.xCard.hidden) && (!it.sCard || it.sCard.hidden)) return false;
       if (it.xCard) it.xCard.hidden = true;
       if (it.sCard) it.sCard.hidden = true;
+      it.cChip?.setAttribute('aria-expanded', 'false');
       it.xChip?.setAttribute('aria-expanded', 'false');
       it.fChip?.setAttribute('aria-expanded', 'false');
       it.wChip?.setAttribute('aria-expanded', 'false');
@@ -862,17 +912,24 @@
           closeCards(it, true);
         }
       };
+      const onKey = (ev) => {
+        if (ev?.key !== 'Escape') return;
+        for (const it of insts.values()) closeCards(it, true);
+      };
       doc.addEventListener('click', onDoc);
-      docOff = () => doc.removeEventListener('click', onDoc);
+      doc.addEventListener('keydown', onKey);
+      docOff = () => {
+        doc.removeEventListener?.('click', onDoc);
+        doc.removeEventListener?.('keydown', onKey);
+      };
     };
 
     const refreshInst = async (it) => {
       const doc = gD();
       if (!it || !doc || !isConn(doc, it.host) || mode === 'off') return null;
-      const cid = detCid(it.host, insts.size > 1);
-      it.cid = cid;
-      const snap = await reqSnap({ conversationId: cid, force: false }, it.host);
-      if (insts.get(it.anc) === it && isConn(gD(), it.host)) applySnapToInst(it, snap);
+      const mp = insts.size > 1, rc = setCid(it, detCid(it.host, mp));
+      const snap = await reqSnap({ conversationId: rc, force: false, ...(mp && !rc ? { selectLatest: false } : {}) }, it.host);
+      if (insts.get(it.anc) === it && isConn(gD(), it.host) && cidOk(it, rc)) applySnapToInst(it, snap);
       return snap;
     };
 
@@ -894,8 +951,9 @@
       const sr = host.attachShadow({ mode: 'open' });
       sr.appendChild(E('style', { text: SHADOW_CSS }));
 
-      const t0 = gStr();
-      const cChip = E('button', { type: 'button', cls: 'chip', 'data-card': 'cache' }, [
+      const lang0 = resolveCurLang(), t0 = gStr(lang0);
+      lblLang.set(sr, lang0);
+      const cChip = E('button', { type: 'button', cls: 'chip', 'data-card': 'cache', 'aria-expanded': 'false' }, [
         E('span', { cls: 'c-lbl', text: 'c' }),
         E('span', { cls: 'sub-badge', id: 'subagent-badge', hidden: true, text: '' }),
         E('strong', { id: 'cache-rate', text: '—' }),
@@ -949,21 +1007,22 @@
       host.addEventListener?.('focusin', markAct);
 
       const tog = (card, btn) => {
-        const nx = !!(card.hidden);
+        const nx = card.hidden || btn.getAttribute('aria-expanded') !== 'true';
         activeHost = host;
         for (const other of insts.values()) {
           if (other !== it) closeCards(other, false);
         }
         sCard.hidden = xCard.hidden = true;
+        cChip.setAttribute('aria-expanded', 'false');
         xChip.setAttribute('aria-expanded', 'false');
         fChip.setAttribute('aria-expanded', 'false');
         wChip.setAttribute('aria-expanded', 'false');
         card.hidden = !nx;
-        if (card === xCard) xChip.setAttribute('aria-expanded', String(nx));
         btn.setAttribute('aria-expanded', String(nx));
         if (nx) void refreshInst(it);
         try { w.__agPulseExternalBridge?.({ event: 'card', host, open: nx, data: it.snap || lastSnap }); } catch {}
       };
+      cChip.addEventListener('click', (e) => { e?.stopPropagation?.(); tog(sCard, cChip); });
       xChip.addEventListener('click', (e) => { e?.stopPropagation?.(); tog(xCard, xChip); });
       fChip.addEventListener('click', (e) => { e?.stopPropagation?.(); tog(xCard, fChip); });
       wChip.addEventListener('click', (e) => { e?.stopPropagation?.(); tog(xCard, wChip); });
@@ -1055,7 +1114,7 @@
         if (!d || !wn) return;
         if (!isConv(d, wn)) {
           yielded = false;
-          if (insts.size > 0) unmountFb(true);
+          if (insts.size > 0 || extTiers.size > 0 || winResOff) unmountFb(true);
           hideExt(false);
           return;
         }
@@ -1120,49 +1179,51 @@
       }
     };
 
-    async function refresh() {
-      const w = gW(), doc = gD();
-      if (!envOpts && w?.__agPrismTelemetry && w.__agPrismTelemetry !== api) { unmountFb(); return null; }
-      if (!isConv(doc, w)) {
-        yielded = false;
-        unmountFb(true);
-        if (mode !== 'off') hideExt();
-        return null;
-      }
-      if (mode === 'on') hideExt(true);
-      else {
-        showExt();
-        if (hasExt(null, true)) { yielded = true; unmountFb(true); ensTierObs(); return null; }
-      }
-      if (mode !== 'off') {
-        if (insts.size > 0 || ((mode === 'on' || !hasExt(null, true)) && waitTm === null && findAnchors(doc, true).length > 0)) {
-          reconcileBars(doc);
+    function refresh() {
+      if (refreshP) return refreshP;
+      const p = (async () => {
+        const w = gW(), doc = gD();
+        if (!envOpts && w?.__agPrismTelemetry && w.__agPrismTelemetry !== api) { unmountFb(); return null; }
+        if (!isConv(doc, w)) {
+          yielded = false;
+          unmountFb(true);
+          if (mode !== 'off') hideExt();
+          return null;
         }
-      }
-      if (insts.size === 0) return null;
-      ensTierObs();
-      const live = Array.from(insts.values()).filter((it) => isConn(doc, it.host));
-      if (live.length === 0) return null;
-      const multi = live.length > 1;
-      const reqByKey = new Map();
-      for (let i = 0; i < live.length; i++) {
-        const it = live[i];
-        it.cid = detCid(it.host, multi);
-        const key = it.cid || `__pane_${i}`;
-        if (!reqByKey.has(key)) reqByKey.set(key, reqSnap({ conversationId: it.cid, force: false }, it.host));
-      }
-      const snaps = new Map();
-      await Promise.all(Array.from(reqByKey.entries()).map(async ([k, p]) => { snaps.set(k, await p); }));
-      let actSnap = null;
-      const act = resolveActiveInst();
-      for (let i = 0; i < live.length; i++) {
-        const it = live[i];
-        const key = it.cid || `__pane_${i}`;
-        const snap = snaps.get(key) || null;
-        if (insts.get(it.anc) === it && isConn(gD(), it.host)) applySnapToInst(it, snap);
-        if (it === act || (!act && i === 0)) actSnap = snap;
-      }
-      return actSnap ?? lastSnap;
+        if (mode === 'on') hideExt(true);
+        else {
+          showExt();
+          if (hasExt(null, true)) { yielded = true; unmountFb(true); ensTierObs(); return null; }
+        }
+        if (mode !== 'off') {
+          if (insts.size > 0 || ((mode === 'on' || !hasExt(null, true)) && waitTm === null && findAnchors(doc, true).length > 0)) {
+            reconcileBars(doc);
+          }
+        }
+        if (insts.size === 0) return null;
+        ensTierObs();
+        const live = Array.from(insts.values()).filter((it) => isConn(doc, it.host));
+        if (live.length === 0) return null;
+        const mp = live.length > 1, reqByKey = new Map(), reqCids = new Map();
+        for (let i = 0; i < live.length; i++) {
+          const it = live[i], rc = setCid(it, detCid(it.host, mp));
+          reqCids.set(it, rc);
+          const k = lc(rc) || `__pane_${i}`;
+          if (!reqByKey.has(k)) reqByKey.set(k, reqSnap({ conversationId: rc, force: false, ...(mp && !rc ? { selectLatest: false } : {}) }, it.host));
+        }
+        const snaps = new Map();
+        await Promise.all(Array.from(reqByKey.entries()).map(async ([k, pr]) => { snaps.set(k, await pr); }));
+        let actSnap = null;
+        const act = resolveActiveInst();
+        for (let i = 0; i < live.length; i++) {
+          const it = live[i], rc = reqCids.get(it) || null, snap = snaps.get(lc(rc) || `__pane_${i}`) || null;
+          if (insts.get(it.anc) === it && isConn(gD(), it.host) && cidOk(it, rc)) applySnapToInst(it, snap);
+          if (it === act || (!act && i === 0)) actSnap = snap;
+        }
+        return actSnap ?? lastSnap;
+      })().finally(() => { if (refreshP === p) refreshP = null; });
+      refreshP = p;
+      return p;
     }
 
     function mountFb() {
@@ -1178,7 +1239,7 @@
         return false;
       }
       if (mode === 'on') hideExt(true);
-      else if (hasExt(null, true)) { yielded = true; unmountFb(true); ensSeatObs(); return false; }
+      else if (hasExt(null, true)) { yielded = true; unmountFb(true); ensSeatObs(); ensTierObs(); return false; }
 
       const res = reconcileBars(doc);
       ensSeatObs();
@@ -1229,9 +1290,9 @@
 
     const getSnapshotForBar = (hostOrCid) => {
       if (!hostOrCid) return resolveActiveInst()?.snap || lastSnap;
-      if (typeof hostOrCid === 'string') return snapByCid.get(hostOrCid) || lastSnap;
+      if (typeof hostOrCid === 'string') return snapByCid.get(lc(hostOrCid)) || lastSnap;
       const it = instByHost.get(hostOrCid) || instByHost.get(getBarForView(hostOrCid));
-      return it?.snap || (it?.cid && snapByCid.get(it.cid)) || lastSnap;
+      return it?.snap || (it?.cid && snapByCid.get(lc(it.cid))) || lastSnap;
     };
 
     const getState = () => {
@@ -1261,7 +1322,10 @@
       if (insts.size > 0 && mode !== 'off') {
         for (const it of insts.values()) {
           syncLblsFor(it.sr);
-          if (it.snap || lastSnap) applySnapToInst(it, it.snap || lastSnap);
+          const cc = detCid(it.host, insts.size > 1);
+          if (cc) setCid(it, cc);
+          const cs = it.snap || (it.cid ? snapByCid.get(lc(it.cid)) : lastSnap);
+          if (cs) applySnapToInst(it, cs);
         }
       }
       if (mode === 'off') {

@@ -16,7 +16,7 @@ let exclEpoch=1;
 
 function invalidateExclusionCache(){exclEpoch=(exclEpoch+1)|0;}
 
-// Isolate Thought Translator overlay & raw-toggle controls from micro-interaction spring wrapping (WeakMap cached for 300Hz pointerover)
+// Thought-overlay exclusion cache (WeakMap, 300Hz pointerover)
 function isThoughtExcluded(el){
 if(!el||typeof el!=='object')return false;
 const bucket=((typeof performance!=='undefined'&&performance.now?performance.now():Date.now())*(1/48))|0;
@@ -65,9 +65,10 @@ if(o&&typeof o.reducedMotion==='boolean')return o.reducedMotion?'off':(o.motionT
 return getMotionTier(o&&o.motionTier);
 }
 
+let linFn,linOk;
 function hasLinearCss(){
-try{if(typeof CSS!=='undefined'&&CSS.supports)return CSS.supports('animation-timing-function','linear(0, 1)');}catch(_){}
-return true;
+const f=typeof CSS!=='undefined'&&CSS.supports;if(!f)return true;if(f===linFn)return linOk;
+try{return(linOk=(linFn=f).call(CSS,'animation-timing-function','linear(0, 1)'));}catch(_){return true;}
 }
 
 function springLinear(opts={}){
@@ -195,14 +196,17 @@ const sel=opts.selector||'path, line, polyline, circle, ellipse',nodes=[];
 if(root.matches&&root.matches(sel))nodes.push(root);
 if(root.querySelectorAll)nodes.push(...Array.from(root.querySelectorAll(sel)));
 const tier=resolveTier(opts),rawS=clamp(+(opts.staggerMs??45),0,300),stepMs=tier==='subtle'?Math.min(rawS,20):rawS;
-return groupWrap(nodes.map((node,i)=>{
-let len=28;
-if(typeof node.getTotalLength==='function'){try{const m=node.getTotalLength();if(m>0)len=m;}catch(_){}}
-else if(node.getAttribute&&node.getAttribute('data-path-length'))len=+node.getAttribute('data-path-length')||28;
-const dash=`${Math.ceil(len+1)}`;
-if(node.style){node.style.strokeDasharray=dash;node.style.strokeDashoffset=tier==='off'?'0':dash;if(tier==='off'&&opts.fadeIn!==false)node.style.opacity='1';}
+const dashes=nodes.map(n=>{
+let l=28;
+if(typeof n.getTotalLength==='function'){try{const m=n.getTotalLength();if(m>0)l=m;}catch(_){}}
+else if(n.getAttribute&&n.getAttribute('data-path-length'))l=+n.getAttribute('data-path-length')||28;
+return `${Math.ceil(l+1)}`;
+});
+return groupWrap(nodes.map((n,i)=>{
+const d=dashes[i];
+if(n.style){n.style.strokeDasharray=d;n.style.strokeDashoffset=tier==='off'?'0':d;if(tier==='off'&&opts.fadeIn!==false)n.style.opacity='1';}
 if(tier==='off')return noop(0,'step-end');
-return spring(node,[{strokeDashoffset:dash,opacity:opts.fadeIn===false?1:.35},{strokeDashoffset:'0',opacity:1}],{
+return spring(n,[{strokeDashoffset:d,opacity:opts.fadeIn===false?1:.35},{strokeDashoffset:'0',opacity:1}],{
 stiffness:opts.stiffness??260,damping:opts.damping??26,delay:(opts.delay||0)+i*stepMs,
 fill:'forwards',commitOnFinish:true,reducedMotion:opts.reducedMotion,motionTier:opts.motionTier,slot:'stroke',
 });
@@ -212,9 +216,11 @@ fill:'forwards',commitOnFinish:true,reducedMotion:opts.reducedMotion,motionTier:
 function findTarget(el){
 if(!el||isThoughtExcluded(el))return null;
 let ic=el.getAttribute&&el.getAttribute('data-anim-icon')?el:null,host=ic?(el.closest&&el.closest(HOST_SEL))||el:null;
-if(!ic&&el.closest){ic=el.closest('[data-anim-icon]');if(ic)host=ic.closest(HOST_SEL)||ic;}
-if(!ic&&el.querySelector){ic=el.querySelector('[data-anim-icon]');if(ic)host=el;}
-if(!ic&&el.closest){const b=el.closest(HOST_SEL);if(b&&b.querySelector){ic=b.querySelector('[data-anim-icon]');if(ic)host=b;}}
+if(!ic&&el.closest){
+ic=el.closest('[data-anim-icon]');
+if(ic)host=ic.closest(HOST_SEL)||ic;
+else{const b=el.closest(HOST_SEL);if(b&&b.querySelector){ic=b.querySelector('[data-anim-icon]');if(ic)host=b;}}
+}else if(!ic&&el.querySelector){ic=el.querySelector('[data-anim-icon]');if(ic)host=el;}
 if(!ic||isThoughtExcluded(host||ic))return null;
 const svg=ic.tagName&&ic.tagName.toLowerCase()==='svg'?ic:(ic.querySelector&&ic.querySelector('svg'))||ic;
 return {iconEl:ic,svgEl:svg,hostEl:host||ic,iconName:ic.getAttribute('data-anim-icon')||''};

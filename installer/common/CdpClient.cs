@@ -9,7 +9,6 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -218,11 +217,11 @@ namespace AgyClaudeStyle
         private readonly object _listenerLock = new object();
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private int _nextId = 0;
-        private volatile bool _closed = false;
+        private int _closed = 0;
 
         public bool IsClosed
         {
-            get { return _closed; }
+            get { return Interlocked.CompareExchange(ref _closed, 0, 0) != 0; }
         }
 
         public Action OnClose;
@@ -270,7 +269,7 @@ namespace AgyClaudeStyle
 
         public async Task<Dictionary<string, object>> SendAsync(string method, Dictionary<string, object> parameters, int timeoutMs)
         {
-            if (_closed) throw new InvalidOperationException("CDP connection closed");
+            if (IsClosed) throw new InvalidOperationException("CDP connection closed");
             int id = Interlocked.Increment(ref _nextId);
             Dictionary<string, object> payload = new Dictionary<string, object>(StringComparer.Ordinal);
             payload["id"] = id;
@@ -288,7 +287,7 @@ namespace AgyClaudeStyle
                 await _sendLock.WaitAsync(_cts.Token).ConfigureAwait(false);
                 try
                 {
-                    if (_closed) throw new InvalidOperationException("CDP connection closed");
+                    if (IsClosed) throw new InvalidOperationException("CDP connection closed");
                     const int chunkSize = 65536;
                     int offset = 0;
                     while (offset < bytes.Length)
@@ -321,7 +320,7 @@ namespace AgyClaudeStyle
                 }
                 TaskCompletionSource<Dictionary<string, object>> removed;
                 _pending.TryRemove(id, out removed);
-                if (_closed) throw new InvalidOperationException("CDP connection closed");
+                if (IsClosed) throw new InvalidOperationException("CDP connection closed");
                 throw new TimeoutException("CDP " + method + " timeout");
             }
             catch
@@ -481,8 +480,7 @@ namespace AgyClaudeStyle
 
         private void MarkClosed()
         {
-            if (_closed) return;
-            _closed = true;
+            if (Interlocked.Exchange(ref _closed, 1) != 0) return;
             foreach (KeyValuePair<int, TaskCompletionSource<Dictionary<string, object>>> kv in _pending)
             {
                 TaskCompletionSource<Dictionary<string, object>> tcs;
@@ -491,7 +489,11 @@ namespace AgyClaudeStyle
                     tcs.TrySetException(new Exception("CDP connection closed"));
                 }
             }
-            Action cb = OnClose;
+            lock (_listenerLock)
+            {
+                _listeners.Clear();
+            }
+            Action cb = Interlocked.Exchange(ref OnClose, null);
             if (cb != null)
             {
                 try { cb(); } catch { }
@@ -1118,44 +1120,6 @@ namespace AgyClaudeStyle
             return true;
         }
 
-        public static bool TryGetReparseTag(string path, out uint reparseTag)
-        {
-            reparseTag = 0u;
-            if (string.IsNullOrEmpty(path)) return false;
-            try
-            {
-                string query;
-                bool isDriveRoot;
-                if (!TryBuildFindFirstQuery(path, out query, out isDriveRoot) || isDriveRoot)
-                {
-                    return false;
-                }
-                WIN32_FIND_DATAW data;
-                IntPtr handle = FindFirstFileW(query, out data);
-                if (handle == INVALID_HANDLE_VALUE)
-                {
-                    return false;
-                }
-                try
-                {
-                    if ((data.dwFileAttributes & (uint)FileAttributes.ReparsePoint) != 0u)
-                    {
-                        reparseTag = data.dwReserved0;
-                        return true;
-                    }
-                    return false;
-                }
-                finally
-                {
-                    FindClose(handle);
-                }
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
         public static bool IsUnsafeReparsePoint(string path)
         {
             uint tag;
@@ -1708,12 +1672,6 @@ namespace AgyClaudeStyle
                 if (hProc != IntPtr.Zero) CloseHandle(hProc);
             }
             return "";
-        }
-
-        private static string QueryWindowsProcessCommandLine(int pid)
-        {
-            bool accessDenied;
-            return QueryWindowsProcessCommandLine(pid, true, out accessDenied);
         }
 
         public static string QueryWindowsProcessCommandLine(int pid, bool allowRetry, out bool accessDenied)
@@ -2382,31 +2340,33 @@ namespace AgyClaudeStyle
                 {
                     psi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1";
                 }
-                Process started = Process.Start(psi);
-                if (started == null) return false;
-
-                for (int i = 0; i < 25; i++)
+                using (Process started = Process.Start(psi))
                 {
-                    if (IsNativeDaemonAlive(pluginDir))
+                    if (started == null) return false;
+
+                    for (int i = 0; i < 25; i++)
                     {
-                        if (log != null)
+                        if (IsNativeDaemonAlive(pluginDir))
                         {
-                            log(InstallerI18n.TrFormat(
-                                "[✓] 已拉起原生五通道 Sidecar Daemon ({0})",
-                                "[✓] Started native 5-channel Sidecar Daemon ({0})",
-                                useElectronAsNode ? "ELECTRON_RUN_AS_NODE=1" : "node"
-                            ));
+                            if (log != null)
+                            {
+                                log(InstallerI18n.TrFormat(
+                                    "[✓] 已拉起原生五通道 Sidecar Daemon ({0})",
+                                    "[✓] Started native 5-channel Sidecar Daemon ({0})",
+                                    useElectronAsNode ? "ELECTRON_RUN_AS_NODE=1" : "node"
+                                ));
+                            }
+                            return true;
                         }
-                        return true;
+                        try
+                        {
+                            if (started.HasExited) break;
+                        }
+                        catch { }
+                        Thread.Sleep(120);
                     }
-                    try
-                    {
-                        if (started.HasExited) break;
-                    }
-                    catch { }
-                    Thread.Sleep(120);
+                    return IsNativeDaemonAlive(pluginDir);
                 }
-                return IsNativeDaemonAlive(pluginDir);
             }
             catch
             {
@@ -2976,85 +2936,97 @@ namespace AgyClaudeStyle
                 Process[] procs = Process.GetProcessesByName("Antigravity");
                 BareHostProcessInfo candidate = null;
                 BareHostProcessInfo windowFallbackCandidate = null;
-                for (int i = 0; i < procs.Length; i++)
+                bool foundCdpOptedHost = false;
+                try
                 {
-                    Process p = procs[i];
-                    try
+                    for (int i = 0; i < procs.Length; i++)
                     {
-                        bool exited = false;
+                        Process p = procs[i];
                         try
                         {
-                            exited = p.HasExited;
-                        }
-                        catch (Win32Exception wex)
-                        {
-                            // 权限不足（如管理员宿主进程）直接跳过，绝不误判为裸启
-                            if (wex.NativeErrorCode == ERROR_ACCESS_DENIED) continue;
-                        }
-                        if (exited) continue;
-                        bool hasMainWindow = false;
-                        try { hasMainWindow = (p.MainWindowHandle != IntPtr.Zero); } catch { }
-                        bool accessDenied;
-                        string cmd = QueryWindowsProcessCommandLine(p.Id, hasMainWindow, out accessDenied);
-                        if (string.IsNullOrEmpty(cmd))
-                        {
-                            // 权限不足导致命令行不可读时绝不激活 windowFallbackCandidate，避免将已带参管理员主窗口误判为裸启
-                            if (!accessDenied && windowFallbackCandidate == null && hasMainWindow)
+                            bool exited = false;
+                            try
                             {
-                                bool mainModuleDenied = false;
-                                string fbExe = "";
-                                try
-                                {
-                                    fbExe = p.MainModule.FileName;
-                                }
-                                catch (Win32Exception wex)
-                                {
-                                    if (wex.NativeErrorCode == ERROR_ACCESS_DENIED) mainModuleDenied = true;
-                                }
-                                catch { }
-                                if (mainModuleDenied) continue;
-                                long fbStartMs = ProcessStartEpochMs(p);
-                                if (string.IsNullOrEmpty(fbExe)) fbExe = FindAntigravityExecutable(null);
-                                windowFallbackCandidate = new BareHostProcessInfo();
-                                windowFallbackCandidate.Pid = p.Id;
-                                windowFallbackCandidate.ExePath = fbExe;
-                                windowFallbackCandidate.StartTimeMs = fbStartMs;
-                                windowFallbackCandidate.UptimeMs = fbStartMs > 0L ? Math.Max(0L, NowEpochMs() - fbStartMs) : 0L;
+                                exited = p.HasExited;
                             }
-                            continue;
+                            catch (Win32Exception wex)
+                            {
+                                // 权限不足（如管理员宿主进程）直接跳过，绝不误判为裸启
+                                if (wex.NativeErrorCode == ERROR_ACCESS_DENIED) continue;
+                            }
+                            if (exited) continue;
+                            bool hasMainWindow = false;
+                            try { hasMainWindow = (p.MainWindowHandle != IntPtr.Zero); } catch { }
+                            bool accessDenied;
+                            string cmd = QueryWindowsProcessCommandLine(p.Id, hasMainWindow, out accessDenied);
+                            if (string.IsNullOrEmpty(cmd))
+                            {
+                                // 权限不足导致命令行不可读时绝不激活 windowFallbackCandidate，避免将已带参管理员主窗口误判为裸启
+                                if (!accessDenied && windowFallbackCandidate == null && hasMainWindow)
+                                {
+                                    bool mainModuleDenied = false;
+                                    string fbExe = "";
+                                    try
+                                    {
+                                        fbExe = p.MainModule.FileName;
+                                    }
+                                    catch (Win32Exception wex)
+                                    {
+                                        if (wex.NativeErrorCode == ERROR_ACCESS_DENIED) mainModuleDenied = true;
+                                    }
+                                    catch { }
+                                    if (mainModuleDenied) continue;
+                                    long fbStartMs = ProcessStartEpochMs(p);
+                                    if (string.IsNullOrEmpty(fbExe)) fbExe = FindAntigravityExecutable(null);
+                                    windowFallbackCandidate = new BareHostProcessInfo();
+                                    windowFallbackCandidate.Pid = p.Id;
+                                    windowFallbackCandidate.ExePath = fbExe;
+                                    windowFallbackCandidate.StartTimeMs = fbStartMs;
+                                    windowFallbackCandidate.UptimeMs = fbStartMs > 0L ? Math.Max(0L, NowEpochMs() - fbStartMs) : 0L;
+                                }
+                                continue;
+                            }
+                            if (cmd.IndexOf("--type=", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                            if (cmd.IndexOf("--import=", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                cmd.IndexOf("sidecar_sdk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                cmd.IndexOf("main.mjs", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                cmd.IndexOf("watch.js", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                continue;
+                            }
+                            if (cmd.IndexOf("--remote-debugging-port", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                // A host process already opted into CDP is running
+                                foundCdpOptedHost = true;
+                                break;
+                            }
+                            if (candidate == null)
+                            {
+                                long stMs = ProcessStartEpochMs(p);
+                                string exePath = "";
+                                try { exePath = p.MainModule.FileName; } catch { }
+                                if (string.IsNullOrEmpty(exePath)) exePath = FindAntigravityExecutable(null);
+                                candidate = new BareHostProcessInfo();
+                                candidate.Pid = p.Id;
+                                candidate.ExePath = exePath;
+                                candidate.StartTimeMs = stMs;
+                                candidate.UptimeMs = stMs > 0L ? Math.Max(0L, NowEpochMs() - stMs) : 0L;
+                            }
                         }
-                        if (cmd.IndexOf("--type=", StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                        if (cmd.IndexOf("--import=", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            cmd.IndexOf("sidecar_sdk", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            cmd.IndexOf("main.mjs", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            cmd.IndexOf("watch.js", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            continue;
-                        }
-                        if (cmd.IndexOf("--remote-debugging-port", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            // A host process already opted into CDP is running
-                            return null;
-                        }
-                        if (candidate == null)
-                        {
-                            long stMs = ProcessStartEpochMs(p);
-                            string exePath = "";
-                            try { exePath = p.MainModule.FileName; } catch { }
-                            if (string.IsNullOrEmpty(exePath)) exePath = FindAntigravityExecutable(null);
-                            candidate = new BareHostProcessInfo();
-                            candidate.Pid = p.Id;
-                            candidate.ExePath = exePath;
-                            candidate.StartTimeMs = stMs;
-                            candidate.UptimeMs = stMs > 0L ? Math.Max(0L, NowEpochMs() - stMs) : 0L;
-                        }
-                    }
-                    catch { }
-                    finally
-                    {
-                        try { p.Dispose(); } catch { }
+                        catch { }
                     }
                 }
+                finally
+                {
+                    if (procs != null)
+                    {
+                        for (int i = 0; i < procs.Length; i++)
+                        {
+                            try { if (procs[i] != null) procs[i].Dispose(); } catch { }
+                        }
+                    }
+                }
+                if (foundCdpOptedHost) return null;
                 if (candidate == null && windowFallbackCandidate != null)
                 {
                     int? livePort = ReadPort(null);
@@ -3300,19 +3272,22 @@ namespace AgyClaudeStyle
                 psi.Arguments = launchArgs;
                 psi.WorkingDirectory = Path.GetDirectoryName(host.ExePath);
                 psi.UseShellExecute = false;
-                Process spawned = Process.Start(psi);
-                if (spawned != null)
+                psi.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE");
+                using (Process spawned = Process.Start(psi))
                 {
-                    if (log != null)
+                    if (spawned != null)
                     {
-                        log(InstallerI18n.TrFormat(
-                            "已带 {0} 重新打开 Antigravity (PID {1})",
-                            "Relaunched Antigravity with {0} (PID {1})",
-                            CdpOptInFlag,
-                            spawned.Id
-                        ));
+                        if (log != null)
+                        {
+                            log(InstallerI18n.TrFormat(
+                                "已带 {0} 重新打开 Antigravity (PID {1})",
+                                "Relaunched Antigravity with {0} (PID {1})",
+                                CdpOptInFlag,
+                                spawned.Id
+                            ));
+                        }
+                        return true;
                     }
-                    return true;
                 }
             }
             catch { }
@@ -3361,9 +3336,23 @@ namespace AgyClaudeStyle
 
         public static string BuildConfigRefreshExpression(string baseDir, PluginManifest manifest)
         {
-            Dictionary<string, object> config = ReadConfig(baseDir, manifest);
-            string codeHash = "";
-            try { codeHash = ComputeHash(ReadRuntimeBundle(baseDir, manifest)); } catch { }
+            return BuildConfigRefreshExpression(baseDir, manifest, null, null);
+        }
+
+        public static string BuildConfigRefreshExpression(
+            string baseDir,
+            PluginManifest manifest,
+            Dictionary<string, object> preloadedConfig,
+            string precomputedCodeHash
+        )
+        {
+            Dictionary<string, object> config = preloadedConfig ?? ReadConfig(baseDir, manifest);
+            string codeHash = precomputedCodeHash;
+            if (codeHash == null)
+            {
+                codeHash = "";
+                try { codeHash = ComputeHash(ReadRuntimeBundle(baseDir, manifest)); } catch { }
+            }
             Dictionary<string, object> nextCfg = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, object> kv in config)
             {
@@ -3411,11 +3400,20 @@ namespace AgyClaudeStyle
 
         public static string BuildOmniClientExpression(string baseDir, PluginManifest manifest)
         {
+            return BuildOmniClientExpression(baseDir, manifest, null);
+        }
+
+        public static string BuildOmniClientExpression(
+            string baseDir,
+            PluginManifest manifest,
+            Dictionary<string, object> preloadedConfig
+        )
+        {
             string omniPath = Path.Combine(baseDir, Path.Combine("vendor", Path.Combine("omni-viewer", "omni-client.js")));
             if (!File.Exists(omniPath)) return "";
             string clientSource = File.ReadAllText(omniPath, Encoding.UTF8);
             if (string.IsNullOrEmpty(clientSource)) return "";
-            Dictionary<string, object> config = ReadConfig(baseDir, manifest);
+            Dictionary<string, object> config = preloadedConfig ?? ReadConfig(baseDir, manifest);
             string cfgJson = MiniJson.Stringify(config, false);
             string hashJson = MiniJson.StringifyString(ComputeHash(clientSource));
             StringBuilder sb = new StringBuilder(clientSource.Length + cfgJson.Length + 1024);
@@ -3508,12 +3506,6 @@ namespace AgyClaudeStyle
             {
                 return null;
             }
-        }
-
-        public static string BuildThoughtExpression(string baseDir, PluginManifest manifest)
-        {
-            Dictionary<string, object> config = ReadConfig(baseDir, manifest);
-            return BuildThoughtExpression(baseDir, config);
         }
 
         public static string BuildThoughtExpression(string pluginDir, Dictionary<string, object> cfg)
@@ -3717,12 +3709,6 @@ namespace AgyClaudeStyle
             "  return { ok: true, status: 'off' };\n" +
             "})()";
 
-        public static string BuildInlineDiffExpression(string baseDir, PluginManifest manifest)
-        {
-            Dictionary<string, object> config = ReadConfig(baseDir, manifest);
-            return BuildInlineDiffExpression(baseDir, config);
-        }
-
         public static string BuildInlineDiffExpression(string pluginDir, Dictionary<string, object> cfg)
         {
             string clientPath = ResolveSafePluginFile(pluginDir, "vendor/inline-diff/inline-diff-client.js");
@@ -3867,10 +3853,21 @@ namespace AgyClaudeStyle
 
         public static string BuildInjectExpression(string baseDir, PluginManifest manifest)
         {
-            Dictionary<string, object> config = ReadConfig(baseDir, manifest);
+            string ignoredHash;
+            return BuildInjectExpression(baseDir, manifest, null, out ignoredHash);
+        }
+
+        public static string BuildInjectExpression(
+            string baseDir,
+            PluginManifest manifest,
+            Dictionary<string, object> preloadedConfig,
+            out string codeHash
+        )
+        {
+            Dictionary<string, object> config = preloadedConfig ?? ReadConfig(baseDir, manifest);
             string css = File.ReadAllText(Path.Combine(baseDir, "style.css"), Encoding.UTF8);
             string bundle = ReadRuntimeBundle(baseDir, manifest);
-            string codeHash = ComputeHash(bundle);
+            codeHash = ComputeHash(bundle);
 
             Dictionary<string, object> initCfg = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, object> kv in config)

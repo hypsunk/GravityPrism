@@ -84,6 +84,9 @@
 
   const EXTRA_I18N = {
     'zh-CN': {
+      fieldBaseUrl: '接口地址 (Base URL)',
+      fieldApiKey: '接口密钥 (API Key)',
+      fieldModel: '模型 ID (Model)',
       titlesLabel: '会话标题自动翻译',
       titlesDesc: '仅在渲染层翻译英文会话标题（默认关闭），不修改底层会话数据，自动跳过时间戳/文件名/路径，关闭后立即无损还原原文。',
       diagBtn: '一键诊断',
@@ -118,6 +121,9 @@
       diagCopied: '已复制 ✓',
     },
     'zh-TW': {
+      fieldBaseUrl: '介面位址 (Base URL)',
+      fieldApiKey: '介面金鑰 (API Key)',
+      fieldModel: '模型 ID (Model)',
       titlesLabel: '工作階段標題自動翻譯',
       titlesDesc: '僅在渲染層翻譯英文工作階段標題（預設關閉），不修改底層工作階段資料，自動略過時間戳/檔名/路徑，關閉後立即無損還原原文。',
       diagBtn: '一鍵診斷',
@@ -152,6 +158,9 @@
       diagCopied: '已複製 ✓',
     },
     en: {
+      fieldBaseUrl: 'Base URL',
+      fieldApiKey: 'API Key',
+      fieldModel: 'Model ID',
       titlesLabel: 'Auto-Translate Conversation Titles',
       titlesDesc: 'Translates English conversation titles in the render layer only (off by default); never modifies underlying session data, skips timestamps/paths/filenames, and restores raw titles when off.',
       diagBtn: 'Diagnose',
@@ -186,6 +195,9 @@
       diagCopied: 'Copied ✓',
     },
     ja: {
+      fieldBaseUrl: 'Base URL',
+      fieldApiKey: 'API Key',
+      fieldModel: 'モデル ID',
       titlesLabel: '会話タイトルの自動翻訳',
       titlesDesc: '描画層のみで英語の会話タイトルを翻訳します（初期設定オフ）。会話データ本体は変更せず、時刻・ファイル名・パスを除外し、オフ時に原文へ即時復元します。',
       diagBtn: 'ワンクリック診断',
@@ -220,6 +232,9 @@
       diagCopied: 'コピー済 ✓',
     },
     ko: {
+      fieldBaseUrl: 'Base URL',
+      fieldApiKey: 'API Key',
+      fieldModel: '모델 ID',
       titlesLabel: '대화 제목 자동 번역',
       titlesDesc: '렌더링 계층에서만 영어 대화 제목을 번역합니다(기본 꺼짐). 원본 세션 데이터를 변경하지 않으며, 타임스탬프·파일명·경로를 건너뛰고 끄면 즉시 복원합니다.',
       diagBtn: '진단',
@@ -254,6 +269,9 @@
       diagCopied: '복사됨 ✓',
     },
     es: {
+      fieldBaseUrl: 'URL base',
+      fieldApiKey: 'Clave API',
+      fieldModel: 'ID de modelo',
       titlesLabel: 'Traducir títulos automáticamente',
       titlesDesc: 'Traduce títulos en inglés solo en la capa de vista (desactivado por defecto); nunca altera los datos de sesión y restaura el texto original al apagar.',
       diagBtn: 'Diagnosticar',
@@ -288,6 +306,9 @@
       diagCopied: 'Copiado ✓',
     },
     fr: {
+      fieldBaseUrl: 'URL de base',
+      fieldApiKey: 'Clé API',
+      fieldModel: 'ID de modèle',
       titlesLabel: 'Traduction auto des titres',
       titlesDesc: 'Traduit les titres anglais uniquement à l’affichage (désactivé par défaut) ; ne modifie jamais les données de session et restaure l’original à l’arrêt.',
       diagBtn: 'Diagnostiquer',
@@ -322,6 +343,9 @@
       diagCopied: 'Copié ✓',
     },
     de: {
+      fieldBaseUrl: 'Basis-URL',
+      fieldApiKey: 'API-Key',
+      fieldModel: 'Modell-ID',
       titlesLabel: 'Gesprächstitel automatisch übersetzen',
       titlesDesc: 'Übersetzt englische Titel nur in der Darstellung (standardmäßig aus); verändert keine Sitzungsdaten und stellt Originale beim Ausschalten wieder her.',
       diagBtn: 'Diagnose',
@@ -408,7 +432,7 @@
       if (/^192\.168(?:\.\d{1,3}){2}$/.test(host)) return true;
       if (/^172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2}$/.test(host)) return true;
       if (/^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}$/.test(host)) return true;
-      if (/^(?:fc|fd|fe80:)/i.test(host)) return true;
+      if (/^(?:f[cd][0-9a-f]{2}:|fe80:)/i.test(host)) return true;
       if (/\.(?:local|lan|internal|home|arpa)$/i.test(host)) return true;
       if (!host.includes('.') && !host.includes(':')) return true;
       return false;
@@ -509,10 +533,20 @@
     return G.__agPrism || null;
   }
 
+  function isProductionBridge() {
+    const win = typeof window !== 'undefined' ? window : null;
+    const br = (win && win.__agPrismThoughtBridge) || G.__agPrismThoughtBridge || null;
+    return Boolean(br && typeof br === 'object' && br.__prismBridgeReady);
+  }
+
   function hasThoughtBridge() {
-    const br =
-      (typeof window !== 'undefined' && window.__agPrismThoughtBridge) || G.__agPrismThoughtBridge || null;
-    return Boolean(br && typeof br === 'object');
+    const win = typeof window !== 'undefined' ? window : null;
+    const br = (win && win.__agPrismThoughtBridge) || G.__agPrismThoughtBridge || null;
+    if (!br || typeof br !== 'object') return false;
+    if (br.__prismBridgeReady) {
+      return typeof (win && win.__agPrismThoughtCall) === 'function' || typeof G.__agPrismThoughtCall === 'function';
+    }
+    return true;
   }
 
   // Strictly prioritize `__agPrismThoughtBridge` over raw V8 CDP binding `__agPrismThoughtCall(jsonStr) -> void`!
@@ -524,7 +558,6 @@
         const act = payload && payload.action;
         if (act === 'cache-stats' && typeof br.cacheStats === 'function') return br.cacheStats();
         if (act === 'clear-cache' && typeof br.clearCache === 'function') return br.clearCache();
-        if (act === 'cancel-translate' && typeof br.cancelTranslate === 'function') return br.cancelTranslate(payload);
         if (typeof br.call === 'function') return br.call(payload);
         return Promise.resolve({ ok: false, offline: true });
       };
@@ -596,7 +629,10 @@
 
     const guard = typeof runGuardedMut === 'function' ? runGuardedMut : (fn) => fn();
     const modeFn = typeof getMode === 'function' ? getMode : () => 'ai';
+    const mountLang = resolveWorkbenchLang(doc, lang, getLang, isZh);
     let currentExplicitLang = lang || '';
+    const isMountLangActive = () => resolveWorkbenchLang(doc, currentExplicitLang, getLang, isZh) === mountLang;
+    const pickUiOrPack = (uiVal, packVal) => (isMountLangActive() ? uiVal || packVal : packVal || uiVal);
 
     const getPack = () => {
       const code = resolveWorkbenchLang(doc, currentExplicitLang, getLang, isZh);
@@ -629,6 +665,7 @@
     const state = {
       loaded: false,
       busy: false,
+      rpcOffline: false,
       viewMode: initialViewMode === 'bilingual' ? 'bilingual' : 'immersive',
       stylePreset: 'technical',
       customPrompt: '',
@@ -659,15 +696,17 @@
       fetchedModels: [],
     };
     let loadConfigPromise = null;
+    const isBridgeOnline = () => hasThoughtBridge() && !state.rpcOffline;
 
     // -1) Usage Hint, Background Bridge Status Banner & One-Click Diagnostics Strip
-    const usageBanner = mkEl('div', 'ag-cs-thought-hint');
+    const usageBanner = mkEl('div', 'ag-cs-thought-banner');
     usageBanner.setAttribute('data-testid', 'thought-usage-banner');
     applyNoTranslateAttrs(usageBanner);
     if (usageBanner.style) {
       usageBanner.style.display = 'flex';
       usageBanner.style.flexDirection = 'column';
       usageBanner.style.gap = '6px';
+      usageBanner.style.margin = '0';
       usageBanner.style.padding = '7px 10px';
       usageBanner.style.borderRadius = 'var(--ag-cs-r-md, 8px)';
       usageBanner.style.border = '1px solid var(--ag-cs-border-1, rgba(128, 128, 128, 0.22))';
@@ -680,14 +719,18 @@
     }
     const usageHintEl = mkEl('p', 'ag-cs-thought-hint');
     usageHintEl.setAttribute('data-testid', 'thought-usage-hint');
-    usageHintEl.textContent = ui.thoughtUsageHint || initialPack.usageHint;
+    if (usageHintEl.style) {
+      usageHintEl.style.flex = '1 1 220px';
+      usageHintEl.style.minWidth = '0';
+    }
+    usageHintEl.textContent = pickUiOrPack(ui.thoughtUsageHint, initialPack.usageHint);
 
     const diagBtn = doc.createElement('button');
     diagBtn.type = 'button';
     diagBtn.className = 'ag-cs-thought-btn';
     diagBtn.setAttribute('data-testid', 'thought-diagnose-btn');
     if (diagBtn.style) diagBtn.style.flexShrink = '0';
-    diagBtn.textContent = ui.thoughtDiagBtn || initialPack.diagBtn;
+    diagBtn.textContent = pickUiOrPack(ui.thoughtDiagBtn, initialPack.diagBtn);
 
     usageTopRow.appendChild(usageHintEl);
     usageTopRow.appendChild(diagBtn);
@@ -748,9 +791,11 @@
     diagCmdWrap.hidden = true;
     if (diagCmdWrap.style) {
       diagCmdWrap.style.display = 'none';
+      diagCmdWrap.style.flexWrap = 'wrap';
       diagCmdWrap.style.alignItems = 'center';
       diagCmdWrap.style.gap = '6px';
       diagCmdWrap.style.marginTop = '2px';
+      diagCmdWrap.style.minWidth = '0';
     }
     const diagCmdCode = doc.createElement('code');
     diagCmdCode.setAttribute('data-testid', 'thought-diag-cmd');
@@ -762,6 +807,9 @@
       diagCmdCode.style.borderRadius = '4px';
       diagCmdCode.style.background = 'var(--ag-cs-pill-bg, rgba(128, 128, 128, 0.14))';
       diagCmdCode.style.userSelect = 'all';
+      diagCmdCode.style.maxWidth = '100%';
+      diagCmdCode.style.overflowX = 'auto';
+      diagCmdCode.style.whiteSpace = 'nowrap';
     }
     const diagCopyBtn = doc.createElement('button');
     diagCopyBtn.type = 'button';
@@ -771,6 +819,7 @@
     if (diagCopyBtn.style) {
       diagCopyBtn.style.fontSize = '10.5px';
       diagCopyBtn.style.padding = '1px 6px';
+      diagCopyBtn.style.height = '20px';
       diagCopyBtn.style.minHeight = '20px';
     }
     diagCopyBtn.addEventListener('click', (ev) => {
@@ -830,7 +879,7 @@
     const renderDiagnostics = () => {
       const pack = getPack();
       guard(() => {
-        diagBtn.textContent = state.diagnosing ? pack.diagRunning : ui.thoughtDiagBtn || pack.diagBtn;
+        diagBtn.textContent = state.diagnosing ? pack.diagRunning : pickUiOrPack(ui.thoughtDiagBtn, pack.diagBtn);
         diagBtn.disabled = Boolean(state.diagnosing);
         diagCopyBtn.textContent = pack.diagCopyBtn;
         const d = state.lastDiag;
@@ -931,11 +980,11 @@
 
     const syncUsageBanner = () => {
       const pack = getPack();
-      const offline = !hasThoughtBridge();
+      const offline = !isBridgeOnline();
       guard(() => {
-        usageHintEl.textContent = ui.thoughtUsageHint || pack.usageHint;
+        usageHintEl.textContent = pickUiOrPack(ui.thoughtUsageHint, pack.usageHint);
         usageBanner.setAttribute('data-bridge-state', offline ? 'offline' : 'online');
-        bridgeWarnEl.textContent = offline ? ui.thoughtBridgeOfflineHint || pack.bridgeOfflineHint : '';
+        bridgeWarnEl.textContent = offline ? pickUiOrPack(ui.thoughtBridgeOfflineHint, pack.bridgeOfflineHint) : '';
         bridgeWarnEl.hidden = !offline;
         if (bridgeWarnEl.style) bridgeWarnEl.style.display = offline ? '' : 'none';
       });
@@ -1004,8 +1053,10 @@
         })
         .then((res) => {
           if (res && res.ok) {
+            state.rpcOffline = false;
             state.lastDiag = { ...res, bridgeOnline: true };
           } else {
+            if (res && res.offline && isProductionBridge()) state.rpcOffline = true;
             state.lastDiag = {
               ok: false,
               bridgeOnline: !res?.offline,
@@ -1031,7 +1082,7 @@
         .catch((err) => {
           state.lastDiag = {
             ok: false,
-            bridgeOnline: hasThoughtBridge(),
+            bridgeOnline: isBridgeOnline(),
             mode: curMode,
             proxyMode: state.proxyMode,
             effectiveProxy: '',
@@ -1053,6 +1104,7 @@
         .finally(() => {
           state.diagnosing = false;
           syncUsageBanner();
+          syncActionButtons();
         });
     };
 
@@ -1068,7 +1120,7 @@
     viewBar.hidden = hasParentViewRow;
 
     const viewLbl = mkEl('span', 'ag-cs-thought-label');
-    viewLbl.textContent = ui.thoughtViewLabel || ui.thoughtViewTitle || initialPack.viewLabel;
+    viewLbl.textContent = pickUiOrPack(ui.thoughtViewLabel || ui.thoughtViewTitle, initialPack.viewLabel);
     const viewGrp = mkEl(
       'div',
       'inline-flex items-center rounded-lg border border-border bg-secondary/20 p-0.5 gap-0.5 select-none min-h-8'
@@ -1078,9 +1130,9 @@
 
     const getViewLabel = (vid, pack) => {
       if (vid === 'bilingual') {
-        return ui.optThoughtBilingual || ui.optViewBilingual || pack.optBilingual;
+        return pickUiOrPack(ui.optThoughtBilingual || ui.optViewBilingual, pack.optBilingual);
       }
-      return ui.optThoughtImmersive || ui.optViewImmersive || pack.optImmersive;
+      return pickUiOrPack(ui.optThoughtImmersive || ui.optViewImmersive, pack.optImmersive);
     };
 
     const viewBtns = new Map();
@@ -1144,8 +1196,8 @@
       const pack = getPack();
       const on = Boolean(state.translateToolSummaries);
       guard(() => {
-        toolSumLbl.textContent = ui.thoughtToolSumLabel || pack.toolSumLabel;
-        toolSumDesc.textContent = ui.thoughtToolSumDesc || pack.toolSumDesc;
+        toolSumLbl.textContent = pickUiOrPack(ui.thoughtToolSumLabel, pack.toolSumLabel);
+        toolSumDesc.textContent = pickUiOrPack(ui.thoughtToolSumDesc, pack.toolSumDesc);
         toolSumBtn.setAttribute('aria-checked', String(on));
         setToggleAttr(toolSumBtn, 'data-pressed', on);
         if (on) toolSumBtn.setAttribute('data-primary', '1');
@@ -1197,8 +1249,8 @@
       const pack = getPack();
       const on = Boolean(state.translateTitles);
       guard(() => {
-        titlesLbl.textContent = ui.thoughtTitlesLabel || pack.titlesLabel;
-        titlesDesc.textContent = ui.thoughtTitlesDesc || pack.titlesDesc;
+        titlesLbl.textContent = pickUiOrPack(ui.thoughtTitlesLabel, pack.titlesLabel);
+        titlesDesc.textContent = pickUiOrPack(ui.thoughtTitlesDesc, pack.titlesDesc);
         titlesBtn.setAttribute('aria-checked', String(on));
         setToggleAttr(titlesBtn, 'data-pressed', on);
         if (on) titlesBtn.setAttribute('data-primary', '1');
@@ -1273,7 +1325,7 @@
       const rawVal = String(state.customProxyUrl || '').trim();
       const check = validateCustomProxyInput(rawVal, state.savedMaskedProxy);
       guard(() => {
-        proxyLbl.textContent = ui.thoughtProxyLabel || pack.proxyLabel;
+        proxyLbl.textContent = pickUiOrPack(ui.thoughtProxyLabel, pack.proxyLabel);
         clearProxyBtn.textContent = pack.proxyClearBtn;
         for (const [mid, btn] of proxyModeBtns.entries()) {
           const on = state.proxyMode === mid;
@@ -1355,7 +1407,7 @@
     // 1) Style Preset Bar + Conditional Local Custom Prompt Textarea
     const styleBar = mkEl('div', 'ag-cs-thought-bar');
     const styleLbl = mkEl('span', 'ag-cs-thought-label');
-    styleLbl.textContent = ui.thoughtStyleLabel || initialPack.styleLabel;
+    styleLbl.textContent = pickUiOrPack(ui.thoughtStyleLabel, initialPack.styleLabel);
     const styleGrp = mkEl(
       'div',
       'inline-flex items-center rounded-lg border border-border bg-secondary/20 p-0.5 gap-0.5 select-none min-h-8'
@@ -1363,9 +1415,9 @@
     styleGrp.setAttribute('role', 'group');
 
     const getStyleLabel = (sid, pack) => {
-      if (sid === 'concise') return ui.optStyleConcise || pack.optConcise;
-      if (sid === 'custom') return ui.optStyleCustom || pack.optCustom;
-      return ui.optStyleTech || pack.optTech;
+      if (sid === 'concise') return pickUiOrPack(ui.optStyleConcise, pack.optConcise);
+      if (sid === 'custom') return pickUiOrPack(ui.optStyleCustom, pack.optCustom);
+      return pickUiOrPack(ui.optStyleTech, pack.optTech);
     };
 
     const styleBtns = new Map();
@@ -1374,7 +1426,7 @@
     const customTa = doc.createElement('textarea');
     customTa.className = 'ag-cs-thought-textarea';
     customTa.setAttribute('data-testid', 'thought-custom-prompt');
-    customTa.placeholder = ui.thoughtCustomPromptPh || initialPack.customPromptPh;
+    customTa.placeholder = pickUiOrPack(ui.thoughtCustomPromptPh, initialPack.customPromptPh);
     customTa.addEventListener('input', () => {
       state.customPrompt = customTa.value;
     });
@@ -1461,6 +1513,7 @@
       clearKeyBtn.style.display = 'none';
       clearKeyBtn.style.fontSize = '10.5px';
       clearKeyBtn.style.padding = '0 5px';
+      clearKeyBtn.style.height = '18px';
       clearKeyBtn.style.minHeight = '18px';
       clearKeyBtn.style.lineHeight = '16px';
     }
@@ -1500,10 +1553,10 @@
     modelSelect.setAttribute('data-testid', 'thought-model-select');
     modelSelectWrap.appendChild(modelSelect);
 
-    const nameField = mkField(ui.thoughtFieldName || initialPack.fieldName, nameInput);
-    const urlField = mkField(ui.thoughtFieldBaseUrl || 'Base URL', urlInput);
-    const keyField = mkField(ui.thoughtFieldApiKey || 'API Key', keyInput, keyRightWrap);
-    const modelField = mkField(ui.thoughtFieldModel || 'Model ID', modelRow);
+    const nameField = mkField(pickUiOrPack(ui.thoughtFieldName, initialPack.fieldName), nameInput);
+    const urlField = mkField(pickUiOrPack(ui.thoughtFieldBaseUrl, initialPack.fieldBaseUrl), urlInput);
+    const keyField = mkField(pickUiOrPack(ui.thoughtFieldApiKey, initialPack.fieldApiKey), keyInput, keyRightWrap);
+    const modelField = mkField(pickUiOrPack(ui.thoughtFieldModel, initialPack.fieldModel), modelRow);
 
     grid.appendChild(nameField.wrap);
     grid.appendChild(urlField.wrap);
@@ -1538,10 +1591,7 @@
     const cacheStatsBadge = mkEl('span', 'ag-cs-thought-cache-badge');
     cacheStatsBadge.setAttribute('data-testid', 'thought-cache-stats');
     if (cacheStatsBadge.style) {
-      cacheStatsBadge.style.fontSize = '11px';
-      cacheStatsBadge.style.opacity = '0.75';
       cacheStatsBadge.style.alignSelf = 'center';
-      cacheStatsBadge.style.padding = '0 4px';
     }
     cacheStatsBadge.textContent = initialPack.cacheBadge(0);
 
@@ -1583,7 +1633,9 @@
       const pack = getPack();
       guard(() => {
         cacheStatsBadge.textContent =
-          typeof ui.thoughtCacheBadgeFmt === 'function' ? ui.thoughtCacheBadgeFmt(n) : pack.cacheBadge(n);
+          isMountLangActive() && typeof ui.thoughtCacheBadgeFmt === 'function'
+            ? ui.thoughtCacheBadgeFmt(n)
+            : pack.cacheBadge(n);
         cacheStatsBadge.title = state.cacheDetailText;
       });
     };
@@ -1631,19 +1683,19 @@
         const showClearBtn = Boolean(cur.hasApiKey && !cur.draftKey && !cur.clearSavedKey);
         clearKeyBtn.hidden = !showClearBtn;
         if (clearKeyBtn.style) clearKeyBtn.style.display = showClearBtn ? '' : 'none';
-        clearKeyBtn.textContent = ui.thoughtClearKeyBtn || pack.clearKeyBtn;
+        clearKeyBtn.textContent = pickUiOrPack(ui.thoughtClearKeyBtn, pack.clearKeyBtn);
 
         if (cur.clearSavedKey && !cur.draftKey) {
           keyInput.placeholder = isLocalKeylessUrl(cur.baseUrl)
-            ? ui.thoughtKeylessPh || pack.keylessPh
+            ? pickUiOrPack(ui.thoughtKeylessPh, pack.keylessPh)
             : 'sk-...';
           keyMetaBadge.textContent = pack.keyClearedBadge;
         } else if (cur.hasApiKey && cur.maskedKey && !cur.draftKey) {
           keyInput.placeholder = pack.savedKeyPh(cur.maskedKey);
           keyMetaBadge.textContent = `✓ ${cur.maskedKey}`;
         } else if (!cur.draftKey && isLocalKeylessUrl(cur.baseUrl)) {
-          keyInput.placeholder = ui.thoughtKeylessPh || pack.keylessPh;
-          keyMetaBadge.textContent = ui.thoughtKeylessBadge || pack.keylessBadge;
+          keyInput.placeholder = pickUiOrPack(ui.thoughtKeylessPh, pack.keylessPh);
+          keyMetaBadge.textContent = pickUiOrPack(ui.thoughtKeylessBadge, pack.keylessBadge);
         } else {
           keyInput.placeholder = 'sk-...';
           keyMetaBadge.textContent = '';
@@ -1698,7 +1750,7 @@
         addBtn.type = 'button';
         addBtn.className = 'ag-cs-thought-btn';
         addBtn.setAttribute('data-testid', 'thought-add-profile-btn');
-        addBtn.textContent = ui.thoughtAddProfileBtn || pack.addProfile;
+        addBtn.textContent = pickUiOrPack(ui.thoughtAddProfileBtn, pack.addProfile);
         addBtn.addEventListener('click', (ev) => {
           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
           syncFormIntoProfile();
@@ -1727,12 +1779,14 @@
           delBtn.className = 'ag-cs-thought-btn';
           delBtn.setAttribute('data-danger', '1');
           delBtn.setAttribute('data-testid', 'thought-del-profile-btn');
-          delBtn.textContent = ui.thoughtDelProfileBtn || pack.delProfile;
+          delBtn.textContent = pickUiOrPack(ui.thoughtDelProfileBtn, pack.delProfile);
           delBtn.addEventListener('click', (ev) => {
             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
             if (state.profiles.length <= 1) return;
             state.profiles = state.profiles.filter((item) => item.id !== state.activeProfileId);
             state.activeProfileId = state.profiles[0].id;
+            state.fetchedModels = [];
+            modelSelectWrap.hidden = true;
             renderProfilePillsAndForm();
           });
           profPills.appendChild(delBtn);
@@ -1752,17 +1806,20 @@
     const refreshStaticLabels = () => {
       const pack = getPack();
       guard(() => {
-        viewLbl.textContent = ui.thoughtViewLabel || ui.thoughtViewTitle || pack.viewLabel;
-        styleLbl.textContent = ui.thoughtStyleLabel || pack.styleLabel;
-        customTa.placeholder = ui.thoughtCustomPromptPh || pack.customPromptPh;
-        profLbl.textContent = ui.thoughtProfilesLabel || pack.profilesLabel;
-        nameField.lblSpan.textContent = ui.thoughtFieldName || pack.fieldName;
+        viewLbl.textContent = pickUiOrPack(ui.thoughtViewLabel || ui.thoughtViewTitle, pack.viewLabel);
+        styleLbl.textContent = pickUiOrPack(ui.thoughtStyleLabel, pack.styleLabel);
+        customTa.placeholder = pickUiOrPack(ui.thoughtCustomPromptPh, pack.customPromptPh);
+        profLbl.textContent = pickUiOrPack(ui.thoughtProfilesLabel, pack.profilesLabel);
+        nameField.lblSpan.textContent = pickUiOrPack(ui.thoughtFieldName, pack.fieldName);
+        urlField.lblSpan.textContent = pickUiOrPack(ui.thoughtFieldBaseUrl, pack.fieldBaseUrl);
+        keyField.lblSpan.textContent = pickUiOrPack(ui.thoughtFieldApiKey, pack.fieldApiKey);
+        modelField.lblSpan.textContent = pickUiOrPack(ui.thoughtFieldModel, pack.fieldModel);
         nameInput.placeholder = pack.fieldNamePh;
-        fetchModelsBtn.textContent = ui.thoughtFetchModelsBtn || pack.fetchModels;
-        saveBtn.textContent = ui.thoughtSaveBtn || pack.saveBtn;
-        testBtn.textContent = ui.thoughtTestBtn || pack.testBtn;
-        clearCacheBtn.textContent = ui.thoughtClearCacheBtn || pack.clearCacheBtn;
-        privHint.textContent = ui.thoughtPrivacyHint || pack.privacyHint;
+        fetchModelsBtn.textContent = pickUiOrPack(ui.thoughtFetchModelsBtn, pack.fetchModels);
+        saveBtn.textContent = pickUiOrPack(ui.thoughtSaveBtn, pack.saveBtn);
+        testBtn.textContent = pickUiOrPack(ui.thoughtTestBtn, pack.testBtn);
+        clearCacheBtn.textContent = pickUiOrPack(ui.thoughtClearCacheBtn, pack.clearCacheBtn);
+        privHint.textContent = pickUiOrPack(ui.thoughtPrivacyHint, pack.privacyHint);
       });
       syncUsageBanner();
       syncViewModeUi();
@@ -1811,7 +1868,7 @@
     });
 
     const syncActionButtons = () => {
-      const waitingLoad = hasThoughtBridge() && !state.loaded;
+      const waitingLoad = isBridgeOnline() && !state.loaded;
       guard(() => {
         saveBtn.disabled = state.busy || waitingLoad;
         testBtn.disabled = state.busy || waitingLoad;
@@ -1822,6 +1879,7 @@
       if (!res || !res.ok) return;
       const fromSave = Boolean(opts && opts.fromSave);
       state.loaded = true;
+      state.rpcOffline = false;
       const mappedPreset = res.stylePreset === 'tech' ? 'technical' : res.stylePreset;
       state.stylePreset = ['technical', 'concise', 'custom'].includes(mappedPreset) ? mappedPreset : 'technical';
       const hostView = resolveHostPrism()?.getState?.()?.cfg?.thoughtView;
@@ -1913,11 +1971,19 @@
       loadConfigPromise = Promise.resolve()
         .then(() => api.getConfig())
         .then((res) => {
-          if (res && res.ok) applySanitizedConfig(res);
-          else syncActionButtons();
+          if (res && res.ok) {
+            state.rpcOffline = false;
+            applySanitizedConfig(res);
+            syncUsageBanner();
+          } else {
+            state.rpcOffline = Boolean(res && res.offline && isProductionBridge());
+            syncUsageBanner();
+            syncActionButtons();
+          }
           return res || { ok: false };
         })
         .catch(() => {
+          syncUsageBanner();
           syncActionButtons();
           return { ok: false };
         })
@@ -1929,6 +1995,7 @@
 
     const reloadConfig = () => {
       state.loaded = false;
+      state.rpcOffline = false;
       loadConfigPromise = null;
       state.dirtyToolSum = false;
       state.dirtyTitles = false;
@@ -2033,7 +2100,7 @@
       if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
       const api = resolveThoughtApi();
       if (!api || typeof api.saveConfig !== 'function' || state.busy) return;
-      if (hasThoughtBridge() && !state.loaded) return;
+      if (isBridgeOnline() && !state.loaded) return;
       const pack = getPack();
       if (state.proxyMode === 'custom' && !validateCustomProxyInput(state.customProxyUrl, state.savedMaskedProxy).ok) {
         setStatus('err', pack.proxyHintInvalid);
@@ -2068,7 +2135,7 @@
       if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
       const api = resolveThoughtApi();
       if (!api || typeof api.testConnection !== 'function' || state.busy) return;
-      if (hasThoughtBridge() && !state.loaded) return;
+      if (isBridgeOnline() && !state.loaded) return;
       const pack = getPack();
       if (state.proxyMode === 'custom' && !validateCustomProxyInput(state.customProxyUrl, state.savedMaskedProxy).ok) {
         setStatus('err', pack.proxyHintInvalid);
@@ -2185,6 +2252,7 @@
       });
     };
 
+    let lastMode = modeFn() || 'off';
     syncUsageBanner();
     syncViewModeUi();
     syncToolSumUi();
@@ -2211,6 +2279,12 @@
         refreshStaticLabels();
       },
       onModeSwitched(nextMode) {
+        const modeChanged = nextMode !== lastMode;
+        lastMode = nextMode;
+        if (modeChanged) {
+          if (!state.diagnosing) state.lastDiag = null;
+          setStatus('idle', '');
+        }
         syncModeLayout(nextMode);
         syncUsageBanner();
         syncActionButtons();

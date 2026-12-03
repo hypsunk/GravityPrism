@@ -551,34 +551,6 @@
       return ELEMENT_OPTIC_THEMES[18];
     }
 
-    function deriveEffortEnergyFromTier(effortName, normPos) {
-      var key = String(effortName || '').toLowerCase().trim();
-      if (key === 'low' || key === 'minimal') return 0.28;
-      if (key === 'medium' || key === 'med') return 0.54;
-      if (key === 'high') return 0.80;
-      if (key === 'xhigh' || key === 'extra' || key === 'max' || key === 'ultra') return 1.0;
-      var t = clamp(Number(normPos) || 0, 0, 1);
-      return 0.28 + 0.72 * t;
-    }
-
-    function computeContinuousEffortEnergy(levels, sliderPos, explicitEnergy) {
-      if (typeof explicitEnergy === 'number' && isFinite(explicitEnergy)) {
-        return clamp(explicitEnergy, 0.22, 1.0);
-      }
-      if (!Array.isArray(levels) || !levels.length) return 0.80;
-      if (levels.length === 1) {
-        return deriveEffortEnergyFromTier(levels[0] && levels[0].effort, 0.80);
-      }
-      var maxIdx = levels.length - 1;
-      var pos = clamp(typeof sliderPos === 'number' ? sliderPos : maxIdx, 0, maxIdx);
-      var i0 = Math.floor(pos);
-      var i1 = Math.min(maxIdx, i0 + 1);
-      var frac = pos - i0;
-      var e0 = deriveEffortEnergyFromTier(levels[i0] && levels[i0].effort, i0 / maxIdx);
-      var e1 = deriveEffortEnergyFromTier(levels[i1] && levels[i1].effort, i1 / maxIdx);
-      return clamp(e0 + (e1 - e0) * frac, 0.28, 1.0);
-    }
-
     function hasCjkText(str) {
       return /[\u4e00-\u9fff]/.test(String(str || ''));
     }
@@ -964,20 +936,6 @@
         g.addColorStop(clamp(stops[i][0], 0, 1), stops[i][1]);
       }
       return g;
-    }
-
-    function setShadow(ctx, color, blur, ox, oy) {
-      ctx.shadowColor = color;
-      ctx.shadowBlur = blur || 0;
-      ctx.shadowOffsetX = ox || 0;
-      ctx.shadowOffsetY = oy || 0;
-    }
-
-    function clearShadow(ctx) {
-      ctx.shadowColor = 'rgba(0,0,0,0)';
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
     }
 
     function setLetterSpacingSafe(ctx, spacingCss) {
@@ -1577,19 +1535,7 @@
         : makeLinearGrad(ctx, starCx - 12, kickerY - 12, starCx + 12, kickerY + 12, [[0, tokens.accentCss], [1, tokens.secCss]], tokens.accentCss);
       drawGeminiSparkleGlyph(ctx, starCx, kickerY, 13, starGrad);
 
-      ctx.font = '700 26px ' + MONO_STACK;
-      setLetterSpacingSafe(ctx, '0.06em');
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = isOrchActive && !tokens.isMono
-        ? (isLight ? '#4C1D95' : '#EDE9FE')
-        : tokens.kickerCss;
-      var maxKickerW = RIGHT_ZONE_W - 290;
-      var drawnKicker = truncateText(ctx, kickerText, maxKickerW);
-      ctx.fillText(drawnKicker, RIGHT_ZONE_X + 36, kickerY + 1);
-      setLetterSpacingSafe(ctx, '0px');
-
-      /* Row 1 右上角：轻透精致状态胶囊（保留 DUAL-CORE · +1H / STANDBY 等语义，宽容上限确保零省略号截断） */
+      /* Row 1 右上角：先测算轻透精致状态胶囊宽度，再据此动态约束左侧微题头最大宽度以杜绝任何重叠 */
       ctx.font = '700 21px ' + MONO_STACK;
       setLetterSpacingSafe(ctx, '0.045em');
       var fitRole = truncateText(ctx, roleTag, 320);
@@ -1598,6 +1544,24 @@
       var pillW = Math.round(roleW + 48);
       var pillX = RIGHT_ZONE_END - pillW;
       var pillY = kickerY - pillH * 0.5;
+
+      /* Row 1 左侧：无边框高雅大写微题头 */
+      ctx.font = '700 26px ' + MONO_STACK;
+      setLetterSpacingSafe(ctx, '0.06em');
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isOrchActive && !tokens.isMono
+        ? (isLight ? '#4C1D95' : '#EDE9FE')
+        : tokens.kickerCss;
+      var kickerStartX = RIGHT_ZONE_X + 36;
+      var maxKickerW = Math.max(80, pillX - kickerStartX - 18);
+      var drawnKicker = truncateText(ctx, kickerText, maxKickerW);
+      ctx.fillText(drawnKicker, kickerStartX, kickerY + 1);
+      setLetterSpacingSafe(ctx, '0px');
+
+      /* Row 1 右上角胶囊绘制 */
+      ctx.font = '700 21px ' + MONO_STACK;
+      setLetterSpacingSafe(ctx, '0.045em');
 
       drawRoundRectPath(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
       if (isOrchActive && !tokens.isMono) {
@@ -2020,6 +1984,21 @@
       return null;
     }
 
+    function evictFrostedForBaseKey(frostedMap, baseKey) {
+      if (!frostedMap || !baseKey) return;
+      var keys = [baseKey, baseKey + ':mono'];
+      for (var i = 0; i < keys.length; i++) {
+        var cv = frostedMap.get(keys[i]);
+        if (cv) {
+          try {
+            cv.width = 0;
+            cv.height = 0;
+          } catch (_e) {}
+          frostedMap.delete(keys[i]);
+        }
+      }
+    }
+
     function requestPoolWallpaperEntry(runtimeRoot, pool, modeTag, keyId, wallpapersDict) {
       if (!pool || !wallpapersDict) return null;
       var keyStr = String(keyId);
@@ -2052,6 +2031,7 @@
           }
         }
         pool.entries.delete(oldestKey);
+        evictFrostedForBaseKey(pool.frosted, oldestKey);
       }
 
       var entry = {
@@ -2159,7 +2139,6 @@
       var defaultPreferOffscreenBlur = opts.preferOffscreenBlur !== undefined
         ? Boolean(opts.preferOffscreenBlur)
         : (width < DEFAULT_WIDTH);
-      var isRealBrowserDom = Boolean(root && typeof root.HTMLElement === 'function');
 
       var surf = createOffscreenSurface(doc, opts.canvas || null, width, height);
       var disposed = false;
@@ -2173,12 +2152,19 @@
       var sharedPool = useLazySharedPool ? getSharedPoolForRoot(root) : null;
       var wallpaperCache = new Map();
       var localFrostedCache = new Map();
+      var preloadedGrainPkg = null;
+      var inRender = false;
 
       var sharedListener = null;
-      if (sharedPool && onAsyncAssetReady) {
+      if (sharedPool) {
         sharedListener = function (meta) {
           if (!disposed) {
-            onAsyncAssetReady(meta);
+            if (!inRender) {
+              lastStaticRenderKey = '';
+            }
+            if (onAsyncAssetReady) {
+              onAsyncAssetReady(meta);
+            }
           }
         };
         sharedPool.listeners.add(sharedListener);
@@ -2412,10 +2398,17 @@
         var fKey = modeTag + ':' + String(keyId) + (isMono ? ':mono' : '');
         var targetMap = sharedPool ? sharedPool.frosted : localFrostedCache;
         var cachedCv = targetMap.get(fKey);
-        if (cachedCv && cachedCv.width > 0) {
+        if (cachedCv && cachedCv.width > 0 && cachedCv.src === wpEntry.src) {
           targetMap.delete(fKey);
           targetMap.set(fKey, cachedCv);
           return cachedCv;
+        }
+        if (cachedCv) {
+          try {
+            cachedCv.width = 0;
+            cachedCv.height = 0;
+          } catch (_staleErr) {}
+          targetMap.delete(fKey);
         }
         if (targetMap.size >= 16) {
           var firstK = targetMap.keys().next().value;
@@ -2467,6 +2460,7 @@
             oldEntry.img = null;
           }
           wallpaperCache.delete(oldestKey);
+          evictFrostedForBaseKey(localFrostedCache, oldestKey);
         }
 
         var entry = {
@@ -2485,6 +2479,9 @@
           img.onload = function () {
             if (disposed) return;
             entry.ready = true;
+            if (!inRender) {
+              lastStaticRenderKey = '';
+            }
             if (onAsyncAssetReady) {
               try {
                 onAsyncAssetReady({ z: entry.z, key: entry.key, mode: entry.mode });
@@ -2509,6 +2506,8 @@
 
       function preloadAllWallpapers(grainPkg) {
         if (disposed || !grainPkg || useLazySharedPool) return;
+        if (preloadedGrainPkg === grainPkg) return;
+        preloadedGrainPkg = grainPkg;
         var darkDict = grainPkg.OLED_WALLPAPERS || null;
         var lightDict = grainPkg.OLED_WALLPAPERS_LIGHT || null;
         for (var i = 0; i < ALL_WALLPAPER_KEYS.length; i++) {
@@ -2643,7 +2642,7 @@
         lastBlendState = bs;
 
         var grainPkg = resolveGrainAssetsPackage(root);
-        if (!useLazySharedPool) {
+        if (!useLazySharedPool && grainPkg && grainPkg !== preloadedGrainPkg) {
           preloadAllWallpapers(grainPkg);
         }
 
@@ -2753,8 +2752,6 @@
           sliderAnimActive = false;
           wasDraggingSlider = false;
         }
-
-        computeContinuousEffortEnergy(info.levels, sliderCurrentPos, bs.effortEnergy);
 
         /* 2) 200ms 跨模型 / 跨深浅主题柔焦视差叠化状态机 */
         var stateModeTag = info.orchUnsupported
@@ -2879,15 +2876,48 @@
         }
 
         /* 动态高刷限帧：仅对同状态连续动画推进帧限流，内容变化帧即时绘制；gpuSheenHandled 时忽略视角/扫键微光以杜绝无意义重绘 */
-        var staticRenderKey = [
+        var curIsOrchUnsupported = Boolean(currentBgState.orchUnsupported);
+        var curIsAvail = Boolean(currentBgState.isAvailable && !curIsOrchUnsupported);
+        var curWpModeTag = currentBgState.tokens.isLight ? 'light' : 'dark';
+        var curWpLookupKey = (!curIsAvail && !curIsOrchUnsupported) ? 'standby' : (currentBgState.tokens.sculptKey || 'standby');
+        var curWpCacheKey = curWpModeTag + ':' + String(curWpLookupKey);
+        var peekWpReady = function () {
+          var ent = sharedPool ? sharedPool.entries.get(curWpCacheKey) : wallpaperCache.get(curWpCacheKey);
+          return ent && ent.ready && !ent.failed && ent.img ? 1 : 0;
+        };
+        var curWpReady = peekWpReady();
+        var hoverArr = bs.effortHover || bs.hoverArr || null;
+        var pressArr = bs.effortPress || bs.pressArr || null;
+        var hoverSig = '';
+        if (hoverArr && hoverArr.length) {
+          for (var hi = 0; hi < hoverArr.length; hi++) {
+            if (hi > 0) hoverSig += ',';
+            hoverSig += Math.round((Number(hoverArr[hi]) || 0) * 100);
+          }
+        }
+        var pressSig = '';
+        if (pressArr && pressArr.length) {
+          for (var pi = 0; pi < pressArr.length; pi++) {
+            if (pi > 0) pressSig += ',';
+            pressSig += Math.round((Number(pressArr[pi]) || 0) * 100);
+          }
+        }
+        var staticRenderKeyBase = [
           nextBgKey,
           info.title,
+          info.tierTag,
+          info.badgeText,
+          info.symbol,
+          info.mass,
           info.orchUnsupportedLabel,
           info.singleModeLabel,
           info.blindFlashBanner,
           info.hoveredEffort,
           info.pressedEffort,
+          hoverSig,
+          pressSig,
           wellLayout.activeIndex,
+          Math.round(sliderCurrentPos * 200),
           nLevels,
           langCode,
           gpuSheenHandled ? '0' : Math.round(orbitYaw * 100),
@@ -2895,6 +2925,7 @@
           (!gpuSheenHandled && pointerSweepX !== undefined) ? Math.round(pointerSweepX * 100) : '',
           syncBadgeActive ? (syncBadgeDrawLabel || '1') : '0',
         ].join('|');
+        var staticRenderKey = staticRenderKeyBase + '|' + curWpReady;
 
         var anyAnimActive = Boolean(
           (crossFadeActive && fromBgState) ||
@@ -2928,45 +2959,53 @@
         var sx = width / DEFAULT_WIDTH;
         var sy = height / DEFAULT_HEIGHT;
 
-        ctx.save();
-        if (sx !== 1 || sy !== 1) {
-          ctx.scale(sx, sy);
+        inRender = true;
+        try {
+          ctx.save();
+          if (sx !== 1 || sy !== 1) {
+            ctx.scale(sx, sy);
+          }
+          setCompositeSafe(ctx, 'source-over');
+          ctx.globalAlpha = 1.0;
+
+          /* Layer 1: 满幅深浅官方海报底图（gpuSheenHandled 下视差交由 GPU 透视自然表现，避免纯旋转触发整幅 Canvas2D 重绘） */
+          var drawParYaw = gpuSheenHandled ? 0 : orbitYaw;
+          var drawParPitch = gpuSheenHandled ? 0 : orbitPitch;
+          if (crossFadeActive && fromBgState && fadeAlpha < 0.999) {
+            drawFullBleedBannerLayer(ctx, LW, LH, fromBgState, grainPkg, 1.0, -14 * fadeAlpha, drawParYaw, drawParPitch, 0);
+            drawFullBleedBannerLayer(ctx, LW, LH, currentBgState, grainPkg, fadeAlpha, 14 * (1.0 - fadeAlpha), drawParYaw, drawParPitch, effortSwell);
+          } else {
+            drawFullBleedBannerLayer(ctx, LW, LH, currentBgState, grainPkg, 1.0, 0, drawParYaw, drawParPitch, effortSwell);
+          }
+          if (!curWpReady && peekWpReady()) {
+            lastStaticRenderKey = staticRenderKeyBase + '|1';
+          }
+
+          var upperEnName = extractElementUpperName(info);
+
+          /* Layer 2: 右侧社论级微标 + 主标题 + 毛玻璃胶囊档位条 / 状态胶囊（左区玻璃雕塑 100% 净空无圆形锁贴纸） */
+          drawEditorialHeroHeader(ctx, info, optic, tokens, upperEnName);
+
+          if (info.blindFlash) {
+            drawSingleModeStatusCapsule(ctx, info, tokens, upperEnName, oledPack);
+          } else if (!info.orchUnsupported && info.isAvailable && wellLayout.well && nLevels > 1) {
+            drawFrostedEffortCapsuleBar(ctx, wellLayout, info, tokens, sliderCurrentPos);
+          } else {
+            drawSingleModeStatusCapsule(ctx, info, tokens, upperEnName, oledPack);
+          }
+
+          /* Layer 3: 1.2s 轻盈「已同步会话 / SYNCED」角落胶囊微标 */
+          if (syncBadgeAlpha > 0.005 && syncBadgeDrawLabel) {
+            drawSessionSyncedBadgeOverlay(ctx, syncBadgeDrawLabel, syncBadgeAlpha, syncBadgeSlideY, tokens);
+          }
+
+          /* Layer 4: 清透斜向玻璃镜面微掠光（零黑色扫描网；3D 模式下动态掠光由 GPU SCREEN_FS 零成本渲染） */
+          drawEditorialGlassSheenOverlay(ctx, LW, LH, tokens.isLight, orbitYaw, orbitPitch, pointerSweepX, gpuSheenHandled);
+
+          ctx.restore();
+        } finally {
+          inRender = false;
         }
-        setCompositeSafe(ctx, 'source-over');
-        ctx.globalAlpha = 1.0;
-
-        /* Layer 1: 满幅深浅官方海报底图（gpuSheenHandled 下视差交由 GPU 透视自然表现，避免纯旋转触发整幅 Canvas2D 重绘） */
-        var drawParYaw = gpuSheenHandled ? 0 : orbitYaw;
-        var drawParPitch = gpuSheenHandled ? 0 : orbitPitch;
-        if (crossFadeActive && fromBgState && fadeAlpha < 0.999) {
-          drawFullBleedBannerLayer(ctx, LW, LH, fromBgState, grainPkg, 1.0, -14 * fadeAlpha, drawParYaw, drawParPitch, 0);
-          drawFullBleedBannerLayer(ctx, LW, LH, currentBgState, grainPkg, fadeAlpha, 14 * (1.0 - fadeAlpha), drawParYaw, drawParPitch, effortSwell);
-        } else {
-          drawFullBleedBannerLayer(ctx, LW, LH, currentBgState, grainPkg, 1.0, 0, drawParYaw, drawParPitch, effortSwell);
-        }
-
-        var upperEnName = extractElementUpperName(info);
-
-        /* Layer 2: 右侧社论级微标 + 主标题 + 毛玻璃胶囊档位条 / 状态胶囊（左区玻璃雕塑 100% 净空无圆形锁贴纸） */
-        drawEditorialHeroHeader(ctx, info, optic, tokens, upperEnName);
-
-        if (info.blindFlash) {
-          drawSingleModeStatusCapsule(ctx, info, tokens, upperEnName, oledPack);
-        } else if (!info.orchUnsupported && info.isAvailable && wellLayout.well && nLevels > 1) {
-          drawFrostedEffortCapsuleBar(ctx, wellLayout, info, tokens, sliderCurrentPos);
-        } else {
-          drawSingleModeStatusCapsule(ctx, info, tokens, upperEnName, oledPack);
-        }
-
-        /* Layer 3: 1.2s 轻盈「已同步会话 / SYNCED」角落胶囊微标 */
-        if (syncBadgeAlpha > 0.005 && syncBadgeDrawLabel) {
-          drawSessionSyncedBadgeOverlay(ctx, syncBadgeDrawLabel, syncBadgeAlpha, syncBadgeSlideY, tokens);
-        }
-
-        /* Layer 4: 清透斜向玻璃镜面微掠光（零黑色扫描网；3D 模式下动态掠光由 GPU SCREEN_FS 零成本渲染） */
-        drawEditorialGlassSheenOverlay(ctx, LW, LH, tokens.isLight, orbitYaw, orbitPitch, pointerSweepX, gpuSheenHandled);
-
-        ctx.restore();
         return surf.canvas;
       }
 
@@ -3062,7 +3101,9 @@
           lastDeckInfo.continuousGlow === true
         );
 
-        return Boolean(fadeRunning || sliderRunning || badgeRunning || continuous);
+        var needsFinalStaticFrame = Boolean(!lastDrawWasFinalStatic && lastDrawClockMs > 0);
+
+        return Boolean(fadeRunning || sliderRunning || badgeRunning || continuous || needsFinalStaticFrame);
       }
 
       function getCanvas() {
@@ -3071,6 +3112,7 @@
 
       function releaseLocalCaches() {
         fromBgState = null;
+        preloadedGrainPkg = null;
         lastStaticRenderKey = '';
         lastDrawWasFinalStatic = false;
         lastDrawClockMs = 0;

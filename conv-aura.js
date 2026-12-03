@@ -36,17 +36,19 @@
     return true;
   }
 
-  let cachedRunningVal = false;
-  let cachedRunningAt = -1;
-  let cachedRunningEl = null;
-  let cachedRunningScope = null;
-  let cachedDecisionVal = false;
-  let cachedDecisionAt = -1;
-  let cachedDecisionEl = null;
-  let cachedDecisionScope = null;
   let cachedErrorAt = -1;
   let lastFullVisAt = -1;
   const seenErrorNodes = typeof WeakSet === 'function' ? new WeakSet() : null;
+  const PHASE_DUR_MS = {
+    start: CONV_AURA_START_MS,
+    complete: CONV_AURA_COMPLETE_MS,
+    'awaiting-decision': CONV_AURA_DECISION_BREATH_MS,
+    'decision-clear': CONV_AURA_DECISION_CLEAR_MS,
+    'error-halted': CONV_AURA_ERROR_MS,
+    'long-task-complete': CONV_AURA_LONG_COMPLETE_MS,
+    'focus-fade': CONV_AURA_FOCUS_FADE_MS,
+    idle: CONV_AURA_IDLE_SLEEP_MS,
+  };
 
   function readNowMs() {
     return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
@@ -92,60 +94,39 @@
     }
     if (scope !== document && typeof document.querySelectorAll === 'function') {
       const allViews = document.querySelectorAll('[data-testid="conversation-view"]');
-      const singlePane = !allViews || allViews.length <= 1;
+      if (allViews && allViews.length > 1) return null;
       const docNodes = document.querySelectorAll(sel);
       for (const n of docNodes) {
         if (n.closest?.(SUBAGENT_SEL)) continue;
         const ownerView = n.closest?.('[data-testid="conversation-view"]') || null;
         if (ownerView && ownerView !== scope) continue;
-        if (!ownerView && !singlePane) continue;
         if (isVisibleAuraNode(n, skipSyncVis)) return n;
       }
     }
     return null;
   }
 
-  function isConvRunning(skipSyncVis = false, scopeEl = null) {
+  const indCache = {
+    r: { val: false, at: -1, el: null, scope: null, sel: RUNNING_SEL, trackVis: true },
+    d: { val: false, at: -1, el: null, scope: null, sel: DECISION_SEL, trackVis: false },
+  };
+  function checkIndicator(c, skipSyncVis, scopeEl) {
     if (typeof document === 'undefined') return false;
     const scope = scopeEl && typeof scopeEl.querySelectorAll === 'function' ? scopeEl : document;
     const now = readNowMs();
-    if (cachedRunningScope === scope && cachedRunningAt >= 0 && M.abs(now - cachedRunningAt) < 200) {
-      return cachedRunningVal;
-    }
-    if (cachedRunningScope === scope && isLiveMatchedIndicator(cachedRunningEl, RUNNING_SEL, skipSyncVis, scope)) {
-      cachedRunningVal = true;
-      cachedRunningAt = now;
-      if (!skipSyncVis) lastFullVisAt = now;
+    if (c.scope === scope && c.at >= 0 && M.abs(now - c.at) < 200) return c.val;
+    if (c.scope === scope && isLiveMatchedIndicator(c.el, c.sel, skipSyncVis, scope)) {
+      c.val = true; c.at = now;
+      if (c.trackVis && !skipSyncVis) lastFullVisAt = now;
       return true;
     }
-    cachedRunningEl = queryScopedIndicator(scope, RUNNING_SEL, skipSyncVis);
-    const running = !!(cachedRunningEl);
-    cachedRunningScope = scope;
-    cachedRunningVal = running;
-    cachedRunningAt = now;
-    if (!skipSyncVis) lastFullVisAt = now;
-    return running;
+    c.el = queryScopedIndicator(scope, c.sel, skipSyncVis);
+    c.scope = scope; c.val = !!c.el; c.at = now;
+    if (c.trackVis && !skipSyncVis) lastFullVisAt = now;
+    return c.val;
   }
-
-  function isAwaitingDecision(skipSyncVis = false, scopeEl = null) {
-    if (typeof document === 'undefined') return false;
-    const scope = scopeEl && typeof scopeEl.querySelectorAll === 'function' ? scopeEl : document;
-    const now = readNowMs();
-    if (cachedDecisionScope === scope && cachedDecisionAt >= 0 && M.abs(now - cachedDecisionAt) < 200) {
-      return cachedDecisionVal;
-    }
-    if (cachedDecisionScope === scope && isLiveMatchedIndicator(cachedDecisionEl, DECISION_SEL, skipSyncVis, scope)) {
-      cachedDecisionVal = true;
-      cachedDecisionAt = now;
-      return true;
-    }
-    cachedDecisionEl = queryScopedIndicator(scope, DECISION_SEL, skipSyncVis);
-    const awaiting = !!(cachedDecisionEl);
-    cachedDecisionScope = scope;
-    cachedDecisionVal = awaiting;
-    cachedDecisionAt = now;
-    return awaiting;
-  }
+  const isConvRunning = (skipSyncVis = false, scopeEl = null) => checkIndicator(indCache.r, skipSyncVis, scopeEl);
+  const isAwaitingDecision = (skipSyncVis = false, scopeEl = null) => checkIndicator(indCache.d, skipSyncVis, scopeEl);
 
   function consumeFreshDomError(convView) {
     if (!seenErrorNodes || typeof document === 'undefined') return false;
@@ -191,131 +172,50 @@
     const peakStr = dt ? dt[2] : dark ? 0.46 : 0.78;
     const idlePrism = dt ? dt[3] : dark ? 0.14 : 0.26;
     const runPrism = dt ? dt[4] : 0.7;
-    const idleReach = dt ? dt[5] : 0.16;
-    const runReach = dt ? dt[6] : 0.22;
+    const idleReach = dt ? dt[5] : 0.16, runReach = dt ? dt[6] : 0.22;
     const prog = (ms) => { const v = (now - phaseAt) / ms; return v < 0 ? 0 : v > 1 ? 1 : v; };
     const ep = (ms, pw) => 1 - M.pow(1 - prog(ms), pw);
     const fx = (n) => Number(n.toFixed(4));
+    const mix = (a, b, t) => a + (b - a) * t;
+    const dl = (d, l) => dark ? d : l;
     const f = (s, r, p, u, v, m, ms) => fillOptics(out, s, scaleConvReach(r), p, u, v, m, ms);
     if (phase === 'start') {
-      const p = prog(CONV_AURA_START_MS);
-      const s = M.sin(p * M.PI);
-      const endStr = wasRunning ? runBase : idleStr;
-      const endFullReach = wasRunning ? runReach : idleReach;
-      const rawReach = p <= 0.5 ? idleReach + (0.26 - idleReach) * s : endFullReach + (0.26 - endFullReach) * s;
-      const endPrism = wasRunning ? runPrism : idlePrism;
-      const settleEase = M.pow(p, 2.4);
-      const endSpeed = wasRunning ? 1.45 : 0.72;
+      const p = prog(CONV_AURA_START_MS), s = M.sin(p * M.PI), se = M.pow(p, 2.4), first = p <= 0.5;
       return f(
-        p <= 0.5 ? idleStr + (peakStr - idleStr) * s : endStr + (peakStr - endStr) * s,
-        rawReach,
-        p <= 0.5 ? idlePrism + (0.74 - idlePrism) * s : endPrism + (0.74 - endPrism) * s,
-        fx(0.50 * (1 - 0.32 * settleEase)),
-        fx(1.95 - (1.95 - endSpeed) * settleEase),
-        'none',
-        22
+        mix(first ? idleStr : (wasRunning ? runBase : idleStr), peakStr, s),
+        mix(first ? idleReach : (wasRunning ? runReach : idleReach), 0.26, s),
+        mix(first ? idlePrism : (wasRunning ? runPrism : idlePrism), 0.74, s),
+        fx(0.5 * (1 - 0.32 * se)),
+        fx(mix(1.95, wasRunning ? 1.45 : 0.72, se)),
+        'none', 22
       );
     }
-    if (phase === 'running') {
-      return f(
-        runBase + (dark ? 0.035 : 0.045) * M.sin(now * 0.0021),
-        runReach,
-        runPrism,
-        0.025 * (1 + M.sin(now * 0.0016)),
-        1.45,
-        'none',
-        32
-      );
-    }
+    if (phase === 'running') return f(runBase + dl(0.035, 0.045) * M.sin(now * 0.0021), runReach, runPrism, 0.025 * (1 + M.sin(now * 0.0016)), 1.45, 'none', 32);
     if (phase === 'awaiting-decision') {
-      const p = prog(CONV_AURA_DECISION_BREATH_MS);
-      const wave = p < 1 ? M.sin(p * M.PI * 2) * (1 - 0.35 * p) : 0;
-      const baseHold = dark ? 0.22 : 0.42;
-      return f(
-        M.max(0.08, baseHold + (dark ? 0.045 : 0.065) * wave),
-        0.18 + 0.025 * M.max(0, wave),
-        0.32,
-        p < 1 ? fx(0.12 * wave) : 0,
-        p < 1 ? 0.85 : 0,
-        'awaiting-decision',
-        36
-      );
+      const p = prog(CONV_AURA_DECISION_BREATH_MS), w = p < 1 ? M.sin(p * M.PI * 2) * (1 - 0.35 * p) : 0;
+      return f(M.max(0.08, dl(0.22, 0.42) + dl(0.045, 0.065) * w), 0.18 + 0.025 * M.max(0, w), 0.32, p < 1 ? fx(0.12 * w) : 0, p < 1 ? 0.85 : 0, 'awaiting-decision', 36);
     }
     if (phase === 'decision-clear') {
-      const ease = ep(CONV_AURA_DECISION_CLEAR_MS, 2);
-      const startHold = dark ? 0.22 : 0.42;
-      return f(
-        startHold * (1 - ease),
-        0.18 - 0.04 * ease,
-        0.24 * (1 - ease),
-        -0.14 * (1 - ease),
-        0.65 * (1 - ease),
-        'awaiting-decision',
-        28
-      );
+      const e = ep(CONV_AURA_DECISION_CLEAR_MS, 2), k = 1 - e;
+      return f(dl(0.22, 0.42) * k, 0.18 - 0.04 * e, 0.24 * k, -0.14 * k, 0.65 * k, 'awaiting-decision', 28);
     }
     if (phase === 'error-halted') {
-      const ease = ep(CONV_AURA_ERROR_MS, 2.2);
-      const peakErr = dark ? 0.26 : 0.46;
-      return f(
-        peakErr * (1 - ease),
-        0.21 - 0.09 * ease,
-        0.36 * (1 - ease),
-        fx(-0.44 * (1 - ease)),
-        0.9 * (1 - 0.6 * ease),
-        'error-halted',
-        28
-      );
+      const e = ep(CONV_AURA_ERROR_MS, 2.2), k = 1 - e;
+      return f(dl(0.26, 0.46) * k, 0.21 - 0.09 * e, 0.36 * k, fx(-0.44 * k), 0.9 * (1 - 0.6 * e), 'error-halted', 28);
     }
     if (phase === 'long-task-complete') {
-      const ease = ep(CONV_AURA_LONG_COMPLETE_MS, 2.05);
-      const startStr = dark ? 0.36 : 0.62;
-      const holdStr = dark ? 0.16 : 0.30;
-      return f(
-        startStr + (holdStr - startStr) * ease,
-        0.24 + (0.17 - 0.24) * ease,
-        0.52 + (0.24 - 0.52) * ease,
-        fx(-0.48 * (1 - ease * 0.92)),
-        1.25 + (0.55 - 1.25) * ease,
-        'long-task-complete',
-        28
-      );
+      const e = ep(CONV_AURA_LONG_COMPLETE_MS, 2.05);
+      return f(mix(dl(0.36, 0.62), dl(0.16, 0.3), e), mix(0.24, 0.17, e), mix(0.52, 0.24, e), fx(-0.48 * (1 - e * 0.92)), mix(1.25, 0.55, e), 'long-task-complete', 28);
     }
     if (phase === 'focus-fade') {
-      const ease = ep(CONV_AURA_FOCUS_FADE_MS, 2);
-      const holdStr = dark ? 0.16 : 0.30;
-      return f(
-        holdStr + (idleStr - holdStr) * ease,
-        0.17 + (0.16 - 0.17) * ease,
-        0.24 + (idlePrism - 0.24) * ease,
-        0,
-        0.55 + (0.72 - 0.55) * ease,
-        'none',
-        32
-      );
+      const e = ep(CONV_AURA_FOCUS_FADE_MS, 2);
+      return f(mix(dl(0.16, 0.3), idleStr, e), mix(0.17, 0.16, e), mix(0.24, idlePrism, e), 0, mix(0.55, 0.72, e), 'none', 32);
     }
     if (phase === 'complete') {
-      const ease = ep(CONV_AURA_COMPLETE_MS, 2.1);
-      const startStr = dark ? 0.38 : 0.70;
-      return f(
-        startStr + (idleStr - startStr) * ease,
-        0.24 + (0.16 - 0.24) * ease,
-        0.76 + (idlePrism - 0.76) * ease,
-        -0.36 * (1 - ease * 0.85),
-        1.45 + (0.72 - 1.45) * ease,
-        'none',
-        28
-      );
+      const e = ep(CONV_AURA_COMPLETE_MS, 2.1);
+      return f(mix(dl(0.38, 0.7), idleStr, e), mix(0.24, 0.16, e), mix(0.76, idlePrism, e), -0.36 * (1 - e * 0.85), mix(1.45, 0.72, e), 'none', 28);
     }
-    return f(
-      idleStr + (dark ? 0.024 : 0.038) * M.sin(now * 0.0018),
-      idleReach,
-      idlePrism,
-      0,
-      0.72,
-      'none',
-      110
-    );
+    return f(idleStr + dl(0.024, 0.038) * M.sin(now * 0.0018), idleReach, idlePrism, 0, 0.72, 'none', 110);
   }
 
   function invokeConvGlowDraw(glow, now, dark, still, opt, ambientIntensity = 1, spectrum = undefined) {
@@ -457,109 +357,65 @@
     }
 
     function advancePhase(now = readNowMs(), fromAnimLoop = false) {
-      if (!convAura || !convAura.host || !convAura.host.isConnected) return 'off';
+      const a = convAura;
+      if (!a || !a.host || !a.host.isConnected) return 'off';
       const skipSyncVis = !!(fromAnimLoop && lastFullVisAt >= 0 && M.abs(now - lastFullVisAt) < 2000);
-      const scope = convAura.convView || null;
+      const scope = a.convView || null;
       const runningNow = isConvRunning(skipSyncVis, scope);
-      const awaitingNow = externalAwaiting !== null ? !!(externalAwaiting) : isAwaitingDecision(skipSyncVis, scope);
+      const awaitingNow = externalAwaiting !== null ? !!externalAwaiting : isAwaitingDecision(skipSyncVis, scope);
       const freshErr = externalErrorPending || (!runningNow && consumeFreshDomError(scope));
       if (externalErrorPending) externalErrorPending = false;
+      const setP = (p, at = now) => { a.phase = p; a.phaseAt = at; };
+      const clrH = () => { detachFocusWakeListeners(a); a.decisionHolding = a.unfocusedHold = false; a.sleepReason = ''; };
 
       if (freshErr) {
-        detachFocusWakeListeners(convAura);
-        convAura.wasRunning = false;
-        convAura.decisionHolding = false;
-        convAura.unfocusedHold = false;
-        convAura.sleepReason = '';
-        convAura.phase = 'error-halted';
-        convAura.phaseAt = now;
+        clrH(); a.wasRunning = false; setP('error-halted');
       } else if (awaitingNow) {
-        detachFocusWakeListeners(convAura);
-        convAura.wasRunning = runningNow;
-        convAura.unfocusedHold = false;
-        if (convAura.phase !== 'awaiting-decision') {
-          convAura.decisionHolding = false;
-          convAura.sleepReason = '';
-          convAura.phase = 'awaiting-decision';
-          convAura.phaseAt = now;
-        }
-      } else {
-        if (convAura.phase === 'awaiting-decision') {
-          convAura.decisionHolding = false;
-          convAura.sleepReason = '';
-          if (runningNow) {
-            convAura.wasRunning = true;
-            convAura.runStartedAt = now;
-            convAura.phase = 'start';
-            convAura.phaseAt = now;
-          } else {
-            convAura.phase = 'decision-clear';
-            convAura.phaseAt = now;
-          }
-        } else if (runningNow && !convAura.wasRunning) {
-          detachFocusWakeListeners(convAura);
-          convAura.unfocusedHold = false;
-          convAura.decisionHolding = false;
-          convAura.sleepReason = '';
-          convAura.wasRunning = true;
-          convAura.runStartedAt = now;
-          if (convAura.phase !== 'start') {
-            convAura.phase = 'start';
-            convAura.phaseAt = now;
-          }
-        } else if (!runningNow && convAura.wasRunning) {
-          convAura.wasRunning = false;
-          convAura.sleepReason = '';
-          const runDur = convAura.runStartedAt > 0 ? now - convAura.runStartedAt : 0;
-          convAura.runStartedAt = 0;
-          convAura.phase = runDur >= CONV_AURA_LONG_TASK_THRESHOLD_MS ? 'long-task-complete' : 'complete';
-          convAura.phaseAt = now;
-        }
+        detachFocusWakeListeners(a); a.wasRunning = runningNow; a.unfocusedHold = false;
+        if (a.phase !== 'awaiting-decision') { a.decisionHolding = false; a.sleepReason = ''; setP('awaiting-decision'); }
+      } else if (a.phase === 'awaiting-decision') {
+        a.decisionHolding = false; a.sleepReason = '';
+        if (runningNow) { a.wasRunning = true; a.runStartedAt = now; setP('start'); }
+        else setP('decision-clear');
+      } else if (runningNow && !a.wasRunning) {
+        clrH(); a.wasRunning = true; a.runStartedAt = now;
+        if (a.phase !== 'start') setP('start');
+      } else if (!runningNow && a.wasRunning) {
+        a.wasRunning = false; a.sleepReason = '';
+        const runDur = a.runStartedAt > 0 ? now - a.runStartedAt : 0;
+        a.runStartedAt = 0;
+        setP(runDur >= CONV_AURA_LONG_TASK_THRESHOLD_MS ? 'long-task-complete' : 'complete');
       }
 
-      if (convAura.phase === 'start' && now - convAura.phaseAt >= CONV_AURA_START_MS) {
-        convAura.phase = convAura.wasRunning ? 'running' : 'idle';
-        convAura.phaseAt = now;
-      } else if (convAura.phase === 'complete' && now - convAura.phaseAt >= CONV_AURA_COMPLETE_MS) {
-        convAura.phase = 'idle';
-        convAura.phaseAt = now;
-      } else if (convAura.phase === 'decision-clear' && now - convAura.phaseAt >= CONV_AURA_DECISION_CLEAR_MS) {
-        convAura.phase = 'idle';
-        convAura.phaseAt = now;
-      } else if (convAura.phase === 'error-halted' && now - convAura.phaseAt >= CONV_AURA_ERROR_MS) {
-        convAura.pendingErrorClear = true;
-        convAura.phase = 'idle';
-        convAura.phaseAt = now - CONV_AURA_IDLE_SLEEP_MS;
-      } else if (convAura.phase === 'focus-fade' && now - convAura.phaseAt >= CONV_AURA_FOCUS_FADE_MS) {
-        convAura.phase = 'idle';
-        convAura.phaseAt = now - CONV_AURA_IDLE_SLEEP_MS;
-      } else if (
-        convAura.phase === 'long-task-complete' &&
-        !convAura.unfocusedHold &&
-        now - convAura.phaseAt >= CONV_AURA_LONG_COMPLETE_MS &&
-        checkWindowFocused()
-      ) {
-        convAura.phase = 'idle';
-        convAura.phaseAt = now - CONV_AURA_IDLE_SLEEP_MS;
-      }
+      const elap = now - a.phaseAt;
+      if (a.phase === 'start' && elap >= CONV_AURA_START_MS) setP(a.wasRunning ? 'running' : 'idle');
+      else if ((a.phase === 'complete' && elap >= CONV_AURA_COMPLETE_MS) || (a.phase === 'decision-clear' && elap >= CONV_AURA_DECISION_CLEAR_MS)) setP('idle');
+      else if (a.phase === 'error-halted' && elap >= CONV_AURA_ERROR_MS) { a.pendingErrorClear = true; setP('idle', now - CONV_AURA_IDLE_SLEEP_MS); }
+      else if ((a.phase === 'focus-fade' && elap >= CONV_AURA_FOCUS_FADE_MS) || (a.phase === 'long-task-complete' && !a.unfocusedHold && elap >= CONV_AURA_LONG_COMPLETE_MS && checkWindowFocused())) setP('idle', now - CONV_AURA_IDLE_SLEEP_MS);
 
-      if (convAura.host.getAttribute('data-aura-phase') !== convAura.phase) {
-        runGuardedMut(() => {
-          convAura.host.setAttribute('data-aura-phase', convAura.phase);
-        });
-      }
-      return convAura.phase;
+      if (a.host.getAttribute('data-aura-phase') !== a.phase) runGuardedMut(() => a.host.setAttribute('data-aura-phase', a.phase));
+      return a.phase;
     }
+
+    const resetIndCache = (clearRefs) => {
+      indCache.r.at = indCache.d.at = cachedErrorAt = -1;
+      if (clearRefs) indCache.r.el = indCache.r.scope = indCache.d.el = indCache.d.scope = null;
+    };
+    const clearTimers = (a) => {
+      detachFocusWakeListeners(a);
+      if (a.timer) { clearTimeout(a.timer); a.timer = 0; }
+      if (a.resizeTimer) { clearTimeout(a.resizeTimer); a.resizeTimer = 0; }
+      if (a.recTimer) { clearTimeout(a.recTimer); a.recTimer = 0; }
+      if (a.rafId && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(a.rafId); a.rafId = 0; }
+      try { a.ro?.disconnect(); } catch {}
+    };
 
     function unmount() {
       preferredView = null;
+      resetIndCache(true);
       if (!convAura) return;
       const a = convAura;
-      detachFocusWakeListeners(a);
-      if (a.timer) clearTimeout(a.timer);
-      if (a.resizeTimer) { clearTimeout(a.resizeTimer); a.resizeTimer = 0; }
-      if (a.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(a.rafId);
-      a.ro?.disconnect();
+      clearTimers(a);
       a.uW?.();
       try { a.glow?.dispose?.(); } catch {}
       a.host?.remove();
@@ -568,11 +424,7 @@
 
     function park() {
       if (!convAura) return;
-      detachFocusWakeListeners(convAura);
-      if (convAura.timer) { clearTimeout(convAura.timer); convAura.timer = 0; }
-      if (convAura.resizeTimer) { clearTimeout(convAura.resizeTimer); convAura.resizeTimer = 0; }
-      if (convAura.rafId && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(convAura.rafId); convAura.rafId = 0; }
-      try { convAura.ro?.disconnect(); } catch {}
+      clearTimers(convAura);
       convAura.host?.remove();
       convAura.seatParent = convAura.convView = null;
       convAura.releaseBacking?.();
@@ -580,9 +432,7 @@
     }
 
     function prime() {
-      cachedRunningAt = -1;
-      cachedDecisionAt = -1;
-      cachedErrorAt = -1;
+      resetIndCache(false);
       if (isDestroyed() || !isHomeRippleEnabled()) return;
       const cv = findConvAuraView();
       if (!cv) return;
@@ -591,11 +441,7 @@
     }
 
     function sync(preserveCache = false) {
-      if (!preserveCache) {
-        cachedRunningAt = -1;
-        cachedDecisionAt = -1;
-        cachedErrorAt = -1;
-      }
+      if (!preserveCache) resetIndCache(false);
       if (isDestroyed() || !isHomeRippleEnabled()) {
         unmount();
         return;
@@ -679,11 +525,15 @@
       host.setAttribute('data-aura-phase', initPhase);
       for (const [k, v] of [['top', 'auto'], ['bottom', '0'], ['left', '0'], ['right', '0'], ['height', '32%']]) host.style.setProperty(k, v, 'important');
 
-      const glowCanvas = document.createElement('canvas');
+      let glowCanvas = document.createElement('canvas');
       glowCanvas.className = 'ag-cs-conv-glow';
       host.appendChild(glowCanvas);
       seatParent.insertBefore(host, seatParent.firstChild);
 
+      const noopGlow = { mode: 'none', resize() {}, releaseBackingStore() {}, clear() {}, draw() {}, drawStaticSnapshot() {}, dispose() {} };
+      const initGlow = rippleCore?.mountBrandHorizonGlow
+        ? rippleCore.mountBrandHorizonGlow(glowCanvas, { width: 0, height: 0 })
+        : noopGlow;
       const state = {
         seatParent,
         convView,
@@ -706,17 +556,48 @@
         drawCount: 0,
         lastOptics: null,
         wasRunning: initRunning,
-        glow: rippleCore?.mountBrandHorizonGlow
-          ? rippleCore.mountBrandHorizonGlow(glowCanvas, { width: 0, height: 0 })
-          : { mode: 'none', resize() {}, clear() {}, draw() {}, drawStaticSnapshot() {}, dispose() {} },
+        glow: initGlow,
         timer: 0,
         resizeTimer: 0,
+        recTimer: 0,
         rafId: 0,
         ro: null,
         uW: null,
         wake: null,
         refreshTheme: null,
       };
+      let recTries = 0;
+      const bindGC = (cv, m) => { cv?.[m]?.('webglcontextlost', onGlowLost); cv?.[m]?.('webglcontextrestored', onGlowRestored); };
+      const swapGC = (p2d) => {
+        if (!rippleCore?.mountBrandHorizonGlow) return;
+        const old = glowCanvas, nx = document.createElement('canvas');
+        try { bindGC(old, 'removeEventListener'); state.glow?.dispose?.(true); } catch {}
+        nx.className = 'ag-cs-conv-glow';
+        old.replaceWith ? old.replaceWith(nx) : (old.remove?.(), host.appendChild(nx));
+        glowCanvas = state.canvas = nx;
+        state.glow = rippleCore.mountBrandHorizonGlow(glowCanvas, { width: 0, height: 0, prefer2D: !!p2d });
+        bindGC(glowCanvas, 'addEventListener');
+      };
+      const onGlowLost = (ev) => {
+        ev?.preventDefault?.();
+        if (isDestroyed() || convAura !== state || state.parked || state.recTimer || recTries >= 3) return;
+        state.recTimer = setTimeout(() => {
+          state.recTimer = 0;
+          if (isDestroyed() || convAura !== state || state.parked || isH() || !state.glow?.isContextLost?.()) return;
+          swapGC(++recTries >= 2);
+          if (state.width > 0 && state.height > 0) resizeGlow(state.width, state.height, state.dpr || 0.72);
+          drawnOnce = false; forceImmediateDraw = true; wake(true);
+        }, 64);
+      };
+      const onGlowRestored = () => {
+        if (state.recTimer) { clearTimeout(state.recTimer); state.recTimer = 0; }
+        if (isDestroyed() || convAura !== state || state.parked || isH()) return;
+        drawnOnce = false; forceImmediateDraw = true;
+        if (bkRel) layout(true);
+        state.glow?.invalidate?.(); wake(true);
+      };
+      if (rippleCore?.mountBrandHorizonGlow && state.glow?.mode === 'none') swapGC(true);
+      else bindGC(glowCanvas, 'addEventListener');
 
       let frameWanted = false;
       let drawnOnce = false;
@@ -742,7 +623,7 @@
 
       function flushPendingResize() {
         state.resizeTimer = 0;
-        if (isDestroyed() || convAura !== state) return;
+        if (isDestroyed() || convAura !== state || state.parked) return;
         if (isH()) {
           hasPendingResize = false;
           pendingW = pendingH = 0;
@@ -800,9 +681,10 @@
       }
 
       function layout(forceRead = false) {
+        if (state.parked) return;
         if (isH()) return releaseBacking();
         if (!forceRead && !bkRel && state.ro && state.width > 0 && state.height > 0) return;
-        const sp = state.seatParent || seatParent, cv = state.convView || convView;
+        const sp = state.seatParent, cv = state.convView;
         const w = sp?.clientWidth || cv?.clientWidth || 0, parentH = sp?.clientHeight || cv?.clientHeight || 0;
         if (w > 0 && parentH > 0) applySize(w, parentH);
         else if (bkRel && state.width > 0 && state.height > 0) {
@@ -829,7 +711,7 @@
       function drawNow(now) {
         state.rafId = 0;
         frameWanted = false;
-        if (isDestroyed() || convAura !== state) return;
+        if (isDestroyed() || convAura !== state || state.parked) return;
         if (isH()) { releaseBacking(); return; }
 
         const ambient = resolveAmbient();
@@ -976,21 +858,8 @@
         if (host.hasAttribute('data-aura-sleep')) host.removeAttribute('data-aura-sleep');
 
         let nextDelay = isBurstTransient ? burstGap : schedFrameMs;
-        if (inLiftoffEbb) {
-          nextDelay = M.min(nextDelay, M.max(8, 520 - liftElapsed + 4));
-        } else if (phase === 'start') {
-          nextDelay = M.min(nextDelay, M.max(16, CONV_AURA_START_MS - phaseElapsed + 4));
-        } else if (phase === 'complete') {
-          nextDelay = M.min(nextDelay, M.max(16, CONV_AURA_COMPLETE_MS - phaseElapsed + 4));
-        } else if (phase === 'awaiting-decision') {
-          nextDelay = M.min(nextDelay, M.max(16, CONV_AURA_DECISION_BREATH_MS - phaseElapsed + 4));
-        } else if (phase === 'error-halted') {
-          nextDelay = M.min(nextDelay, M.max(16, CONV_AURA_ERROR_MS - phaseElapsed + 4));
-        } else if (phase === 'long-task-complete') {
-          nextDelay = M.min(nextDelay, M.max(16, CONV_AURA_LONG_COMPLETE_MS - phaseElapsed + 4));
-        } else if (phase === 'idle') {
-          nextDelay = M.min(nextDelay, M.max(20, CONV_AURA_IDLE_SLEEP_MS - phaseElapsed + 4));
-        }
+        const pDur = inLiftoffEbb ? 520 : PHASE_DUR_MS[phase];
+        if (pDur) nextDelay = M.min(nextDelay, M.max(inLiftoffEbb ? 8 : phase === 'idle' ? 20 : 16, pDur - (inLiftoffEbb ? liftElapsed : phaseElapsed) + 4));
         clearTimeout(state.timer);
         if (smoothActiveGpu) { wake(false); return; }
         state.timer = setTimeout(() => wake(false), nextDelay);
@@ -998,7 +867,7 @@
 
       function wake(immediate = false) {
         if (state.timer) { clearTimeout(state.timer); state.timer = 0; }
-        if (isDestroyed() || convAura !== state) return;
+        if (isDestroyed() || convAura !== state || state.parked) return;
         if (isH()) return releaseBacking();
         if (bkRel) layout(true);
         if (isP()) {
@@ -1019,15 +888,17 @@
 
       state.wake = wake;
       state.releaseBacking = releaseBacking;
-      state.relayout = () => { if (!bkRel) state.width = state.height = -1; drawnOnce = false; layout(true); };
+      state.relayout = () => { if (state.parked) return; if (!bkRel) state.width = state.height = -1; drawnOnce = false; layout(true); };
       state.refreshTheme = () => {
         state.glow?.invalidate?.();
+        if (state.parked) return;
         if (isH()) return releaseBacking();
         if (bkRel) layout(true);
         if (state.decisionHolding || state.unfocusedHold || state.sleepReason === 'settled') { forceImmediateDraw = true; drawNow(readNowMs()); }
         else { state.sleepReason = ''; wake(true); }
       };
       const onVis = () => {
+        if (state.parked) return;
         if (isH()) return releaseBacking();
         const r = bkRel;
         if (r) { layout(true); state.glow?.invalidate?.(); }
@@ -1037,8 +908,8 @@
           enterAuraSleep('hidden');
         }
       };
-      const onBlur = () => { wb = true; enterAuraSleep('hidden'); };
-      const onFocus = () => { wb = false; onVis(); };
+      const onBlur = () => { wb = true; if (!state.parked) enterAuraSleep('hidden'); };
+      const onFocus = () => { wb = false; if (!state.parked) onVis(); };
       const onPaneAct = (ev) => {
         if (isDestroyed()) return;
         const cv = resolveConvViewTarget(ev?.target);
@@ -1067,6 +938,7 @@
           document.removeEventListener('focusin', onPaneAct, capOpt);
           document.removeEventListener('pointerdown', onPaneAct, capOpt);
         }
+        try { glowCanvas?.removeEventListener?.('webglcontextlost', onGlowLost); glowCanvas?.removeEventListener?.('webglcontextrestored', onGlowRestored); } catch {}
         wRef?.removeEventListener?.('blur', onBlur);
         wRef?.removeEventListener?.('focus', onFocus);
         bMo?.disconnect();
@@ -1074,6 +946,7 @@
 
       if (typeof ResizeObserver === 'function') {
         state.ro = new ResizeObserver((entries) => {
+          if (state.parked) return;
           if (isH()) return releaseBacking();
           const cr = entries && entries[0] && entries[0].contentRect;
           const hasCr = !!(cr && cr.width > 0 && cr.height > 0);

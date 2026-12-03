@@ -148,14 +148,19 @@
 
     // 幂等复用：已挂载实例仅刷新语言与状态，不重建 DOM 避免打断输入/滑块拖动
     const existingHandle = slotEl.__agPrismWpUiHandle;
-    if (existingHandle && existingHandle.root && existingHandle.root.parentElement === slotEl) {
-      const nextLang = resolveLang(doc, ctx);
-      existingHandle.updateLang(nextLang);
-      const client = resolveClient();
-      if (client && typeof client.getState === 'function') {
-        existingHandle.syncState(client.getState());
+    if (existingHandle) {
+      if (existingHandle.root && existingHandle.root.parentElement === slotEl) {
+        const nextLang = resolveLang(doc, ctx);
+        existingHandle.updateLang(nextLang);
+        const client = resolveClient();
+        if (client && typeof client.getState === 'function') {
+          existingHandle.syncState(client.getState());
+        }
+        return existingHandle;
       }
-      return existingHandle;
+      try {
+        existingHandle.destroy?.();
+      } catch {}
     }
 
     const mk = (tag, cls, txt) => {
@@ -205,6 +210,7 @@
 
     const enableGrp = mk('div', 'ag-cs-seg-group');
     enableGrp.setAttribute('role', 'group');
+    enableGrp.setAttribute('aria-label', pack.enableLabel);
     enableGrp.setAttribute('data-ui-kind', 'switch');
     enableGrp.setAttribute('data-switch-on', '0');
     const enableThumb = mk('span', 'ag-cs-switch-thumb');
@@ -342,12 +348,18 @@
         const bl = Number.isFinite(Number(lastState.blurPx)) ? Number(lastState.blurPx) : 4;
         const dm = Number.isFinite(Number(lastState.dimOverlay)) ? Number(lastState.dimOverlay) : 0.45;
 
-        opacityCtrl.inp.value = String(op);
-        opacityCtrl.val.textContent = `${Math.round(op * 100)}%`;
-        blurCtrl.inp.value = String(bl);
-        blurCtrl.val.textContent = `${Math.round(bl)} px`;
-        dimCtrl.inp.value = String(dm);
-        dimCtrl.val.textContent = `${Math.round(dm * 100)}%`;
+        if (doc.activeElement !== opacityCtrl.inp) {
+          opacityCtrl.inp.value = String(op);
+          opacityCtrl.val.textContent = `${Math.round(op * 100)}%`;
+        }
+        if (doc.activeElement !== blurCtrl.inp) {
+          blurCtrl.inp.value = String(bl);
+          blurCtrl.val.textContent = `${Math.round(bl)} px`;
+        }
+        if (doc.activeElement !== dimCtrl.inp) {
+          dimCtrl.inp.value = String(dm);
+          dimCtrl.val.textContent = `${Math.round(dm * 100)}%`;
+        }
 
         const isContain = lastState.fit === 'contain';
         setBtnPressed(fitCoverBtn, !isContain);
@@ -379,6 +391,7 @@
         card.setAttribute('data-ag-cs-lang', curLang);
         titleEl.textContent = pack.title;
         descEl.textContent = pack.desc;
+        enableGrp.setAttribute('aria-label', pack.enableLabel);
         enableOnBtn.textContent = pack.on;
         enableOffBtn.textContent = pack.off;
         pathInput.setAttribute('placeholder', pack.pathPh);
@@ -444,11 +457,13 @@
     }
 
     enableOnBtn.addEventListener('click', () => {
+      if (busy) return;
       const typed = String(pathInput.value || '').trim();
       const patch = typed && typed !== lastState.mediaPath ? { enabled: true, mediaPath: typed } : { enabled: true };
       void saveConfigPatch(patch);
     });
     enableOffBtn.addEventListener('click', () => {
+      if (busy) return;
       void saveConfigPatch({ enabled: false });
     });
 
@@ -491,6 +506,7 @@
     });
 
     applyBtn.addEventListener('click', () => {
+      if (busy) return;
       const typed = String(pathInput.value || '').trim();
       if (!typed) {
         void saveConfigPatch({ mediaPath: '', enabled: false });

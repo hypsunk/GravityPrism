@@ -580,10 +580,12 @@ export function parseView(rawPath) {
   };
 }
 
+const CATALOG_INDEX_SYM = Symbol('catalogIndex');
+
 function getCatalogHealth(catalog) {
   if (!catalog || typeof catalog !== 'object') return 'loading';
   const h = catalog.health || catalog.catalogHealth;
-  if (h === 'ready' || h === 'loading' || h === 'disconnected') return h;
+  if (h === 'ready' || h === 'loading' || h === 'disconnected' || h === 'error') return h;
   if (Array.isArray(catalog.items) || Array.isArray(catalog.sessions) || isPlainObject(catalog.byId)) {
     return 'ready';
   }
@@ -591,9 +593,10 @@ function getCatalogHealth(catalog) {
 }
 
 function buildCatalogIndex(catalog) {
+  if (catalog && catalog[CATALOG_INDEX_SYM] === true) return catalog;
   const byId = new Map();
   if (!catalog || typeof catalog !== 'object') {
-    return { health: 'loading', byId, lastKnownById: new Map() };
+    return { [CATALOG_INDEX_SYM]: true, health: 'loading', byId, lastKnownById: new Map() };
   }
   const health = getCatalogHealth(catalog);
   const ingestItem = (targetMap, id, raw) => {
@@ -642,7 +645,7 @@ function buildCatalogIndex(catalog) {
     for (const [k, v] of Object.entries(catalog.lastKnownById)) ingestItem(lastKnownById, k, v);
   }
 
-  return { health, byId, lastKnownById };
+  return { [CATALOG_INDEX_SYM]: true, health, byId, lastKnownById };
 }
 
 function getSessionOwnerMode(state, cascadeId) {
@@ -873,8 +876,8 @@ export function validateState(raw) {
         }
         const pl = entry.placement;
         const extraMeta = {};
-        if (entry.pinned === true) extraMeta.pinned = true;
-        if (entry.archived === true) extraMeta.archived = true;
+        if (typeof entry.pinned === 'boolean') extraMeta.pinned = entry.pinned;
+        if (typeof entry.archived === 'boolean') extraMeta.archived = entry.archived;
         if (typeof entry.titleOverride === 'string' && entry.titleOverride.trim() && !hasControlChars(entry.titleOverride)) {
           extraMeta.titleOverride = entry.titleOverride.trim().slice(0, 120);
         }
@@ -1086,8 +1089,8 @@ export function selectChatSidebar(state, catalog = null) {
     if (catalogReady && !live && !pending) continue;
     const meta = live || cached;
     if (meta?.hidden) continue;
-    const isArchived = Boolean(assign.archived || meta?.archived);
-    const isPinned = Boolean(!isArchived && (assign.pinned || meta?.pinned));
+    const isArchived = typeof assign.archived === 'boolean' ? assign.archived : Boolean(meta?.archived);
+    const isPinned = !isArchived && (typeof assign.pinned === 'boolean' ? assign.pinned : Boolean(meta?.pinned));
     const projected = {
       cascadeId: cid,
       view: `/c/${encodeURIComponent(cid)}`,
@@ -1248,8 +1251,8 @@ export function selectBackgroundBadge(state, catalog = null) {
 export function selectSnapshot(state, runtime = {}) {
   const catalog = runtime && runtime.catalog ? runtime.catalog : null;
   const idx = buildCatalogIndex(catalog);
-  const chatSidebar = selectChatSidebar(state, catalog);
-  const backgroundBadge = selectBackgroundBadge(state, catalog);
+  const chatSidebar = selectChatSidebar(state, idx);
+  const backgroundBadge = selectBackgroundBadge(state, idx);
 
   const scopes = isPlainObject(state.projectScopes) ? state.projectScopes : {};
   const sparkProjects = (state.sparkProjects || []).map((p) => {
@@ -1272,8 +1275,8 @@ export function selectSnapshot(state, runtime = {}) {
       mode: 'chat',
       placement: cloneJsonSafe(a.placement),
       continuation: a.continuation || 'ready',
-      ...(a.pinned ? { pinned: true } : {}),
-      ...(a.archived ? { archived: true } : {}),
+      ...(typeof a.pinned === 'boolean' ? { pinned: a.pinned } : {}),
+      ...(typeof a.archived === 'boolean' ? { archived: a.archived } : {}),
       ...(a.titleOverride ? { titleOverride: a.titleOverride } : {}),
     };
   }
@@ -1308,7 +1311,7 @@ export function selectSnapshot(state, runtime = {}) {
     navRev: state.navRev,
     draftRev: state.draftRev,
     activeMode: state.activeMode,
-    currentView: resolveView(state, catalog, state.activeMode).view,
+    currentView: resolveView(state, idx, state.activeMode).view,
     modeLastView: {
       code: state.modeLastView.code,
       chat: state.modeLastView.chat,
@@ -1337,24 +1340,28 @@ export function selectSnapshot(state, runtime = {}) {
   };
 }
 
-function cloneState(state) {
+function cloneState(state, copy = {}) {
   return {
     schemaVersion: state.schemaVersion,
     storeId: state.storeId,
     rev: state.rev,
     navRev: state.navRev,
     activeMode: state.activeMode,
-    modeLastView: { ...state.modeLastView },
-    chatDraft: { ...state.chatDraft },
+    modeLastView: copy.modeLastView ? { ...state.modeLastView } : state.modeLastView,
+    chatDraft: copy.chatDraft ? { ...state.chatDraft } : state.chatDraft,
     draftRev: state.draftRev,
-    assignments: cloneJsonSafe(state.assignments || {}),
-    knowledgeFolders: (state.knowledgeFolders || []).map((f) => ({ ...f })),
-    sparkProjects: (state.sparkProjects || []).map((p) => ({ ...p })),
-    prefs: sanitizePrefsV2(state.prefs),
-    operations: cloneJsonSafe(state.operations || {}),
-    projectScopes: cloneJsonSafe(state.projectScopes || {}),
-    receipts: cloneJsonSafe(state.receipts || {}),
-    ...(isPlainObject(state.legacyV1) ? { legacyV1: cloneJsonSafe(state.legacyV1) } : {}),
+    assignments: copy.assignments ? { ...(state.assignments || {}) } : (state.assignments || {}),
+    knowledgeFolders: copy.knowledgeFolders
+      ? (state.knowledgeFolders || []).map((f) => ({ ...f }))
+      : (state.knowledgeFolders || []),
+    sparkProjects: copy.sparkProjects
+      ? (state.sparkProjects || []).map((p) => ({ ...p }))
+      : (state.sparkProjects || []),
+    prefs: state.prefs,
+    operations: copy.operations ? cloneJsonSafe(state.operations || {}) : (state.operations || {}),
+    projectScopes: copy.projectScopes ? cloneJsonSafe(state.projectScopes || {}) : (state.projectScopes || {}),
+    receipts: state.receipts || {},
+    ...(isPlainObject(state.legacyV1) ? { legacyV1: state.legacyV1 } : {}),
   };
 }
 
@@ -1474,7 +1481,7 @@ export function reduce(state, event, facts = {}) {
         };
       }
       const resolved = resolveView(state, catalog, to, state.modeLastView[to]);
-      const next = cloneState(state);
+      const next = cloneState(state, { modeLastView: true });
       next.activeMode = to;
       next.modeLastView[to] = resolved.view;
       next.navRev = state.navRev + 1;
@@ -1527,7 +1534,7 @@ export function reduce(state, event, facts = {}) {
           intents: [],
         };
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { modeLastView: true });
       next.modeLastView[targetMode] = parsed.view;
       next.navRev = state.navRev + 1;
       next.rev = state.rev + 1;
@@ -1560,7 +1567,7 @@ export function reduce(state, event, facts = {}) {
         return reject(ERROR_CODES.BADGE_STALE, 'Background task is no longer running or blocked', true);
       }
       const targetView = `/c/${encodeURIComponent(cid)}`;
-      const next = cloneState(state);
+      const next = cloneState(state, { modeLastView: true });
       next.activeMode = targetMode;
       next.modeLastView[targetMode] = targetView;
       next.navRev = state.navRev + 1;
@@ -1628,7 +1635,7 @@ export function reduce(state, event, facts = {}) {
         return reject(ERROR_CODES.INVALID_ARGUMENT, 'Duplicate folder id');
       }
       const folder = { id: newId, name: cleanName, collapsed: false };
-      const next = cloneState(state);
+      const next = cloneState(state, { knowledgeFolders: true });
       next.knowledgeFolders.push(folder);
       next.rev = state.rev + 1;
       return {
@@ -1649,7 +1656,7 @@ export function reduce(state, event, facts = {}) {
       if (pos < 0) {
         return reject(ERROR_CODES.NOT_FOUND, 'Knowledge folder not found');
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { knowledgeFolders: true });
       next.knowledgeFolders[pos].name = cleanName;
       next.rev = state.rev + 1;
       return {
@@ -1669,7 +1676,7 @@ export function reduce(state, event, facts = {}) {
       if (pos < 0) {
         return reject(ERROR_CODES.NOT_FOUND, 'Knowledge folder not found');
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { knowledgeFolders: true });
       next.knowledgeFolders[pos].collapsed = event.collapsed;
       next.rev = state.rev + 1;
       return {
@@ -1709,7 +1716,12 @@ export function reduce(state, event, facts = {}) {
         }
       }
 
-      const next = cloneState(state);
+      const next = cloneState(state, {
+        knowledgeFolders: true,
+        assignments: true,
+        modeLastView: true,
+        operations: true,
+      });
       next.knowledgeFolders.splice(pos, 1);
 
       let movedSessions = 0;
@@ -1722,12 +1734,18 @@ export function reduce(state, event, facts = {}) {
           delete next.assignments[cid];
           deletedSessionIds.push(cid);
         } else if (childAction === 'archive') {
-          assign.placement = { kind: 'knowledge', folderId: null };
-          assign.archived = true;
-          delete assign.pinned;
+          next.assignments[cid] = {
+            ...assign,
+            placement: { kind: 'knowledge', folderId: null },
+            archived: true,
+            pinned: false,
+          };
           archivedSessionIds.push(cid);
         } else {
-          assign.placement = { kind: 'knowledge', folderId: null };
+          next.assignments[cid] = {
+            ...assign,
+            placement: { kind: 'knowledge', folderId: null },
+          };
           movedSessions += 1;
         }
       }
@@ -1796,7 +1814,7 @@ export function reduce(state, event, facts = {}) {
         return reject(ERROR_CODES.INVALID_ARGUMENT, 'Invalid scopeRef for spark project');
       }
 
-      const next = cloneState(state);
+      const next = cloneState(state, { sparkProjects: true, projectScopes: true });
       let project = next.sparkProjects.find((p) => p.scopeRef === scopeRef);
       let created = false;
       if (!project) {
@@ -1837,7 +1855,7 @@ export function reduce(state, event, facts = {}) {
       if (pos < 0) {
         return reject(ERROR_CODES.NOT_FOUND, 'Spark project not found');
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { sparkProjects: true });
       next.sparkProjects[pos].collapsed = event.collapsed;
       next.rev = state.rev + 1;
       return {
@@ -1858,7 +1876,7 @@ export function reduce(state, event, facts = {}) {
       if (pos < 0) {
         return reject(ERROR_CODES.NOT_FOUND, 'Spark project not found');
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { sparkProjects: true });
       next.sparkProjects[pos].name = cleanName;
       next.rev = state.rev + 1;
       return {
@@ -1900,7 +1918,13 @@ export function reduce(state, event, facts = {}) {
         }
       }
 
-      const next = cloneState(state);
+      const next = cloneState(state, {
+        sparkProjects: true,
+        assignments: true,
+        modeLastView: true,
+        operations: true,
+        projectScopes: true,
+      });
       const removedProject = next.sparkProjects.splice(pos, 1)[0];
       const movedSessionIds = [];
       const archivedSessionIds = [];
@@ -1911,14 +1935,20 @@ export function reduce(state, event, facts = {}) {
             delete next.assignments[cid];
             deletedSessionIds.push(cid);
           } else if (childAction === 'archive') {
-            assign.placement = { kind: 'knowledge', folderId: null };
-            assign.continuation = 'needs-rebind';
-            assign.archived = true;
-            delete assign.pinned;
+            next.assignments[cid] = {
+              ...assign,
+              placement: { kind: 'knowledge', folderId: null },
+              continuation: 'needs-rebind',
+              archived: true,
+              pinned: false,
+            };
             archivedSessionIds.push(cid);
           } else {
-            assign.placement = { kind: 'knowledge', folderId: null };
-            assign.continuation = 'needs-rebind';
+            next.assignments[cid] = {
+              ...assign,
+              placement: { kind: 'knowledge', folderId: null },
+              continuation: 'needs-rebind',
+            };
             movedSessionIds.push(cid);
           }
         }
@@ -1985,9 +2015,8 @@ export function reduce(state, event, facts = {}) {
       if (!existing || existing.mode !== 'chat') {
         return reject(ERROR_CODES.NOT_FOUND, 'Chat session assignment not found');
       }
-      const next = cloneState(state);
-      if (event.pinned) next.assignments[cid].pinned = true;
-      else delete next.assignments[cid].pinned;
+      const next = cloneState(state, { assignments: true });
+      next.assignments[cid] = { ...existing, pinned: Boolean(event.pinned) };
       next.rev = state.rev + 1;
       return {
         ok: true,
@@ -2007,8 +2036,8 @@ export function reduce(state, event, facts = {}) {
       if (!existing || existing.mode !== 'chat') {
         return reject(ERROR_CODES.NOT_FOUND, 'Chat session assignment not found');
       }
-      const next = cloneState(state);
-      next.assignments[cid].titleOverride = rawTitle;
+      const next = cloneState(state, { assignments: true });
+      next.assignments[cid] = { ...existing, titleOverride: rawTitle };
       next.rev = state.rev + 1;
       return {
         ok: true,
@@ -2027,12 +2056,11 @@ export function reduce(state, event, facts = {}) {
       if (!existing || existing.mode !== 'chat') {
         return reject(ERROR_CODES.NOT_FOUND, 'Chat session assignment not found');
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { assignments: true, modeLastView: true });
       if (event.archived) {
-        next.assignments[cid].archived = true;
-        delete next.assignments[cid].pinned;
+        next.assignments[cid] = { ...existing, archived: true, pinned: false };
       } else {
-        delete next.assignments[cid].archived;
+        next.assignments[cid] = { ...existing, archived: false };
       }
       let navigatedFallback = false;
       if (event.archived) {
@@ -2076,7 +2104,7 @@ export function reduce(state, event, facts = {}) {
       if (item && (item.status === 'running' || item.status === 'blocked')) {
         return reject(ERROR_CODES.BUSY, `Cannot delete session while it is ${item.status}`, true);
       }
-      const next = cloneState(state);
+      const next = cloneState(state, { assignments: true, modeLastView: true });
       delete next.assignments[cid];
       let navigatedFallback = false;
       const parsedChat = parseView(next.modeLastView.chat);
@@ -2164,8 +2192,9 @@ export function reduce(state, event, facts = {}) {
         }
       }
 
-      const next = cloneState(state);
+      const next = cloneState(state, { assignments: true });
       next.assignments[cid] = {
+        ...(next.assignments[cid] || {}),
         mode: 'chat',
         placement: normPlacement,
         continuation: crossProjectMove ? 'needs-rebind' : existing.continuation || 'ready',
@@ -2194,8 +2223,8 @@ export function reduce(state, event, facts = {}) {
       if (assign?.mode !== 'chat') {
         return reject(ERROR_CODES.NOT_FOUND, 'Chat session assignment not found');
       }
-      const next = cloneState(state);
-      next.assignments[cid].continuation = 'ready';
+      const next = cloneState(state, { assignments: true });
+      next.assignments[cid] = { ...assign, continuation: 'ready' };
       next.rev = state.rev + 1;
       return {
         ok: true,
@@ -2223,7 +2252,7 @@ export function reduce(state, event, facts = {}) {
           ? { kind: 'knowledge', folderId: placement.folderId ?? null }
           : { kind: 'spark', sparkProjectId: placement.sparkProjectId };
 
-      const next = cloneState(state);
+      const next = cloneState(state, { assignments: true, modeLastView: true, operations: true });
       next.assignments[cid] = {
         mode: 'chat',
         placement: normPlacement,
@@ -2327,23 +2356,22 @@ export function reduce(state, event, facts = {}) {
           intents: [],
         };
       }
-      const next = cloneState(state);
       // 目录是可见性镜像，不是会话所有权来源；缺项不等于永久删除。
       const removedIds = [];
-      let changed = false;
+      let next = null;
       const intents = [];
       for (const m of MODES) {
-        const res = resolveView(next, event.catalog || catalog, m, next.modeLastView[m]);
-        if (res.fallback && next.modeLastView[m] !== res.view) {
+        const res = resolveView(state, idx, m, state.modeLastView[m]);
+        if (res.fallback && state.modeLastView[m] !== res.view) {
+          next ??= cloneState(state, { modeLastView: true });
           next.modeLastView[m] = res.view;
-          changed = true;
           if (m === next.activeMode) {
             next.navRev = state.navRev + 1;
             intents.push({ type: 'host-navigate', mode: m, view: res.view, navRev: next.navRev });
           }
         }
       }
-      if (!changed) {
+      if (!next) {
         return {
           ok: true,
           nextState: state,

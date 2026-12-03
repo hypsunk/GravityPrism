@@ -2895,8 +2895,14 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                             pluginDir: res.pluginDir
                         )
                         if confirmed {
+                            let prevOpenDirEnabled = self.openDirBtn.isEnabled
                             self.busy = true
                             self.closeBtn.isEnabled = false
+                            self.uninstallBtn.isEnabled = false
+                            self.openDirBtn.isEnabled = false
+                            self.installBtn.isEnabled = false
+                            self.launchAgBtn.isEnabled = false
+                            self.launcherCheckbox.isEnabled = false
                             self.statusHeadline.stringValue = InstallerI18n.tr(
                                 "正在带参重新打开 Antigravity 并激活界面...",
                                 "Relaunching Antigravity with optical bridge flag..."
@@ -2932,6 +2938,11 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                                         )
                                     }
                                     self.busy = false
+                                    self.openDirBtn.isEnabled = prevOpenDirEnabled
+                                    self.uninstallBtn.isEnabled = true
+                                    self.launcherCheckbox.isEnabled = true
+                                    self.launchAgBtn.isEnabled = !self.launchAgBtn.isHidden
+                                    self.installBtn.isEnabled = !self.installBtn.isHidden
                                     self.closeBtn.isEnabled = true
                                 }
                             }
@@ -2963,6 +2974,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     }
 
     @objc private func handleUninstallClick() {
+        if busy { return }
         let alert = NSAlert()
         alert.messageText = InstallerI18n.tr("卸载并恢复原版", "Uninstall & Restore Native UI")
         alert.informativeText = InstallerI18n.tr(
@@ -3208,7 +3220,9 @@ func runInstallerMain() -> Int32 {
     app.setActivationPolicy(.regular)
     let delegate = InstallerAppDelegate(opts: opts)
     app.delegate = delegate
-    app.run()
+    withExtendedLifetime(delegate) {
+        app.run()
+    }
     return 0
 }
 

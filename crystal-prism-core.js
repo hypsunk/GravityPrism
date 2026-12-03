@@ -553,21 +553,25 @@ void main() {
 
     // 确定性斜切长切面：每列一条斜分割线，约 10~12 块
     const cols = M.max(4, M.round(cssW / 52));
-    const xs = [];
+    const xs = new Array(cols + 1);
     for (let i = 0; i <= cols; i++) {
       const jitter = i === 0 || i === cols ? 0 : M.sin(i * 4.7) * 0.18;
-      xs.push(((i + jitter) / cols) * cssW);
+      xs[i] = ((i + jitter) / cols) * cssW;
     }
     const spectrum = FALLBACK_SPECTRA[accentCode] || FALLBACK_SPECTRA[0];
     const lightDirX = -0.53;
     const lightDirY = -0.85;
-    const edges = [];
+    const edges = new Float64Array(cols * 12);
+    let edgeLen = 0;
+    const hasPtr = pointerLocal.x > -2000 && proximityFactor > 0.02;
 
-    const facetPoly = (pts, idx, lowerHalf) => {
+    const facetQuad = (ax, ay, bx, by, cx0, cy0, dx0, dy0, idx, lowerHalf) => {
       const shade = 0.5 + 0.5 * M.sin(idx * 2.37 + 0.8);
       ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.lineTo(cx0, cy0);
+      ctx.lineTo(dx0, dy0);
       ctx.closePath();
       if (shade > 0.55) {
         ctx.fillStyle = `rgba(255, 255, 255, ${((shade - 0.55) * (isDark ? 0.42 : 0.5)).toFixed(3)})`;
@@ -577,15 +581,9 @@ void main() {
       }
       ctx.fill();
 
-      if (pointerLocal.x > -2000 && proximityFactor > 0.02) {
-        let cx = 0;
-        let cy = 0;
-        for (const p of pts) {
-          cx += p[0];
-          cy += p[1];
-        }
-        cx /= pts.length;
-        cy /= pts.length;
+      if (hasPtr) {
+        const cx = (ax + bx + cx0 + dx0) * 0.25;
+        const cy = (ay + by + cy0 + dy0) * 0.25;
         const spot = proximityFactor * M.max(0, 1 - M.hypot(cx - pointerLocal.x, cy - pointerLocal.y) / 95);
         if (spot > 0.05) {
           ctx.save();
@@ -598,22 +596,19 @@ void main() {
     };
 
     let fIdx = 0;
+    const pushE = (a, b, c, d) => { edges[edgeLen++] = a; edges[edgeLen++] = b; edges[edgeLen++] = c; edges[edgeLen++] = d; };
     for (let i = 0; i < cols; i++) {
-      const x0 = xs[i];
-      const x1 = xs[i + 1];
+      const x0 = xs[i], x1 = xs[i + 1], slant = cssH * 0.35;
       const midA = cssH * (0.38 + 0.24 * (0.5 + 0.5 * M.sin(i * 3.1 + 1.2)));
       const midB = cssH * (0.38 + 0.24 * (0.5 + 0.5 * M.sin((i + 1) * 3.1 + 1.2)));
-      const slant = cssH * 0.35;
-      facetPoly([[x0 + slant, 0], [x1 + slant, 0], [x1, midB], [x0, midA]], fIdx++, false);
-      facetPoly([[x0, midA], [x1, midB], [x1 - slant, cssH], [x0 - slant, cssH]], fIdx++, true);
-      edges.push([x0, midA, x1, midB]);
-      edges.push([x0 + slant, 0, x0, midA]);
-      edges.push([x0, midA, x0 - slant, cssH]);
+      facetQuad(x0 + slant, 0, x1 + slant, 0, x1, midB, x0, midA, fIdx++, false);
+      facetQuad(x0, midA, x1, midB, x1 - slant, cssH, x0 - slant, cssH, fIdx++, true);
+      pushE(x0, midA, x1, midB); pushE(x0 + slant, 0, x0, midA); pushE(x0, midA, x0 - slant, cssH);
     }
 
     // 棱线：仅朝向主光的棱亮出 ~0.9px 刀锋，其余为几乎不可见的暗细缝
-    for (let e = 0; e < edges.length; e++) {
-      const [ax, ay, bx, by] = edges[e];
+    for (let e = 0, ei = 0; ei < edgeLen; e++, ei += 4) {
+      const ax = edges[ei], ay = edges[ei + 1], bx = edges[ei + 2], by = edges[ei + 3];
       const len = M.hypot(bx - ax, by - ay) || 1;
       const nx = -(by - ay) / len;
       const ny = (bx - ax) / len;
@@ -637,14 +632,14 @@ void main() {
       ctx.lineWidth = 1.6;
       const prevAlpha = ctx.globalAlpha;
       ctx.globalAlpha = 0.14 * ambientScale;
-      [0.27, 0.555].forEach((u, k) => {
-        const x = u * cssW;
-        ctx.strokeStyle = accentCode === 5 ? '#e2e8f0' : spectrum[k === 0 ? 0 : 1];
+      for (let k = 0; k < 2; k++) {
+        const x = (k === 0 ? 0.27 : 0.555) * cssW;
+        ctx.strokeStyle = accentCode === 5 ? '#e2e8f0' : spectrum[k];
         ctx.beginPath();
         ctx.moveTo(x + cssH * 0.4, 2);
         ctx.lineTo(x - cssH * 0.4, cssH - 2);
         ctx.stroke();
-      });
+      }
       ctx.globalAlpha = prevAlpha;
     }
 
@@ -812,11 +807,19 @@ void main() {
 
     let rendererMode = '2d';
     let glState = null;
+    let glRef = null;
     let ctx2d = null;
+    const localCornerBuf = { x: -9999, y: -9999 };
 
     const initWebGL2 = (gl) => {
       const vs = createShader(gl, gl.VERTEX_SHADER, VS_SRC);
-      const fs = createShader(gl, gl.FRAGMENT_SHADER, FS_SRC);
+      let fs = null;
+      try {
+        fs = createShader(gl, gl.FRAGMENT_SHADER, FS_SRC);
+      } catch (err) {
+        gl.deleteShader(vs);
+        throw err;
+      }
       const prog = gl.createProgram();
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
@@ -834,27 +837,12 @@ void main() {
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-      const uloc = (name) => gl.getUniformLocation(prog, name);
-      return {
-        gl,
-        prog,
-        buf,
-        u: {
-          res: uloc('u_res'),
-          dpr: uloc('u_dpr'),
-          time: uloc('u_time'),
-          dark: uloc('u_dark'),
-          pointer: uloc('u_pointer'),
-          proximity: uloc('u_proximity'),
-          reduce: uloc('u_reduce'),
-          glints: uloc('u_glints'),
-          glintU: uloc('u_glintU'),
-          glintV: uloc('u_glintV'),
-          wake: uloc('u_wake'),
-          accent: uloc('u_accent'),
-          ambient: uloc('u_ambient'),
-        },
-      };
+      const u = {};
+      for (const k of ['res', 'dpr', 'time', 'dark', 'pointer', 'proximity', 'reduce', 'glints', 'glintU', 'glintV', 'wake', 'accent', 'ambient']) u[k] = gl.getUniformLocation(prog, 'u_' + k);
+      gl.useProgram(prog);
+      gl.uniform4f(u.glintU, GLINT_ANCHORS[0].u, GLINT_ANCHORS[1].u, GLINT_ANCHORS[2].u, GLINT_ANCHORS[3].u);
+      gl.uniform4f(u.glintV, GLINT_ANCHORS[0].v, GLINT_ANCHORS[1].v, GLINT_ANCHORS[2].v, GLINT_ANCHORS[3].v);
+      return { gl, prog, buf, u };
     };
 
     if (!force2D) {
@@ -865,7 +853,8 @@ void main() {
           premultipliedAlpha: true,
           powerPreference: 'high-performance',
         });
-        if (gl) {
+        if (gl && !gl.isContextLost?.()) {
+          glRef = gl;
           glState = initWebGL2(gl);
           rendererMode = 'webgl2';
         }
@@ -884,11 +873,14 @@ void main() {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
     };
     const onContextRestored = () => {
-      if (glState && glState.gl) {
+      const gl = glState?.gl || glRef;
+      if (gl && !gl.isContextLost?.()) {
         try {
-          glState = initWebGL2(glState.gl);
+          glState = initWebGL2(gl);
           hasDrawnFrame = false;
-        } catch {}
+        } catch {
+          glState = null;
+        }
       }
     };
     if (rendererMode === 'webgl2' && typeof canvas.addEventListener === 'function') {
@@ -1053,6 +1045,7 @@ void main() {
 
       if (glState) {
         const { gl, prog, u } = glState;
+        if (gl.isContextLost?.()) return false;
         gl.viewport(0, 0, targetW, targetH);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1071,8 +1064,6 @@ void main() {
         gl.uniform1f(u.proximity, currentProximity);
         gl.uniform1f(u.reduce, hideLock ? (reduceMotion ? 4.0 : 2.0) + fillRatio : (reduceMotion ? 1.0 : 0.0));
         gl.uniform4f(u.glints, glintBuf[0], glintBuf[1], glintBuf[2], glintBuf[3]);
-        gl.uniform4f(u.glintU, GLINT_ANCHORS[0].u, GLINT_ANCHORS[1].u, GLINT_ANCHORS[2].u, GLINT_ANCHORS[3].u);
-        gl.uniform4f(u.glintV, GLINT_ANCHORS[0].v, GLINT_ANCHORS[1].v, GLINT_ANCHORS[2].v, GLINT_ANCHORS[3].v);
         gl.uniform2f(u.wake, wakeU, wakeAmp);
         gl.uniform1f(u.accent, accentCode);
         gl.uniform1f(u.ambient, ambientVal);
@@ -1080,10 +1071,12 @@ void main() {
       } else if (ctx2d) {
         ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx2d.clearRect(0, 0, cssW, cssH);
-        const localCorner =
-          pointerLocalX > -2000 ? { x: pointerLocalX, y: pointerLocalY } : { x: -9999, y: -9999 };
-        drawFallback2D(ctx2d, cssW, cssH, isDark, localCorner, currentProximity, glintBuf, wakeU, wakeAmp, accentCode, ambientVal, fillRatio);
+        if (pointerLocalX > -2000) { localCornerBuf.x = pointerLocalX; localCornerBuf.y = pointerLocalY; }
+        else { localCornerBuf.x = localCornerBuf.y = -9999; }
+        drawFallback2D(ctx2d, cssW, cssH, isDark, localCornerBuf, currentProximity, glintBuf, wakeU, wakeAmp, accentCode, ambientVal, fillRatio);
         if (!hideLock) drawLaserEtchedLock(ctx2d, cssW, cssH, isDark, currentProximity);
+      } else {
+        return false;
       }
 
       hasDrawnFrame = true;
@@ -1110,7 +1103,7 @@ void main() {
 
     const isIdle = () => {
       if (!hasDrawnFrame || wakeT >= 0 || fillSettleSec > 0 || currentProximity > 0.001 || targetProximity > 0.001) return false;
-      if (reduceMotion || lastDrawAmbient === 0) return true;
+      if (reduceMotion || lastDrawAmbient <= 0.001) return true;
       if (wasLiquidFlow) return false;
       fillGlintIntensities(elapsedTime, false, glintBuf);
       return M.max(glintBuf[0], glintBuf[1], glintBuf[2], glintBuf[3]) <= 0.015;
@@ -1187,6 +1180,7 @@ void main() {
           } catch {}
           glState = null;
         }
+        glRef = null;
         ctx2d = null;
       },
     };

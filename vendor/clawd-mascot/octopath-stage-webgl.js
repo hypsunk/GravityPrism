@@ -44,6 +44,7 @@
   function isRealWebGL2Context(gl) {
     return Boolean(
       gl &&
+      !(typeof gl.isContextLost === 'function' && gl.isContextLost()) &&
       typeof gl.createShader === 'function' &&
       typeof gl.createProgram === 'function' &&
       typeof gl.createFramebuffer === 'function' &&
@@ -71,57 +72,56 @@
     }
   }
 
-  // ── 轻量 4×4 矩阵数学工具（列主序，零外部依赖）─────────────────────────────
-  function mat4Perspective(fovRad, aspect, near, far) {
+  // ── 轻量 4×4 矩阵数学工具（列主序，零每帧分配）─────────────────────────────
+  function mat4Perspective(out, fovRad, aspect, near, far) {
     const f = 1.0 / Math.tan(fovRad * 0.5);
     const nf = 1.0 / (near - far);
-    return new Float32Array([
-      f / aspect, 0, 0, 0,
-      0, f, 0, 0,
-      0, 0, (far + near) * nf, -1,
-      0, 0, 2 * far * near * nf, 0,
-    ]);
+    out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+    out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+    out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
+    out[12] = 0; out[13] = 0; out[14] = 2 * far * near * nf; out[15] = 0;
+    return out;
   }
 
-  function mat4LookAt(eye, target, up) {
-    let zx = eye[0] - target[0];
-    let zy = eye[1] - target[1];
-    let zz = eye[2] - target[2];
+  function mat4LookAt(out, ex, ey, ez, tx, ty, tz) {
+    let zx = ex - tx;
+    let zy = ey - ty;
+    let zz = ez - tz;
     let len = Math.hypot(zx, zy, zz) || 1;
     zx /= len; zy /= len; zz /= len;
 
-    let xx = up[1] * zz - up[2] * zy;
-    let xy = up[2] * zx - up[0] * zz;
-    let xz = up[0] * zy - up[1] * zx;
-    len = Math.hypot(xx, xy, xz) || 1;
-    xx /= len; xy /= len; xz /= len;
+    // up = (0, 1, 0)
+    let xx = zz;
+    let xy = 0;
+    let xz = -zx;
+    len = Math.hypot(xx, xz) || 1;
+    xx /= len; xz /= len;
 
-    const yx = zy * xz - zz * xy;
+    const yx = zy * xz;
     const yy = zz * xx - zx * xz;
-    const yz = zx * xy - zy * xx;
+    const yz = -zy * xx;
 
-    return new Float32Array([
-      xx, yx, zx, 0,
-      xy, yy, zy, 0,
-      xz, yz, zz, 0,
-      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
-      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
-      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
-      1,
-    ]);
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * ex + xy * ey + xz * ez);
+    out[13] = -(yx * ex + yy * ey + yz * ez);
+    out[14] = -(zx * ex + zy * ey + zz * ez);
+    out[15] = 1;
+    return out;
   }
 
-  function mat4Mul(a, b) {
-    const out = new Float32Array(16);
+  function mat4Mul(out, a, b) {
     for (let c = 0; c < 4; c++) {
-      const b0 = b[c * 4];
-      const b1 = b[c * 4 + 1];
-      const b2 = b[c * 4 + 2];
-      const b3 = b[c * 4 + 3];
-      out[c * 4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
-      out[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
-      out[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
-      out[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+      const o = c * 4;
+      const b0 = b[o];
+      const b1 = b[o + 1];
+      const b2 = b[o + 2];
+      const b3 = b[o + 3];
+      out[o] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
+      out[o + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
+      out[o + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+      out[o + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
     }
     return out;
   }
@@ -147,13 +147,11 @@ uniform vec4 uUvRect;
 out vec3 vWorldPos;
 out vec3 vNormal;
 out vec2 vUv;
-out vec2 vLocalUv;
 void main() {
   vec4 wp = uModel * vec4(aPos, 1.0);
   vWorldPos = wp.xyz;
   vNormal = normalize(mat3(uModel) * aNorm);
   vUv = uUvRect.xy + aUv * uUvRect.zw;
-  vLocalUv = aUv;
   gl_Position = uViewProj * wp;
 }`;
 
@@ -162,7 +160,6 @@ precision highp float;
 in vec3 vWorldPos;
 in vec3 vNormal;
 in vec2 vUv;
-in vec2 vLocalUv;
 uniform sampler2D uTex;
 uniform vec2 uTexelSize;
 uniform vec4 uUvBounds;
@@ -187,21 +184,21 @@ void main() {
   float lightMode = uLightTheme.x;
   float timeSec = uLightTheme.y;
   vec3 albedo = tex.rgb * uTint.rgb;
-  vec3 N = normalize(vNormal);
   vec3 slotRimCol = vec3(1.0, 0.76, 0.42);
   float slotRimBoost = 0.0;
   vec3 slotLightSum = vec3(0.0);
   for (int i = 0; i < 5; i++) {
     float li = uSlotPos[i].w;
     if (li <= 0.01) continue;
-    vec3 sPos = vec3(uSlotPos[i].x, uSlotPos[i].y + 1.15, uSlotPos[i].z);
-    vec3 dVec = sPos - vWorldPos;
     float rHoriz = length(vec2(vWorldPos.x - uSlotPos[i].x, vWorldPos.z - uSlotPos[i].z));
-    float att = li / (1.0 + dot(dVec, dVec) * mix(0.86, 0.65, lightMode));
-    float poolCore = smoothstep(0.84, 0.14, rHoriz) * li;
-    float poolSoft = smoothstep(1.16, 0.16, rHoriz) * li;
-    vec3 spotTint = mix(uSlotCol[i].rgb, vec3(1.0, 0.94, 0.86), 0.36);
-    slotLightSum += uSlotCol[i].rgb * (att * 0.48 + poolSoft * isFloor * mix(0.58, 0.50, lightMode)) + spotTint * (poolCore * isFloor * mix(1.18, 0.48, lightMode));
+    if (isMascot <= 0.5) {
+      vec3 dVec = vec3(uSlotPos[i].x, uSlotPos[i].y + 1.15, uSlotPos[i].z) - vWorldPos;
+      float att = li / (1.0 + dot(dVec, dVec) * mix(0.86, 0.65, lightMode));
+      float poolCore = smoothstep(0.84, 0.14, rHoriz) * li;
+      float poolSoft = smoothstep(1.16, 0.16, rHoriz) * li;
+      vec3 spotTint = mix(uSlotCol[i].rgb, vec3(1.0, 0.94, 0.86), 0.36);
+      slotLightSum += uSlotCol[i].rgb * (att * 0.48 + poolSoft * isFloor * mix(0.58, 0.50, lightMode)) + spotTint * (poolCore * isFloor * mix(1.18, 0.48, lightMode));
+    }
     if (rHoriz < 0.88) {
       slotRimCol = mix(slotRimCol, uSlotCol[i].rgb, 0.75);
       slotRimBoost = max(slotRimBoost, li);
@@ -241,6 +238,7 @@ void main() {
       emOut += glow;
     }
   } else {
+    vec3 N = normalize(vNormal);
     vec3 ambientDark = mix(vec3(0.032, 0.044, 0.088), vec3(0.058, 0.054, 0.082), isFloor);
     vec3 ambientLight = mix(vec3(0.50, 0.45, 0.39), vec3(0.62, 0.56, 0.49), isFloor);
     vec3 amb = mix(ambientDark, ambientLight, lightMode);
@@ -995,18 +993,32 @@ void main() {
     ]);
   }
 
-  function modelMat(tx, ty, tz, sx = 1, sy = 1, sz = 1, rotY = 0, rotZ = 0) {
-    const cy = Math.cos(rotY), syr = Math.sin(rotY);
-    const cz = Math.cos(rotZ), szr = Math.sin(rotZ);
-    return new Float32Array([
-      (cy * cz) * sx, (szr) * sx, (-syr * cz) * sx, 0,
-      (-cy * szr) * sy, (cz) * sy, (syr * szr) * sy, 0,
-      syr * sz, 0, cy * sz, 0,
-      tx, ty, tz, 1,
-    ]);
+  function fillModelMat(out, tx, ty, tz, sx = 1, sy = 1, sz = 1, rotY = 0, rotZ = 0) {
+    const cy = rotY ? Math.cos(rotY) : 1;
+    const syr = rotY ? Math.sin(rotY) : 0;
+    const cz = rotZ ? Math.cos(rotZ) : 1;
+    const szr = rotZ ? Math.sin(rotZ) : 0;
+    out[0] = (cy * cz) * sx; out[1] = szr * sx; out[2] = (-syr * cz) * sx; out[3] = 0;
+    out[4] = (-cy * szr) * sy; out[5] = cz * sy; out[6] = (syr * szr) * sy; out[7] = 0;
+    out[8] = syr * sz; out[9] = 0; out[10] = cy * sz; out[11] = 0;
+    out[12] = tx; out[13] = ty; out[14] = tz; out[15] = 1;
+    return out;
   }
 
-  // ── 极繁 3D 摆件世界布置表（19 个错落 Z 轴立牌/装饰，生活感与空间纵深拉满）──
+  let cachedProcAssets = null;
+  function getProceduralAssets() {
+    if (!cachedProcAssets) {
+      cachedProcAssets = {
+        wall: buildProceduralWall(),
+        floor: buildProceduralFloor(),
+        stone: buildProceduralStone(),
+        props: buildProceduralPropsAtlas(),
+      };
+    }
+    return cachedProcAssets;
+  }
+
+  // ── 极繁 3D 摆件世界布置表（21 个错落 Z 轴立牌/装饰，生活感与空间纵深拉满）──
   const TAVERN_PROPS_LAYOUT = [
     // 中后景摆件矩阵（注：当外部真实后墙壁炉已加载时自动隐藏 hearth 避免壁炉套壁炉重叠）
     { key: 'hearth', x: -0.04, y: 0.0, z: -2.72, h: 1.48, anchorY: 1, emissive: 1.30, emCol: [1.0, 0.52, 0.16], rim: 0.6, skipWithExternalWall: true },
@@ -1035,6 +1047,23 @@ void main() {
     { key: 'fgPillarRight', x: 2.48, y: -0.32, z: 1.82, h: 3.25, anchorY: 1, emissive: 1.05, emCol: [1.0, 0.72, 0.30], rim: 0.4 },
   ];
 
+  // 按 Z 深度从远到近预排序（透明像素/热茶蒸汽禁写深度，背景立牌先于角色，前景吊灯与立柱后于角色）
+  const BG_PROP_INDICES = TAVERN_PROPS_LAYOUT
+    .map((_, idx) => idx)
+    .filter((idx) => TAVERN_PROPS_LAYOUT[idx].z <= 0)
+    .sort((a, b) => TAVERN_PROPS_LAYOUT[a].z - TAVERN_PROPS_LAYOUT[b].z);
+  const FG_PROP_INDICES = TAVERN_PROPS_LAYOUT
+    .map((_, idx) => idx)
+    .filter((idx) => TAVERN_PROPS_LAYOUT[idx].z > 0)
+    .sort((a, b) => TAVERN_PROPS_LAYOUT[a].z - TAVERN_PROPS_LAYOUT[b].z);
+
+  const FALLBACK_SLOT_INFO = Object.freeze({
+    light: 0, cnt: 0, jumpWorld: 0, cheering: false, cheerProg: 0, isHov: false, farewell: false, pose: 'idle',
+  });
+  const CLEAR_BG_DARK = new Float32Array([0.015, 0.022, 0.048, 1.0]);
+  const CLEAR_BG_LIGHT = new Float32Array([0.88, 0.82, 0.72, 1.0]);
+  const CLEAR_ZERO = new Float32Array([0.0, 0.0, 0.0, 1.0]);
+
   // ── WebGL2 主引擎工厂 ──────────────────────────────────────────────────────
   function createStage(opts) {
     const canvas = opts && opts.canvas;
@@ -1057,13 +1086,52 @@ void main() {
     }
     if (!isRealWebGL2Context(gl)) return null;
 
+    const MRT_DRAW_BUFS = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1];
+    const SINGLE_DRAW_BUFS = [gl.COLOR_ATTACHMENT0];
+
     const allShaders = [];
     const allPrograms = [];
     const allVaos = [];
     const allBuffers = [];
     const allTextures = [];
-    const allFbos = [];
-    const allRbos = [];
+
+    let boundProg = null;
+    let boundVao = null;
+    let boundTex0 = null;
+    let activeTexUnit = -1;
+    let lastTexelW = 0;
+    let lastTexelH = 0;
+
+    const resetGlCache = () => {
+      boundProg = null;
+      boundVao = null;
+      boundTex0 = null;
+      activeTexUnit = -1;
+      lastTexelW = 0;
+      lastTexelH = 0;
+    };
+    const useProg = (p) => {
+      if (boundProg !== p) {
+        boundProg = p;
+        gl.useProgram(p);
+      }
+    };
+    const bindVao = (v) => {
+      if (boundVao !== v) {
+        boundVao = v;
+        gl.bindVertexArray(v);
+      }
+    };
+    const bindTex0 = (t) => {
+      if (activeTexUnit !== 0) {
+        activeTexUnit = 0;
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      if (boundTex0 !== t) {
+        boundTex0 = t;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+      }
+    };
 
     const compileShader = (type, src) => {
       const sh = gl.createShader(type);
@@ -1095,32 +1163,20 @@ void main() {
       return prog;
     };
 
-    const progScene = linkProgram(VS_SCENE, FS_SCENE);
-    const progFx = linkProgram(VS_FX, FS_FX);
-    const progBlur = linkProgram(VS_QUAD, FS_BLUR);
-    const progComp = linkProgram(VS_QUAD, FS_COMPOSITE);
-    if (!progScene || !progFx || !progBlur || !progComp) {
-      cleanupAll();
-      return null;
-    }
-
     const uLoc = (prog, names) => {
       const m = {};
       for (const n of names) m[n] = gl.getUniformLocation(prog, n);
       return m;
     };
-    const uScene = uLoc(progScene, [
-      'uViewProj', 'uModel', 'uUvRect', 'uTex', 'uTexelSize', 'uUvBounds',
-      'uTint', 'uEmissive', 'uFlags', 'uLightTheme', 'uHearth', 'uSlotPos[0]', 'uSlotCol[0]',
-    ]);
-    const uFx = uLoc(progFx, ['uViewProj', 'uModel', 'uColor', 'uParams']);
-    const uBlur = uLoc(progBlur, ['uSrc', 'uDir']);
-    const uComp = uLoc(progComp, ['uScene', 'uBlur', 'uBloom', 'uGrade']);
 
     const createMesh = (verts, strideFloats, layout) => {
       const vao = gl.createVertexArray();
       const vbo = gl.createBuffer();
-      if (!vao || !vbo) return null;
+      if (!vao || !vbo) {
+        if (vao) gl.deleteVertexArray(vao);
+        if (vbo) gl.deleteBuffer(vbo);
+        return null;
+      }
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
@@ -1130,6 +1186,7 @@ void main() {
         gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, off * 4);
       }
       gl.bindVertexArray(null);
+      boundVao = null;
       allVaos.push(vao);
       allBuffers.push(vbo);
       return { vao, count: verts.length / strideFloats };
@@ -1138,26 +1195,11 @@ void main() {
     const sceneLayout = [[0, 3, 0], [1, 3, 3], [2, 2, 6]];
     const fxLayout = [[0, 3, 0], [1, 2, 3]];
 
-    const meshWall = createMesh(makeQuadVerts(11.4, 4.5, 1), 8, sceneLayout);
-    const meshFloor = createMesh(makeFloorVerts(11.4, 6.0, 5.0, 3.0), 8, sceneLayout);
-    const meshFloorEdge = createMesh(makeQuadVerts(11.4, 0.42, 0), 8, sceneLayout);
-    const meshRug = createMesh(makeFloorVerts(4.45, 1.52, 1.0, 1.0), 8, sceneLayout);
-    const meshUnitQuadBot = createMesh(makeQuadVerts(1.0, 1.0, 1), 8, sceneLayout);
-    const meshUnitQuadTop = createMesh(makeQuadVerts(1.0, 1.0, 0), 8, sceneLayout);
-    const meshMiniPlat = createMesh(makeBoxVerts(1.74, 0.40, 1.48, 2.0, 0.7), 8, sceneLayout);
-    const meshStepUpper = createMesh(makeBoxVerts(0.18, 0.26, 0.94, 0.5, 0.5), 8, sceneLayout);
-    const meshStepLower = createMesh(makeBoxVerts(0.16, 0.13, 0.82, 0.45, 0.35), 8, sceneLayout);
-    const meshBeamCone = createMesh(makeBeamConeVerts(), 5, fxLayout);
-    const meshFxFloor = createMesh(makeFxQuadVerts(true), 5, fxLayout);
-    const meshFxCard = createMesh(makeFxQuadVerts(false), 5, fxLayout);
-    const emptyVao = gl.createVertexArray();
-    if (emptyVao) allVaos.push(emptyVao);
-
     // ── 纹理创建与热插拔（100% gl.NEAREST 零模糊锐利像素）───────────────────
     const createPixelTex = (w, h, data, wrapRepeat = false) => {
       const tex = gl.createTexture();
       if (!tex) return null;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
+      bindTex0(tex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -1170,19 +1212,146 @@ void main() {
       return { tex, w, h };
     };
 
-    const procWall = buildProceduralWall();
-    const procFloor = buildProceduralFloor();
-    const procStone = buildProceduralStone();
-    const procProps = buildProceduralPropsAtlas();
+    const procAssets = getProceduralAssets();
+    const SPR_W = 256, SPR_H = 96;
+    const SPR_MAIN_W = 48, SPR_MAIN_H = 44; // 4 主宠槽：x = idx * 48, y = 0
+    const SPR_MINI_W = 24, SPR_MINI_H = 24; // 3 迷你蟹：x = idx * 24, y = 48
+    const spriteCanvas = doc && typeof doc.createElement === 'function' ? doc.createElement('canvas') : null;
+    if (spriteCanvas) {
+      spriteCanvas.width = SPR_W;
+      spriteCanvas.height = SPR_H;
+    }
+    const spriteCtx = spriteCanvas && typeof spriteCanvas.getContext === 'function' ? spriteCanvas.getContext('2d') : null;
+    const spriteEmptyBuf = new Uint8Array(SPR_W * SPR_H * 4);
+    const spriteSlotSigs = ['', '', '', '', '', '', ''];
 
-    const wallTexInfo = createPixelTex(procWall.w, procWall.h, procWall.data, false);
-    const floorTexInfo = createPixelTex(procFloor.w, procFloor.h, procFloor.data, true);
-    const stoneTexInfo = createPixelTex(procStone.w, procStone.h, procStone.data, true);
-    const propsTexInfo = createPixelTex(procProps.buf.w, procProps.buf.h, procProps.buf.data, false);
-    let activeRects = procProps.rects;
+    let progScene = null, progFx = null, progBlur = null, progComp = null;
+    let uScene = null, uFx = null, uBlur = null, uComp = null;
+    let meshWall = null, meshFloor = null, meshFloorEdge = null, meshRug = null;
+    let meshUnitQuadBot = null, meshUnitQuadTop = null, meshMiniPlat = null;
+    let meshStepUpper = null, meshStepLower = null, meshBeamCone = null;
+    let meshFxFloor = null, meshFxCard = null, emptyVao = null;
+    let wallTexInfo = null, floorTexInfo = null, stoneTexInfo = null, propsTexInfo = null, spriteTexInfo = null;
+    let activeRects = procAssets.props.rects;
     let atlasLoadedFlags = { wall: false, floor: false, props: false };
     let atlasBoundRef = null;
     const pendingImages = [];
+
+    const initGpuResources = () => {
+      resetGlCache();
+      progScene = linkProgram(VS_SCENE, FS_SCENE);
+      progFx = linkProgram(VS_FX, FS_FX);
+      progBlur = linkProgram(VS_QUAD, FS_BLUR);
+      progComp = linkProgram(VS_QUAD, FS_COMPOSITE);
+      if (!progScene || !progFx || !progBlur || !progComp) return false;
+
+      uScene = uLoc(progScene, [
+        'uViewProj', 'uModel', 'uUvRect', 'uTex', 'uTexelSize', 'uUvBounds',
+        'uTint', 'uEmissive', 'uFlags', 'uLightTheme', 'uHearth', 'uSlotPos[0]', 'uSlotCol[0]',
+      ]);
+      uFx = uLoc(progFx, ['uViewProj', 'uModel', 'uColor', 'uParams']);
+      uBlur = uLoc(progBlur, ['uSrc', 'uDir']);
+      uComp = uLoc(progComp, ['uScene', 'uBlur', 'uBloom', 'uGrade']);
+
+      // 常量纹理采样单元初始化时绑定一次，渲染帧零重复上传
+      useProg(progScene);
+      gl.uniform1i(uScene.uTex, 0);
+      useProg(progBlur);
+      gl.uniform1i(uBlur.uSrc, 0);
+      useProg(progComp);
+      gl.uniform1i(uComp.uScene, 0);
+      gl.uniform1i(uComp.uBlur, 1);
+      gl.uniform1i(uComp.uBloom, 2);
+
+      meshWall = createMesh(makeQuadVerts(11.4, 4.5, 1), 8, sceneLayout);
+      meshFloor = createMesh(makeFloorVerts(11.4, 6.0, 5.0, 3.0), 8, sceneLayout);
+      meshFloorEdge = createMesh(makeQuadVerts(11.4, 0.42, 0), 8, sceneLayout);
+      meshRug = createMesh(makeFloorVerts(4.45, 1.52, 1.0, 1.0), 8, sceneLayout);
+      meshUnitQuadBot = createMesh(makeQuadVerts(1.0, 1.0, 1), 8, sceneLayout);
+      meshUnitQuadTop = createMesh(makeQuadVerts(1.0, 1.0, 0), 8, sceneLayout);
+      meshMiniPlat = createMesh(makeBoxVerts(1.74, 0.40, 1.48, 2.0, 0.7), 8, sceneLayout);
+      meshStepUpper = createMesh(makeBoxVerts(0.18, 0.26, 0.94, 0.5, 0.5), 8, sceneLayout);
+      meshStepLower = createMesh(makeBoxVerts(0.16, 0.13, 0.82, 0.45, 0.35), 8, sceneLayout);
+      meshBeamCone = createMesh(makeBeamConeVerts(), 5, fxLayout);
+      meshFxFloor = createMesh(makeFxQuadVerts(true), 5, fxLayout);
+      meshFxCard = createMesh(makeFxQuadVerts(false), 5, fxLayout);
+      emptyVao = gl.createVertexArray();
+      if (emptyVao) allVaos.push(emptyVao);
+      if (
+        !meshWall || !meshFloor || !meshFloorEdge || !meshRug || !meshUnitQuadBot || !meshUnitQuadTop ||
+        !meshMiniPlat || !meshStepUpper || !meshStepLower || !meshBeamCone || !meshFxFloor || !meshFxCard || !emptyVao
+      ) return false;
+
+      wallTexInfo = createPixelTex(procAssets.wall.w, procAssets.wall.h, procAssets.wall.data, false);
+      floorTexInfo = createPixelTex(procAssets.floor.w, procAssets.floor.h, procAssets.floor.data, true);
+      stoneTexInfo = createPixelTex(procAssets.stone.w, procAssets.stone.h, procAssets.stone.data, true);
+      propsTexInfo = createPixelTex(procAssets.props.buf.w, procAssets.props.buf.h, procAssets.props.buf.data, false);
+      spriteTexInfo = createPixelTex(SPR_W, SPR_H, spriteEmptyBuf, false);
+      if (!wallTexInfo || !floorTexInfo || !stoneTexInfo || !propsTexInfo || !spriteTexInfo) return false;
+
+      activeRects = procAssets.props.rects;
+      atlasLoadedFlags = { wall: false, floor: false, props: false };
+      atlasBoundRef = null;
+      spriteSlotSigs.fill('');
+      return true;
+    };
+
+    // ── 4-FBO 后处理管线管理（Scene MRT + 1/4 Bloom A/B + 1/2 Blur A/B）──────
+    let fbW = 0, fbH = 0;
+    let sceneFbo = null, sceneTex = null, emissiveTex = null, depthRbo = null;
+    let bloomFboA = null, bloomTexA = null, bloomFboB = null, bloomTexB = null;
+    let blurFboA = null, blurTexA = null, blurFboB = null, blurTexB = null;
+    let bloomW = 1, bloomH = 1, blurW = 1, blurH = 1;
+
+    const makeRenderTex = (w, h, linear) => {
+      const t = gl.createTexture();
+      if (!t) return null;
+      bindTex0(t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR : gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      return t;
+    };
+
+    const destroyFbos = () => {
+      for (const f of [sceneFbo, bloomFboA, bloomFboB, blurFboA, blurFboB]) if (f) gl.deleteFramebuffer(f);
+      for (const t of [sceneTex, emissiveTex, bloomTexA, bloomTexB, blurTexA, blurTexB]) if (t) gl.deleteTexture(t);
+      if (depthRbo) gl.deleteRenderbuffer(depthRbo);
+      sceneFbo = bloomFboA = bloomFboB = blurFboA = blurFboB = null;
+      sceneTex = emissiveTex = bloomTexA = bloomTexB = blurTexA = blurTexB = null;
+      depthRbo = null;
+      fbW = fbH = 0;
+      boundTex0 = null;
+    };
+
+    const clearPendingImages = () => {
+      for (const img of pendingImages) {
+        try { img.onload = null; img.onerror = null; } catch {}
+      }
+      pendingImages.length = 0;
+    };
+
+    function cleanupAll() {
+      try { destroyFbos(); } catch {}
+      try { for (const t of allTextures) gl.deleteTexture(t); } catch {}
+      try { for (const b of allBuffers) gl.deleteBuffer(b); } catch {}
+      try { for (const v of allVaos) gl.deleteVertexArray(v); } catch {}
+      try { for (const p of allPrograms) gl.deleteProgram(p); } catch {}
+      try { for (const s of allShaders) gl.deleteShader(s); } catch {}
+      allTextures.length = 0;
+      allBuffers.length = 0;
+      allVaos.length = 0;
+      allPrograms.length = 0;
+      allShaders.length = 0;
+      resetGlCache();
+    }
+
+    if (!initGpuResources()) {
+      cleanupAll();
+      return null;
+    }
 
     // 无缝热插拔外部美术图集（globalThis.__agOctopathTavernAtlas）
     const tryBindExternalAtlas = () => {
@@ -1194,13 +1363,20 @@ void main() {
         const img = new Image();
         img.decoding = 'async';
         pendingImages.push(img);
+        const releaseImg = (clearSrc) => {
+          const idx = pendingImages.indexOf(img);
+          if (idx >= 0) pendingImages.splice(idx, 1);
+          try { img.onload = null; img.onerror = null; } catch {}
+          if (clearSrc) try { img.src = ''; } catch {}
+        };
+        img.onerror = () => releaseImg(false);
         img.onload = () => {
-          if (disposed || contextLost) return;
+          if (disposed || contextLost) { releaseImg(true); return; }
           const iw = img.naturalWidth || img.width || targetInfo.w;
           const ih = img.naturalHeight || img.height || targetInfo.h;
-          if (!iw || !ih) return;
+          if (!iw || !ih) { releaseImg(true); return; }
           try {
-            gl.bindTexture(gl.TEXTURE_2D, targetInfo.tex);
+            bindTex0(targetInfo.tex);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -1213,6 +1389,7 @@ void main() {
             if (onReady) onReady(iw, ih);
             if (opts && typeof opts.onAtlasReady === 'function') opts.onAtlasReady();
           } catch {}
+          releaseImg(true);
         };
         img.src = url;
       };
@@ -1246,26 +1423,14 @@ void main() {
       });
     };
 
-    // ── 桌宠动态精灵离屏微画布（256×96, 1 逻辑像素 = 1 纹素, 零抗锯齿, 脏更新）──
-    const SPR_W = 256, SPR_H = 96;
-    const SPR_MAIN_W = 48, SPR_MAIN_H = 44; // 4 主宠槽：x = idx * 48, y = 0
-    const SPR_MINI_W = 24, SPR_MINI_H = 24; // 3 迷你蟹：x = idx * 24, y = 48
-    const spriteCanvas = doc && typeof doc.createElement === 'function' ? doc.createElement('canvas') : null;
-    if (spriteCanvas) {
-      spriteCanvas.width = SPR_W;
-      spriteCanvas.height = SPR_H;
-    }
-    const spriteCtx = spriteCanvas && typeof spriteCanvas.getContext === 'function' ? spriteCanvas.getContext('2d') : null;
-    const spriteTexInfo = createPixelTex(SPR_W, SPR_H, new Uint8Array(SPR_W * SPR_H * 4), false);
-    const spriteSlotSigs = ['', '', '', '', '', '', ''];
-
     const syncMascotSprites = (art, slotInfos, tickIdx) => {
-      if (!spriteCtx || !spriteCanvas || !art) return;
+      if (!spriteCtx || !spriteCanvas || !art || !spriteTexInfo) return;
       let dirty = false;
       spriteCtx.imageSmoothingEnabled = false;
       for (let i = 0; i < 4; i++) {
-        const info = slotInfos[i];
-        const sig = `${art.source || ''}|${info.kind}|${info.pose}|${info.sym || ''}|${info.breath ? 1 : 0}|${info.blink ? 1 : 0}|${info.animTick}`;
+        const info = slotInfos && slotInfos[i];
+        if (!info) continue;
+        const sig = `${art.source || ''}|${info.kind}|${info.pose}|${info.sym || ''}|${info.breath ? 1 : 0}|${info.blink ? 1 : 0}|${info.animTick}|${info.clipTick ?? 0}`;
         if (spriteSlotSigs[i] === sig) continue;
         spriteSlotSigs[i] = sig;
         const ox = i * SPR_MAIN_W;
@@ -1279,60 +1444,35 @@ void main() {
         });
         dirty = true;
       }
-      const miniInfo = slotInfos[4];
-      for (let m = 0; m < 3; m++) {
-        const id = MINI_OFFSETS[m].id;
-        const fk = miniInfo.cheering || miniInfo.isHov ? 'trick' : 'idle';
-        const showZ = miniInfo.cnt === 0 && !miniInfo.isHov && !miniInfo.farewell && m === 2;
-        const zPhase = showZ ? ((tickIdx >> 1) & 1) : -1;
-        const sig = `${art.source || ''}|${id}|${fk}|${zPhase}`;
-        if (spriteSlotSigs[4 + m] === sig) continue;
-        spriteSlotSigs[4 + m] = sig;
-        const ox = m * SPR_MINI_W;
-        spriteCtx.clearRect(ox, 48, SPR_MINI_W, SPR_MINI_H);
-        art.drawMiniCrab(spriteCtx, id, fk, ox + 4, 48 + 12, 1);
-        if (showZ) {
-          spriteCtx.fillStyle = '#c8c0b4';
-          const zy = 48 + 3 - zPhase;
-          spriteCtx.fillRect(ox + 15, zy, 4, 1);
-          spriteCtx.fillRect(ox + 17, zy + 1, 1, 1);
-          spriteCtx.fillRect(ox + 16, zy + 2, 1, 1);
-          spriteCtx.fillRect(ox + 15, zy + 3, 4, 1);
+      const miniInfo = slotInfos && slotInfos[4];
+      if (miniInfo) {
+        for (let m = 0; m < 3; m++) {
+          const id = MINI_OFFSETS[m].id;
+          const fk = miniInfo.cheering || miniInfo.isHov ? 'trick' : 'idle';
+          const showZ = miniInfo.cnt === 0 && !miniInfo.isHov && !miniInfo.farewell && m === 2;
+          const zPhase = showZ ? ((tickIdx >> 1) & 1) : -1;
+          const sig = `${art.source || ''}|${id}|${fk}|${zPhase}`;
+          if (spriteSlotSigs[4 + m] === sig) continue;
+          spriteSlotSigs[4 + m] = sig;
+          const ox = m * SPR_MINI_W;
+          spriteCtx.clearRect(ox, 48, SPR_MINI_W, SPR_MINI_H);
+          art.drawMiniCrab(spriteCtx, id, fk, ox + 4, 48 + 12, 1);
+          if (showZ) {
+            spriteCtx.fillStyle = '#c8c0b4';
+            const zy = 48 + 3 - zPhase;
+            spriteCtx.fillRect(ox + 15, zy, 4, 1);
+            spriteCtx.fillRect(ox + 17, zy + 1, 1, 1);
+            spriteCtx.fillRect(ox + 16, zy + 2, 1, 1);
+            spriteCtx.fillRect(ox + 15, zy + 3, 4, 1);
+          }
+          dirty = true;
         }
-        dirty = true;
       }
       if (dirty) {
-        gl.bindTexture(gl.TEXTURE_2D, spriteTexInfo.tex);
+        bindTex0(spriteTexInfo.tex);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, spriteCanvas);
       }
-    };
-
-    // ── 4-FBO 后处理管线管理（Scene MRT + 1/4 Bloom A/B + 1/2 Blur A/B）──────
-    let fbW = 0, fbH = 0;
-    let sceneFbo = null, sceneTex = null, emissiveTex = null, depthRbo = null;
-    let bloomFboA = null, bloomTexA = null, bloomFboB = null, bloomTexB = null;
-    let blurFboA = null, blurTexA = null, blurFboB = null, blurTexB = null;
-    let bloomW = 1, bloomH = 1, blurW = 1, blurH = 1;
-
-    const makeRenderTex = (w, h, linear) => {
-      const t = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR : gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      return t;
-    };
-
-    const destroyFbos = () => {
-      for (const f of [sceneFbo, bloomFboA, bloomFboB, blurFboA, blurFboB]) if (f) gl.deleteFramebuffer(f);
-      for (const t of [sceneTex, emissiveTex, bloomTexA, bloomTexB, blurTexA, blurTexB]) if (t) gl.deleteTexture(t);
-      if (depthRbo) gl.deleteRenderbuffer(depthRbo);
-      sceneFbo = bloomFboA = bloomFboB = blurFboA = blurFboB = null;
-      sceneTex = emissiveTex = bloomTexA = bloomTexB = blurTexA = blurTexB = null;
-      depthRbo = null;
     };
 
     const ensureFbos = (w, h) => {
@@ -1348,13 +1488,17 @@ void main() {
       sceneTex = makeRenderTex(w, h, false);
       emissiveTex = makeRenderTex(w, h, true);
       depthRbo = gl.createRenderbuffer();
+      if (!sceneFbo || !sceneTex || !emissiveTex || !depthRbo) {
+        destroyFbos();
+        return false;
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, emissiveTex, 0);
       gl.bindRenderbuffer(gl.RENDERBUFFER, depthRbo);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRbo);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.drawBuffers(MRT_DRAW_BUFS);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
         destroyFbos();
         return false;
@@ -1363,26 +1507,64 @@ void main() {
       const mkSingle = (tw, th) => {
         const f = gl.createFramebuffer();
         const t = makeRenderTex(tw, th, true);
+        if (!f || !t) {
+          if (f) gl.deleteFramebuffer(f);
+          if (t) gl.deleteTexture(t);
+          return null;
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, f);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-        gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+        gl.drawBuffers(SINGLE_DRAW_BUFS);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.deleteFramebuffer(f);
+          gl.deleteTexture(t);
+          return null;
+        }
         return { f, t };
       };
-      const ba = mkSingle(bloomW, bloomH); bloomFboA = ba.f; bloomTexA = ba.t;
-      const bb = mkSingle(bloomW, bloomH); bloomFboB = bb.f; bloomTexB = bb.t;
-      const da = mkSingle(blurW, blurH); blurFboA = da.f; blurTexA = da.t;
-      const db = mkSingle(blurW, blurH); blurFboB = db.f; blurTexB = db.t;
+      const ba = mkSingle(bloomW, bloomH);
+      const bb = ba ? mkSingle(bloomW, bloomH) : null;
+      const da = bb ? mkSingle(blurW, blurH) : null;
+      const db = da ? mkSingle(blurW, blurH) : null;
+      if (!ba || !bb || !da || !db) {
+        for (const pair of [ba, bb, da, db]) {
+          if (pair) { gl.deleteFramebuffer(pair.f); gl.deleteTexture(pair.t); }
+        }
+        destroyFbos();
+        return false;
+      }
+      bloomFboA = ba.f; bloomTexA = ba.t;
+      bloomFboB = bb.f; bloomTexB = bb.t;
+      blurFboA = da.f; blurTexA = da.t;
+      blurFboB = db.f; blurTexB = db.t;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return true;
     };
 
-    // ── 相机视差平滑状态 + 3D 漂浮星尘与壁炉火星粒子池 ─────────────────────────
+    // ── 相机视差平滑状态 + 预分配矩阵/Uniform 缓冲 + 空间星尘粒子池 ──────────
+    const projMat = new Float32Array(16);
+    const viewMat = new Float32Array(16);
+    const vpMat = new Float32Array(16);
+    const scratchModel = new Float32Array(16);
+    const slotPosArr = new Float32Array(20);
+    const slotColArr = new Float32Array(20);
+    for (let i = 0; i < 5; i++) {
+      const sp = SLOT_WORLD_POS[i];
+      slotPosArr[i * 4] = sp.x;
+      slotPosArr[i * 4 + 1] = sp.y;
+      slotPosArr[i * 4 + 2] = sp.z;
+      slotPosArr[i * 4 + 3] = 0;
+      slotColArr[i * 4] = sp.col[0];
+      slotColArr[i * 4 + 1] = sp.col[1];
+      slotColArr[i * 4 + 2] = sp.col[2];
+      slotColArr[i * 4 + 3] = 1.0;
+    }
+
     let ptrNx = 0, ptrNy = 0, ptrInside = false;
     let curYaw = 0, curPitch = -20 * DEG2RAD;
-    let lastVp = mat4Mul(
-      mat4Perspective(34 * DEG2RAD, STAGE_W / STAGE_H, 0.5, 28.0),
-      mat4LookAt([0, 3.09, 5.99], [0, 0.78, -0.35], [0, 1, 0])
-    );
+    mat4Perspective(projMat, 34 * DEG2RAD, STAGE_W / STAGE_H, 0.5, 28.0);
+    mat4LookAt(viewMat, 0, 3.09, 5.99, 0, 0.78, -0.35);
+    mat4Mul(vpMat, projMat, viewMat);
     let disposed = false;
     let contextLost = false;
     let drawFrames = 0;
@@ -1398,22 +1580,76 @@ void main() {
       size: i < 10 ? 0.10 : 0.055,
     }));
 
+    // 缓存 CSS 宽度，避免每帧 render() 调用 getBoundingClientRect() 触发强制布局
+    let cachedCssW = 0;
+    let cssSizeDirty = true;
+    let stageRo = null;
+    const onWinResize = () => { cssSizeDirty = true; };
+    if (win && typeof win.addEventListener === 'function') {
+      win.addEventListener('resize', onWinResize, { passive: true });
+    }
+    const RO = (win && win.ResizeObserver) || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+    if (RO && canvas && canvas.nodeType === 1) {
+      try {
+        stageRo = new RO((entries) => {
+          const last = entries && entries.length ? entries[entries.length - 1] : null;
+          const cw = last && last.contentRect ? last.contentRect.width : 0;
+          if (cw > 0) {
+            cachedCssW = cw;
+            cssSizeDirty = false;
+          } else {
+            cssSizeDirty = true;
+          }
+        });
+        stageRo.observe(canvas);
+      } catch {
+        stageRo = null;
+      }
+    }
+
     const onCtxLost = (ev) => {
       ev?.preventDefault?.();
       contextLost = true;
+      clearPendingImages();
+      fbW = fbH = 0;
+      resetGlCache();
       if (opts && typeof opts.onContextLost === 'function') opts.onContextLost();
     };
     const onCtxRestored = () => {
-      contextLost = false;
+      if (disposed) return;
+      clearPendingImages();
+      allTextures.length = 0;
+      allBuffers.length = 0;
+      allVaos.length = 0;
+      allPrograms.length = 0;
+      allShaders.length = 0;
+      sceneFbo = bloomFboA = bloomFboB = blurFboA = blurFboB = null;
+      sceneTex = emissiveTex = bloomTexA = bloomTexB = blurTexA = blurTexB = null;
+      depthRbo = null;
+      fbW = fbH = 0;
+      cssSizeDirty = true;
+      if (initGpuResources()) {
+        contextLost = false;
+        tryBindExternalAtlas();
+        if (opts && typeof opts.onContextRestored === 'function') opts.onContextRestored();
+      } else {
+        contextLost = true;
+      }
     };
     canvas.addEventListener?.('webglcontextlost', onCtxLost, false);
     canvas.addEventListener?.('webglcontextrestored', onCtxRestored, false);
 
-    const resize = () => {
-      if (disposed || contextLost) return false;
+    const resize = (forceMeasure = false) => {
+      if (disposed || contextLost || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return false;
       const dpr = Math.min((win && win.devicePixelRatio) || 1, MAX_DPR);
-      const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
-      const cssW = rect && rect.width > 120 ? Math.min(rect.width, 760) : STAGE_W;
+      if (forceMeasure || cssSizeDirty || cachedCssW <= 0) {
+        const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+        if (rect && rect.width > 0) {
+          cachedCssW = rect.width;
+          cssSizeDirty = false;
+        }
+      }
+      const cssW = cachedCssW > 120 ? Math.min(cachedCssW, 760) : STAGE_W;
       const tw = Math.min(960, Math.max(320, Math.round(cssW * dpr)));
       const th = Math.round((tw * STAGE_H) / STAGE_W);
       if (canvas.width !== tw || canvas.height !== th) {
@@ -1423,58 +1659,97 @@ void main() {
       return ensureFbos(tw, th);
     };
 
-    const drawSceneMesh = (mesh, texInfo, model, optsDraw) => {
-      gl.bindVertexArray(mesh.vao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texInfo.tex);
-      gl.uniform1i(uScene.uTex, 0);
+    const drawSceneMesh = (
+      mesh, texInfo, model,
+      u0, v0, uw, vh,
+      b0, b1, b2, b3,
+      tr, tg, tb, ta,
+      er, eg, eb, ea,
+      f0, f1, f2, f3
+    ) => {
+      if (!mesh || !texInfo) return;
+      bindVao(mesh.vao);
+      bindTex0(texInfo.tex);
       gl.uniformMatrix4fv(uScene.uModel, false, model);
-      const r = optsDraw.uvRect || [0, 0, 1, 1];
-      gl.uniform4f(uScene.uUvRect, r[0], r[1], r[2], r[3]);
+      gl.uniform4f(uScene.uUvRect, u0, v0, uw, vh);
       const tw = texInfo.w || 1;
       const th = texInfo.h || 1;
-      gl.uniform2f(uScene.uTexelSize, 1 / tw, 1 / th);
-      const b = optsDraw.uvBounds || [r[0] + 0.5 / tw, r[1] + 0.5 / th, r[0] + r[2] - 0.5 / tw, r[1] + r[3] - 0.5 / th];
-      gl.uniform4f(uScene.uUvBounds, b[0], b[1], b[2], b[3]);
-      const tn = optsDraw.tint || [1, 1, 1, 1];
-      gl.uniform4f(uScene.uTint, tn[0], tn[1], tn[2], tn[3]);
-      const em = optsDraw.emissive || [1, 1, 1, 0];
-      gl.uniform4f(uScene.uEmissive, em[0], em[1], em[2], em[3]);
-      const fl = optsDraw.flags || [0, 0, 1, 0];
-      gl.uniform4f(uScene.uFlags, fl[0], fl[1], fl[2], fl[3]);
+      if (lastTexelW !== tw || lastTexelH !== th) {
+        lastTexelW = tw;
+        lastTexelH = th;
+        gl.uniform2f(uScene.uTexelSize, 1 / tw, 1 / th);
+      }
+      if (b0 < 0) {
+        const hx = 0.5 / tw;
+        const hy = 0.5 / th;
+        gl.uniform4f(uScene.uUvBounds, u0 + hx, v0 + hy, u0 + uw - hx, v0 + vh - hy);
+      } else {
+        gl.uniform4f(uScene.uUvBounds, b0, b1, b2, b3);
+      }
+      gl.uniform4f(uScene.uTint, tr, tg, tb, ta);
+      gl.uniform4f(uScene.uEmissive, er, eg, eb, ea);
+      gl.uniform4f(uScene.uFlags, f0, f1, f2, f3);
       gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
     };
 
-    const drawFxMesh = (mesh, model, col, params) => {
-      gl.bindVertexArray(mesh.vao);
+    const drawFxMesh = (mesh, model, cr, cg, cb, ca, p0, p1, p2, p3) => {
+      if (!mesh) return;
+      bindVao(mesh.vao);
       gl.uniformMatrix4fv(uFx.uModel, false, model);
-      gl.uniform4f(uFx.uColor, col[0], col[1], col[2], col[3]);
-      gl.uniform4f(uFx.uParams, params[0], params[1], params[2], params[3]);
+      gl.uniform4f(uFx.uColor, cr, cg, cb, ca);
+      gl.uniform4f(uFx.uParams, p0, p1, p2, p3);
       gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    };
+
+    const drawPropIndices = (indices, pw, ph, timeSec, lightMode, reduced) => {
+      for (let k = 0; k < indices.length; k++) {
+        const i = indices[k];
+        const item = TAVERN_PROPS_LAYOUT[i];
+        if (item.skipWithExternalWall && atlasLoadedFlags.wall) continue;
+        const rect = activeRects[item.key];
+        if (!rect) continue;
+        const rawAspect = rect.w / Math.max(1, rect.h);
+        const aspect = item.wScale && rawAspect < 1.35 ? rawAspect * item.wScale : Math.min(rawAspect, 3.2);
+        const w = item.h * aspect;
+        const swayZ = item.sway && !reduced ? Math.sin(timeSec * 1.4 + i) * item.sway : 0;
+        fillModelMat(scratchModel, item.x, item.y, item.z, w, item.h, 1, 0, swayZ);
+        const mesh = item.anchorY === 0 ? meshUnitQuadTop : meshUnitQuadBot;
+        const u0 = rect.x / pw;
+        const v0 = rect.y / ph;
+        const uw = rect.w / pw;
+        const vh = rect.h / ph;
+        const emBoost = (item.emissive || 0) * (rect.emissive !== false ? 1 : 0.4) * (lightMode > 0.5 ? 0.55 : 0.92);
+        drawSceneMesh(
+          mesh, propsTexInfo, scratchModel,
+          u0, v0, uw, vh,
+          -1, 0, 0, 0,
+          1, 1, 1, 1,
+          item.emCol[0], item.emCol[1], item.emCol[2], emBoost,
+          1, 0, 1, item.rim || 0.45
+        );
+      }
     };
 
     const runBlurPass = (srcTex, fboA, texA, fboB, texB, w, h, spread) => {
-      gl.useProgram(progBlur);
-      gl.bindVertexArray(emptyVao);
+      useProg(progBlur);
+      bindVao(emptyVao);
       gl.viewport(0, 0, w, h);
       // Horizontal
       gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, srcTex);
-      gl.uniform1i(uBlur.uSrc, 0);
+      bindTex0(srcTex);
       gl.uniform2f(uBlur.uDir, spread / w, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       // Vertical
       gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
-      gl.bindTexture(gl.TEXTURE_2D, texA);
+      bindTex0(texA);
       gl.uniform2f(uBlur.uDir, 0, spread / h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
     const render = (now, state) => {
-      if (disposed || contextLost) return false;
+      if (disposed || contextLost || (typeof gl.isContextLost === 'function' && gl.isContextLost())) return false;
       tryBindExternalAtlas();
-      if (!resize()) return false;
+      if (!resize(false)) return false;
 
       const dtSec = Math.min(0.08, Math.max(0.008, (state.dt || 45) / 1000));
       const timeSec = (now || 0) * 0.001;
@@ -1488,19 +1763,18 @@ void main() {
       curYaw += (tgtYaw - curYaw) * damp;
       curPitch += (tgtPitch - curPitch) * damp;
 
-      const target = [0.0, 0.78, -0.35];
       const R = 6.75;
       const cosP = Math.cos(-curPitch);
       const sinP = Math.sin(-curPitch);
-      const eye = [
-        target[0] + R * cosP * Math.sin(curYaw),
-        target[1] + R * sinP,
-        target[2] + R * cosP * Math.cos(curYaw),
-      ];
-      const proj = mat4Perspective(34 * DEG2RAD, fbW / fbH, 0.5, 28.0);
-      const view = mat4LookAt(eye, target, [0, 1, 0]);
-      const vp = mat4Mul(proj, view);
-      lastVp = vp;
+      mat4Perspective(projMat, 34 * DEG2RAD, fbW / fbH, 0.5, 28.0);
+      mat4LookAt(
+        viewMat,
+        R * cosP * Math.sin(curYaw),
+        0.78 + R * sinP,
+        -0.35 + R * cosP * Math.cos(curYaw),
+        0.0, 0.78, -0.35
+      );
+      mat4Mul(vpMat, projMat, viewMat);
 
       // 2. 同步桌宠像素精灵图集
       const slotInfos = state.slotInfos || [];
@@ -1508,122 +1782,102 @@ void main() {
 
       // 3. Pass 1: 渲染 3D 场景至 MRT (sceneTex + emissiveTex + DEPTH16)
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.drawBuffers(MRT_DRAW_BUFS);
       gl.viewport(0, 0, fbW, fbH);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-      gl.clearBufferfv(gl.COLOR, 0, lightMode > 0.5 ? [0.88, 0.82, 0.72, 1.0] : [0.015, 0.022, 0.048, 1.0]);
-      gl.clearBufferfv(gl.COLOR, 1, [0.0, 0.0, 0.0, 1.0]);
+      gl.clearBufferfv(gl.COLOR, 0, lightMode > 0.5 ? CLEAR_BG_LIGHT : CLEAR_BG_DARK);
+      gl.clearBufferfv(gl.COLOR, 1, CLEAR_ZERO);
       gl.clear(gl.DEPTH_BUFFER_BIT);
 
-      gl.useProgram(progScene);
-      gl.uniformMatrix4fv(uScene.uViewProj, false, vp);
+      useProg(progScene);
+      gl.uniformMatrix4fv(uScene.uViewProj, false, vpMat);
       gl.uniform4f(uScene.uLightTheme, lightMode, timeSec, 0, 0);
       const hearthFlicker = 2.40 + 0.34 * Math.sin(timeSec * 7.3) + 0.18 * Math.sin(timeSec * 13.1);
       gl.uniform4f(uScene.uHearth, -0.02, 0.76, -3.12, hearthFlicker * (lightMode > 0.5 ? 0.55 : 1.0));
 
-      const slotPosArr = new Float32Array(20);
-      const slotColArr = new Float32Array(20);
       for (let i = 0; i < 5; i++) {
-        const sp = SLOT_WORLD_POS[i];
-        const li = slotInfos[i] ? slotInfos[i].light : 0;
-        slotPosArr[i * 4] = sp.x;
-        slotPosArr[i * 4 + 1] = sp.y;
-        slotPosArr[i * 4 + 2] = sp.z;
-        slotPosArr[i * 4 + 3] = li;
-        slotColArr[i * 4] = sp.col[0];
-        slotColArr[i * 4 + 1] = sp.col[1];
-        slotColArr[i * 4 + 2] = sp.col[2];
-        slotColArr[i * 4 + 3] = 1.0;
+        slotPosArr[i * 4 + 3] = slotInfos[i] ? slotInfos[i].light : 0;
       }
       gl.uniform4fv(uScene['uSlotPos[0]'], slotPosArr);
       gl.uniform4fv(uScene['uSlotCol[0]'], slotColArr);
 
       // 3a) 远景黑曜石酒馆星夜后墙 (z = -3.50)
-      drawSceneMesh(meshWall, wallTexInfo, modelMat(0, 0, -3.50, 1, 1, 1), {
-        emissive: [0.96, 0.84, 0.70, lightMode > 0.5 ? 0.28 : 0.72],
-        flags: [0, 0, 1, 0],
-      });
+      drawSceneMesh(
+        meshWall, wallTexInfo, fillModelMat(scratchModel, 0, 0, -3.50),
+        0, 0, 1, 1, -1, 0, 0, 0,
+        1, 1, 1, 1,
+        0.96, 0.84, 0.70, lightMode > 0.5 ? 0.28 : 0.72,
+        0, 0, 1, 0
+      );
 
       // 3b) 木石拼花主地板 + 立体前缘厚度 + 织金长地毯（居于 4 主宠脚下，右沿止于 +1.46 不撞石阶）
-      drawSceneMesh(meshFloor, floorTexInfo, modelMat(0, 0, -0.50, 1, 1, 1), {
-        uvBounds: [0, 0, 5.0, 3.0],
-        flags: [0, 1, 1, 0],
-      });
-      drawSceneMesh(meshFloorEdge, stoneTexInfo, modelMat(0, 0, 2.50, 1, 1, 1), {
-        uvBounds: [0, 0, 1, 1],
-        tint: [0.76, 0.68, 0.62, 1],
-        flags: [0, 0, 1, 0],
-      });
+      drawSceneMesh(
+        meshFloor, floorTexInfo, fillModelMat(scratchModel, 0, 0, -0.50),
+        0, 0, 1, 1, 0, 0, 5.0, 3.0,
+        1, 1, 1, 1, 1, 1, 1, 0,
+        0, 1, 1, 0
+      );
+      drawSceneMesh(
+        meshFloorEdge, stoneTexInfo, fillModelMat(scratchModel, 0, 0, 2.50),
+        0, 0, 1, 1, 0, 0, 1, 1,
+        0.76, 0.68, 0.62, 1, 1, 1, 1, 0,
+        0, 0, 1, 0
+      );
+      const pw = propsTexInfo.w || 256;
+      const ph = propsTexInfo.h || 256;
       const rugRect = activeRects.rug;
       if (rugRect) {
-        const u0 = rugRect.x / propsTexInfo.w;
-        const v0 = rugRect.y / propsTexInfo.h;
-        const uw = rugRect.w / propsTexInfo.w;
-        const vh = rugRect.h / propsTexInfo.h;
-        drawSceneMesh(meshRug, propsTexInfo, modelMat(-0.78, 0.012, -0.10, 1, 1, 1), {
-          uvRect: [u0, v0, uw, vh],
-          flags: [0, 1, 1, 0],
-        });
+        drawSceneMesh(
+          meshRug, propsTexInfo, fillModelMat(scratchModel, -0.78, 0.012, -0.10),
+          rugRect.x / pw, rugRect.y / ph, rugRect.w / pw, rugRect.h / ph,
+          -1, 0, 0, 0,
+          1, 1, 1, 1, 1, 1, 1, 0,
+          0, 1, 1, 0
+        );
       }
 
       // 3c) 右侧抬高迷你小蟹专属暖黑曜石双层石台与立体阶梯（左沿 +1.99，最左台阶 +1.65，与蓝鲸留足清晰间距）
-      drawSceneMesh(meshMiniPlat, stoneTexInfo, modelMat(2.86, 0.0, -0.14, 1, 1, 1), {
-        uvBounds: [0, 0, 2, 2],
-        tint: [0.96, 0.88, 0.80, 1],
-        flags: [0, 0.65, 1, 0],
-      });
-      drawSceneMesh(meshStepUpper, stoneTexInfo, modelMat(1.90, 0.0, -0.04, 1, 1, 1), {
-        uvBounds: [0, 0, 1, 1],
-        tint: [0.92, 0.84, 0.76, 1],
-        flags: [0, 0.5, 1, 0],
-      });
-      drawSceneMesh(meshStepLower, stoneTexInfo, modelMat(1.73, 0.0, 0.0, 1, 1, 1), {
-        uvBounds: [0, 0, 1, 1],
-        tint: [0.88, 0.80, 0.72, 1],
-        flags: [0, 0.5, 1, 0],
-      });
+      drawSceneMesh(
+        meshMiniPlat, stoneTexInfo, fillModelMat(scratchModel, 2.86, 0.0, -0.14),
+        0, 0, 1, 1, 0, 0, 2, 2,
+        0.96, 0.88, 0.80, 1, 1, 1, 1, 0,
+        0, 0.65, 1, 0
+      );
+      drawSceneMesh(
+        meshStepUpper, stoneTexInfo, fillModelMat(scratchModel, 1.90, 0.0, -0.04),
+        0, 0, 1, 1, 0, 0, 1, 1,
+        0.92, 0.84, 0.76, 1, 1, 1, 1, 0,
+        0, 0.5, 1, 0
+      );
+      drawSceneMesh(
+        meshStepLower, stoneTexInfo, fillModelMat(scratchModel, 1.73, 0.0, 0.0),
+        0, 0, 1, 1, 0, 0, 1, 1,
+        0.88, 0.80, 0.72, 1, 1, 1, 1, 0,
+        0, 0.5, 1, 0
+      );
 
-      // 3d) 极繁生活感像素摆件立牌（全 gl.NEAREST + Rim Light + 动态暖发光；外部壁炉墙已载入时自动跳过 hearth 避免重叠）
+      // 3d) 中后景像素摆件立牌（按 Z 轴从远到近排序 + depthMask(false) 杜绝热茶蒸汽与半透明边缘误遮挡背景）
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const pw = propsTexInfo.w || 256;
-      const ph = propsTexInfo.h || 256;
-      for (let i = 0; i < TAVERN_PROPS_LAYOUT.length; i++) {
-        const item = TAVERN_PROPS_LAYOUT[i];
-        if (item.skipWithExternalWall && atlasLoadedFlags.wall) continue;
-        const rect = activeRects[item.key];
-        if (!rect) continue;
-        const rawAspect = rect.w / Math.max(1, rect.h);
-        const aspect = item.wScale && rawAspect < 1.35 ? rawAspect * item.wScale : Math.min(rawAspect, 3.2);
-        const w = item.h * aspect;
-        const swayZ = item.sway && !reduced ? Math.sin(timeSec * 1.4 + i) * item.sway : 0;
-        const m = modelMat(item.x, item.y, item.z, w, item.h, 1, 0, swayZ);
-        const mesh = item.anchorY === 0 ? meshUnitQuadTop : meshUnitQuadBot;
-        const u0 = rect.x / pw;
-        const v0 = rect.y / ph;
-        const uw = rect.w / pw;
-        const vh = rect.h / ph;
-        const emBoost = (item.emissive || 0) * (rect.emissive !== false ? 1 : 0.4) * (lightMode > 0.5 ? 0.55 : 0.92);
-        drawSceneMesh(mesh, propsTexInfo, m, {
-          uvRect: [u0, v0, uw, vh],
-          emissive: [item.emCol[0], item.emCol[1], item.emCol[2], emBoost],
-          flags: [1, 0, 1, item.rim || 0.45],
-        });
-      }
+      gl.depthMask(false);
+      drawPropIndices(BG_PROP_INDICES, pw, ph, timeSec, lightMode, reduced);
 
       // 3e) 贴地 Contact AO 软阴影 + 阵营地板光环（半透明不写深度）
-      gl.depthMask(false);
-      gl.useProgram(progFx);
-      gl.uniformMatrix4fv(uFx.uViewProj, false, vp);
+      useProg(progFx);
+      gl.uniformMatrix4fv(uFx.uViewProj, false, vpMat);
 
       // 普通混合绘 Contact AO 地面阴影
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      const aoA = lightMode > 0.5 ? 0.24 : 0.58;
       for (let i = 0; i < 5; i++) {
         const sp = SLOT_WORLD_POS[i];
         const shScale = i === 4 ? 1.32 : 1.02;
-        drawFxMesh(meshFxFloor, modelMat(sp.x, sp.y + 0.016, sp.z, shScale, 1, shScale * 0.68), [0.02, 0.02, 0.05, lightMode > 0.5 ? 0.24 : 0.58], [1.0, timeSec, 1.8, 0.0]);
+        drawFxMesh(
+          meshFxFloor, fillModelMat(scratchModel, sp.x, sp.y + 0.016, sp.z, shScale, 1, shScale * 0.68),
+          0.02, 0.02, 0.05, aoA,
+          1.0, timeSec, 1.8, 0.0
+        );
       }
 
       // Additive 混合绘地板阵营池光、常驻锐利双环魔法光池与点亮瞬间魔法涟漪
@@ -1635,47 +1889,65 @@ void main() {
         if (info.light > 0.02) {
           const rad = (i === 4 ? 1.48 : 1.28) + info.light * 0.20;
           const a = info.light * (lightMode > 0.5 ? 0.22 : 0.38);
-          drawFxMesh(meshFxFloor, modelMat(sp.x, sp.y + 0.020, sp.z, rad, 1, rad * 0.78), [sp.col[0], sp.col[1], sp.col[2], a], [1.0, timeSec, 1.9, 0.45]);
+          drawFxMesh(
+            meshFxFloor, fillModelMat(scratchModel, sp.x, sp.y + 0.020, sp.z, rad, 1, rad * 0.78),
+            sp.col[0], sp.col[1], sp.col[2], a,
+            1.0, timeSec, 1.9, 0.45
+          );
           const ringPulse = 0.95 + 0.05 * Math.sin(timeSec * 3.0 + i * 1.3);
           const ringRad = (i === 4 ? 1.44 : 1.22) * ringPulse;
           const rippleYield = info.rippleProg > 0 && info.rippleProg < 1 ? 0.55 + info.rippleProg * 0.45 : 1.0;
           const ringA = info.light * rippleYield * (lightMode > 0.5 ? 0.20 : 0.48);
-          drawFxMesh(meshFxFloor, modelMat(sp.x, sp.y + 0.022, sp.z, ringRad, 1, ringRad * 0.78), [sp.colHi[0], sp.colHi[1], sp.colHi[2], ringA], [2.0, timeSec, 0.78, 0.72]);
+          drawFxMesh(
+            meshFxFloor, fillModelMat(scratchModel, sp.x, sp.y + 0.022, sp.z, ringRad, 1, ringRad * 0.78),
+            sp.colHi[0], sp.colHi[1], sp.colHi[2], ringA,
+            2.0, timeSec, 0.78, 0.72
+          );
         }
         if (info.rippleProg > 0 && info.rippleProg < 1) {
           const rp = info.rippleProg;
           const scale = (i === 4 ? 1.58 : 1.44) * (0.45 + rp * 0.95);
           const alpha = (1.0 - rp) * 0.74;
-          drawFxMesh(meshFxFloor, modelMat(sp.x, sp.y + 0.025, sp.z, scale, 1, scale * 0.82), [sp.colHi[0], sp.colHi[1], sp.colHi[2], alpha], [2.0, timeSec, 0.35 + rp * 0.55, 0.78]);
+          drawFxMesh(
+            meshFxFloor, fillModelMat(scratchModel, sp.x, sp.y + 0.025, sp.z, scale, 1, scale * 0.82),
+            sp.colHi[0], sp.colHi[1], sp.colHi[2], alpha,
+            2.0, timeSec, 0.35 + rp * 0.55, 0.78
+          );
         }
       }
 
-      // 3f) 5 大桌宠 3D 像素立牌（flags[0]=2 原色护色管线，点亮纯正饱满绝不泛白，休息沉入冷靛蓝暗影）
+      // 3f) 5 大桌宠 3D 像素立牌（flags[0]=2 原色护色管线，写深度令身后体积光柱被角色自然遮挡）
       gl.depthMask(true);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(progScene);
-      gl.uniformMatrix4fv(uScene.uViewProj, false, vp);
+      useProg(progScene);
 
+      const mainUw = SPR_MAIN_W / SPR_W;
+      const mainVh = SPR_MAIN_H / SPR_H;
       for (let i = 0; i < 4; i++) {
         const sp = SLOT_WORLD_POS[i];
-        const info = slotInfos[i] || { light: 0, cnt: 0, jumpWorld: 0, isHov: false, farewell: false };
+        const info = slotInfos[i] || FALLBACK_SLOT_INFO;
         const dim = info.cnt === 0 && !info.isHov && !info.farewell ? 0.38 : info.cnt > 0 ? 1.0 : 0.82;
-        const m = modelMat(sp.x, sp.y + (info.jumpWorld || 0) - 0.21, sp.z, 1.68, 1.54, 1, curYaw * 0.35, 0);
-        const u0 = (i * SPR_MAIN_W) / SPR_W;
-        const uw = SPR_MAIN_W / SPR_W;
-        const vh = SPR_MAIN_H / SPR_H;
+        fillModelMat(scratchModel, sp.x, sp.y + (info.jumpWorld || 0) - 0.21, sp.z, 1.68, 1.54, 1, curYaw * 0.35, 0);
         const fireEm = info.pose === 'dragonFlame' || info.pose === 'whaleSpout' ? 0.32 : 0.0;
-        drawSceneMesh(meshUnitQuadBot, spriteTexInfo, m, {
-          uvRect: [u0, 0, uw, vh],
-          emissive: [sp.colHi[0], sp.colHi[1], sp.colHi[2], fireEm],
-          flags: [2, 0, dim, 0.62 + info.light * 0.32],
-        });
+        drawSceneMesh(
+          meshUnitQuadBot, spriteTexInfo, scratchModel,
+          (i * SPR_MAIN_W) / SPR_W, 0, mainUw, mainVh,
+          -1, 0, 0, 0,
+          1, 1, 1, 1,
+          sp.colHi[0], sp.colHi[1], sp.colHi[2], fireEm,
+          2, 0, dim, 0.62 + info.light * 0.32
+        );
       }
 
       // 第 5 站位：抬高暖黑曜石苔藓石台上的 3 只迷你小蟹立体站位！
       const spM = SLOT_WORLD_POS[4];
-      const infoM = slotInfos[4] || { light: 0, cnt: 0, cheering: false, cheerProg: 0, isHov: false, farewell: false };
+      const infoM = slotInfos[4] || FALLBACK_SLOT_INFO;
       const dimM = infoM.cnt === 0 && !infoM.isHov && !infoM.farewell ? 0.40 : infoM.cnt > 0 ? 1.0 : 0.82;
+      const miniUw = SPR_MINI_W / SPR_W;
+      const miniVh = SPR_MINI_H / SPR_H;
+      const miniV0 = 48 / SPR_H;
+      const miniEm = infoM.cheering ? 0.24 : 0.0;
+      const miniRim = 0.62 + infoM.light * 0.32;
       for (let mIdx = 0; mIdx < 3; mIdx++) {
         const mo = MINI_OFFSETS[mIdx];
         const activeLift = mIdx === 2 && infoM.cnt > 0 ? 0.18 : 0;
@@ -1684,37 +1956,40 @@ void main() {
           : infoM.cnt > 0 && !reduced
             ? Math.max(0, Math.sin(timeSec * 2.6 + mo.phase * 1.7)) * 0.05
             : 0;
-        const mMat = modelMat(spM.x + mo.dx, spM.y + activeLift + jumpY - 0.105, spM.z + mo.dz, 0.64, 0.64, 1, curYaw * 0.35, 0);
-        const u0 = (mIdx * SPR_MINI_W) / SPR_W;
-        const v0 = 48 / SPR_H;
-        drawSceneMesh(meshUnitQuadBot, spriteTexInfo, mMat, {
-          uvRect: [u0, v0, SPR_MINI_W / SPR_W, SPR_MINI_H / SPR_H],
-          emissive: [spM.colHi[0], spM.colHi[1], spM.colHi[2], infoM.cheering ? 0.24 : 0.0],
-          flags: [2, 0, dimM, 0.62 + infoM.light * 0.32],
-        });
+        fillModelMat(scratchModel, spM.x + mo.dx, spM.y + activeLift + jumpY - 0.105, spM.z + mo.dz, 0.64, 0.64, 1, curYaw * 0.35, 0);
+        drawSceneMesh(
+          meshUnitQuadBot, spriteTexInfo, scratchModel,
+          (mIdx * SPR_MINI_W) / SPR_W, miniV0, miniUw, miniVh,
+          -1, 0, 0, 0,
+          1, 1, 1, 1,
+          spM.colHi[0], spM.colHi[1], spM.colHi[2], miniEm,
+          2, 0, dimM, miniRim
+        );
       }
 
-      // 3g) 体积丁达尔光柱（冷月斜射窗光 + 5 束可开关真 3D 阵营体积光柱）+ 3D 金粉星尘与壁炉火星
+      // 前景吊灯与左右景深立柱（后于角色绘出，depthMask(false) 保证半透明边缘无遮挡）
       gl.depthMask(false);
+      drawPropIndices(FG_PROP_INDICES, pw, ph, timeSec, lightMode, reduced);
+
+      // 3g) 体积丁达尔光柱（冷月斜射窗光 + 5 束可开关真 3D 阵营体积光柱）+ 3D 金粉星尘与壁炉火星
       gl.blendFunc(gl.ONE, gl.ONE);
-      gl.useProgram(progFx);
-      gl.uniformMatrix4fv(uFx.uViewProj, false, vp);
+      useProg(progFx);
 
       // 左右哥特拱窗斜射冷月丁达尔光束（塑造冷暖强对比）
       const moonA = lightMode > 0.5 ? 0.08 : 0.20;
-      drawFxMesh(meshFxCard, modelMat(-2.30, 1.58, -2.98, 1.85, 2.95, 1, 0, -0.26), [0.28, 0.54, 1.0, moonA], [0.0, timeSec, 0, 0.74]);
-      drawFxMesh(meshFxCard, modelMat(2.30, 1.58, -2.98, 1.85, 2.95, 1, 0, 0.26), [0.28, 0.54, 1.0, moonA], [0.0, timeSec, 0, 0.74]);
+      drawFxMesh(meshFxCard, fillModelMat(scratchModel, -2.30, 1.58, -2.98, 1.85, 2.95, 1, 0, -0.26), 0.28, 0.54, 1.0, moonA, 0.0, timeSec, 0, 0.74);
+      drawFxMesh(meshFxCard, fillModelMat(scratchModel, 2.30, 1.58, -2.98, 1.85, 2.95, 1, 0, 0.26), 0.28, 0.54, 1.0, moonA, 0.0, timeSec, 0, 0.74);
 
       // 居中壁炉动态炽烈暖光晕与升腾火星粒子（精准落于后墙大壁炉膛口，零重叠穿帮）
       const hearthZ = atlasLoadedFlags.wall ? -3.26 : -2.62;
       const hearthY = atlasLoadedFlags.wall ? 0.64 : 0.46;
       const hGlowA = (lightMode > 0.5 ? 0.20 : 0.58) * (0.85 + 0.15 * Math.sin(timeSec * 9.2));
-      drawFxMesh(meshFxCard, modelMat(-0.02, hearthY, hearthZ, 1.46, 1.10, 1), [1.0, 0.48, 0.12, hGlowA], [1.0, timeSec, 1.72, 1.46]);
+      drawFxMesh(meshFxCard, fillModelMat(scratchModel, -0.02, hearthY, hearthZ, 1.46, 1.10, 1), 1.0, 0.48, 0.12, hGlowA, 1.0, timeSec, 1.72, 1.46);
       for (let e = 0; e < 9; e++) {
         const ep = ((timeSec * (0.38 + (e % 4) * 0.08) + e * 0.19) % 1.0);
         const ex = -0.02 + Math.sin(timeSec * 3.1 + e * 2.1) * (0.18 + ep * 0.16) + ((e % 3) - 1) * 0.14;
         const ey = 0.26 + ep * 0.96;
-        drawFxMesh(meshFxCard, modelMat(ex, ey, hearthZ + 0.06, 0.055, 0.055, 1), [1.0, 0.74 - ep * 0.36, 0.20, (1.0 - ep) * 0.98], [3.0, timeSec, 0, 1.55]);
+        drawFxMesh(meshFxCard, fillModelMat(scratchModel, ex, ey, hearthZ + 0.06, 0.055, 0.055, 1), 1.0, 0.74 - ep * 0.36, 0.20, (1.0 - ep) * 0.98, 3.0, timeSec, 0, 1.55);
       }
 
       // 精准联动美术图集各摆件发光核 (glowX, glowY) 的 3D 柔暖/荧光 Bloom 呼吸光晕
@@ -1732,7 +2007,7 @@ void main() {
         const pulse = 0.84 + 0.16 * Math.sin(timeSec * 4.2 + i * 1.7);
         const haloSz = Math.min(1.02, Math.max(0.42, item.h * 0.54));
         const haloA = (lightMode > 0.5 ? 0.13 : 0.34) * pulse;
-        drawFxMesh(meshFxCard, modelMat(gx, gy, item.z + 0.05, haloSz, haloSz, 1), [item.emCol[0], item.emCol[1], item.emCol[2], haloA], [1.0, timeSec, 2.0, 1.28]);
+        drawFxMesh(meshFxCard, fillModelMat(scratchModel, gx, gy, item.z + 0.05, haloSz, haloSz, 1), item.emCol[0], item.emCol[1], item.emCol[2], haloA, 1.0, timeSec, 2.0, 1.28);
       }
 
       // 5 束可开关真 3D 交叉锥形体积光柱（略偏后置 z - 0.10 令高饱和光柱从主角头顶与身后划破暗夜，绝不糊白精灵面部！）
@@ -1741,9 +2016,9 @@ void main() {
         const info = slotInfos[i];
         if (!info || info.light <= 0.02) continue;
         const beamA = info.light * (lightMode > 0.5 ? 0.15 : 0.36);
-        drawFxMesh(meshBeamCone, modelMat(sp.x, sp.y, sp.z - 0.10, 1, 1, 1), [sp.col[0], sp.col[1], sp.col[2], beamA], [0.0, timeSec, 1.0, 0.62]);
+        drawFxMesh(meshBeamCone, fillModelMat(scratchModel, sp.x, sp.y, sp.z - 0.10), sp.col[0], sp.col[1], sp.col[2], beamA, 0.0, timeSec, 1.0, 0.62);
         // 顶梁发光灯芯（高 Emissive 进 Bloom）
-        drawFxMesh(meshFxCard, modelMat(sp.x, sp.y + 2.95, sp.z - 0.08, 0.40, 0.23, 1), [sp.colHi[0], sp.colHi[1], sp.colHi[2], info.light * 0.94], [1.0, timeSec, 1.35, 1.44]);
+        drawFxMesh(meshFxCard, fillModelMat(scratchModel, sp.x, sp.y + 2.95, sp.z - 0.08, 0.40, 0.23, 1), sp.colHi[0], sp.colHi[1], sp.colHi[2], info.light * 0.94, 1.0, timeSec, 1.35, 1.44);
         // 槽位上升 3D 像素金粉星尘
         for (let k = 0; k < 6; k++) {
           const prog = ((timeSec * (0.18 + (k % 3) * 0.07) + k * 0.17 + i * 0.11) % 1.0);
@@ -1753,7 +2028,7 @@ void main() {
           const my = sp.y + 0.24 + prog * 2.40;
           const mz = sp.z - 0.08 + Math.sin(ang) * rad * 0.6;
           const tw = (0.45 + 0.55 * Math.sin(timeSec * 4.2 + k * 1.9)) * Math.sin(prog * Math.PI) * info.light;
-          drawFxMesh(meshFxCard, modelMat(mx, my, mz, 0.065, 0.065, 1), [sp.colHi[0], sp.colHi[1], sp.colHi[2], tw * 0.92], [3.0, timeSec, 0, 1.32]);
+          drawFxMesh(meshFxCard, fillModelMat(scratchModel, mx, my, mz, 0.065, 0.065, 1), sp.colHi[0], sp.colHi[1], sp.colHi[2], tw * 0.92, 3.0, timeSec, 0, 1.32);
         }
         // 点亮瞬间 3D 爆发星尘
         if (info.cheerProg > 0 && info.cheerProg < 0.72) {
@@ -1763,22 +2038,22 @@ void main() {
             const bx = sp.x + Math.cos(ba) * (0.16 + bp * 0.68);
             const by = sp.y + 0.38 + bp * (0.85 + (b % 3) * 0.35);
             const bz = sp.z - 0.04 + Math.sin(ba) * (0.14 + bp * 0.44);
-            drawFxMesh(meshFxCard, modelMat(bx, by, bz, 0.078, 0.078, 1), [sp.colHi[0], sp.colHi[1], sp.colHi[2], (1.0 - bp) * 0.94], [3.0, timeSec, 0, 1.42]);
+            drawFxMesh(meshFxCard, fillModelMat(scratchModel, bx, by, bz, 0.078, 0.078, 1), sp.colHi[0], sp.colHi[1], sp.colHi[2], (1.0 - bp) * 0.94, 3.0, timeSec, 0, 1.42);
           }
         }
       }
 
       // 空间漫游暖金浮尘 & 前景散景光斑（进入前景 Tilt-Shift 景深虚化）
+      const dustBaseA = lightMode > 0.5 ? 0.30 : 0.48;
       for (let i = 0; i < dustMotes.length; i++) {
         const d = dustMotes[i];
         const yOff = reduced ? 0 : ((timeSec * d.spd + d.ph) % 2.8);
         const py = 0.25 + ((d.y + yOff) % 2.8);
         const px = d.x + Math.sin(timeSec * 0.7 + d.ph) * 0.14;
         const tw = 0.45 + 0.55 * Math.sin(timeSec * 2.1 + d.ph);
-        const col = d.warm ? [1.0, 0.78, 0.38] : [0.56, 0.78, 1.0];
-        const a = tw * (lightMode > 0.5 ? 0.30 : 0.48);
+        const a = tw * dustBaseA;
         const mode = i < 10 ? 1.0 : 3.0;
-        drawFxMesh(meshFxCard, modelMat(px, py, d.z, d.size, d.size, 1), [col[0], col[1], col[2], a], [mode, timeSec, 1.6, 1.15]);
+        drawFxMesh(meshFxCard, fillModelMat(scratchModel, px, py, d.z, d.size, d.size, 1), d.warm ? 1.0 : 0.56, 0.78, d.warm ? 0.38 : 1.0, a, mode, timeSec, 1.6, 1.15);
       }
 
       gl.disable(gl.BLEND);
@@ -1788,23 +2063,27 @@ void main() {
       runBlurPass(emissiveTex, bloomFboA, bloomTexA, bloomFboB, bloomTexB, bloomW, bloomH, 1.15);
       runBlurPass(bloomTexB, bloomFboA, bloomTexA, bloomFboB, bloomTexB, bloomW, bloomH, 2.05);
 
-      // 5. Pass 3: 1/2 分辨率移轴景深模糊缓冲
+      // 5. Pass 3: 1/2 分辨率移轴景深模糊缓冲（模糊采样临时切换 GL_LINEAR 匹配双线性高斯核，结束后恢复 GL_NEAREST 保主画面像素锐利）
+      bindTex0(sceneTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       runBlurPass(sceneTex, blurFboA, blurTexA, blurFboB, blurTexB, blurW, blurH, 1.45);
+      bindTex0(sceneTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
       // 6. Pass 4: 最终电影级合成（Tilt-Shift 移轴景深 + Bloom + ACES Filmic + S-Curve + 暗角）
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, fbW, fbH);
-      gl.useProgram(progComp);
-      gl.bindVertexArray(emptyVao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-      gl.uniform1i(uComp.uScene, 0);
+      useProg(progComp);
+      bindVao(emptyVao);
+      bindTex0(sceneTex);
+      activeTexUnit = 1;
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, blurTexB);
-      gl.uniform1i(uComp.uBlur, 1);
+      activeTexUnit = 2;
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, bloomTexB);
-      gl.uniform1i(uComp.uBloom, 2);
       const bloomStr = lightMode > 0.5 ? 0.34 : 0.65;
       const dofStr = lightMode > 0.5 ? 0.50 : 0.66;
       const vigStr = lightMode > 0.5 ? 0.24 : 0.74;
@@ -1828,8 +2107,8 @@ void main() {
       let bestScore = Infinity;
       for (let i = 0; i < SLOT_WORLD_POS.length; i++) {
         const sp = SLOT_WORLD_POS[i];
-        const center = projectToNdc(lastVp, sp.x, sp.y + 0.58, sp.z);
-        const edge = projectToNdc(lastVp, sp.x + sp.hitR, sp.y + 0.58, sp.z);
+        const center = projectToNdc(vpMat, sp.x, sp.y + 0.58, sp.z);
+        const edge = projectToNdc(vpMat, sp.x + sp.hitR, sp.y + 0.58, sp.z);
         if (!center || !edge) continue;
         const radX = Math.max(0.14, Math.abs(edge.nx - center.nx));
         const radY = radX * 1.95;
@@ -1847,33 +2126,19 @@ void main() {
       return best;
     };
 
-    function cleanupAll() {
-      try { destroyFbos(); } catch {}
-      try { for (const t of allTextures) gl.deleteTexture(t); } catch {}
-      try { for (const b of allBuffers) gl.deleteBuffer(b); } catch {}
-      try { for (const v of allVaos) gl.deleteVertexArray(v); } catch {}
-      try { for (const p of allPrograms) gl.deleteProgram(p); } catch {}
-      try { for (const s of allShaders) gl.deleteShader(s); } catch {}
-      try { for (const f of allFbos) gl.deleteFramebuffer(f); } catch {}
-      try { for (const r of allRbos) gl.deleteRenderbuffer(r); } catch {}
-      allTextures.length = 0;
-      allBuffers.length = 0;
-      allVaos.length = 0;
-      allPrograms.length = 0;
-      allShaders.length = 0;
-      allFbos.length = 0;
-      allRbos.length = 0;
-    }
-
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      if (stageRo) {
+        try { stageRo.disconnect(); } catch {}
+        stageRo = null;
+      }
+      if (win && typeof win.removeEventListener === 'function') {
+        win.removeEventListener('resize', onWinResize);
+      }
       canvas.removeEventListener?.('webglcontextlost', onCtxLost, false);
       canvas.removeEventListener?.('webglcontextrestored', onCtxRestored, false);
-      for (const img of pendingImages) {
-        try { img.onload = null; img.onerror = null; } catch {}
-      }
-      pendingImages.length = 0;
+      clearPendingImages();
       cleanupAll();
       if (spriteCanvas) {
         spriteCanvas.width = 0;
@@ -1889,7 +2154,7 @@ void main() {
 
     return {
       render,
-      resize,
+      resize: () => resize(true),
       setPointer,
       pickSlot,
       isContextLost: () => contextLost,

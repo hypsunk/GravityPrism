@@ -142,9 +142,27 @@ export function camelToUpperSnake(str) {
     .toUpperCase();
 }
 
+const API_PROVIDER_ENUM = Object.freeze({
+  3: 'API_PROVIDER_GOOGLE_VERTEX',
+  24: 'API_PROVIDER_GOOGLE_GEMINI',
+  26: 'API_PROVIDER_ANTHROPIC_VERTEX',
+  30: 'API_PROVIDER_GOOGLE_EVERGREEN',
+  31: 'API_PROVIDER_OPENAI_VERTEX',
+  32: 'API_PROVIDER_OPENAI_RESPONSES_VERTEX',
+});
+
 export function normalizeApiProvider(provider, meta = {}) {
-  if (typeof provider === 'string' && /GOOGLE_GEMINI|OPENAI|ANTHROPIC/i.test(provider)) {
+  if (typeof provider === 'string' && /GOOGLE_GEMINI|GOOGLE_VERTEX|GOOGLE_EVERGREEN|OPENAI|ANTHROPIC/i.test(provider)) {
     return provider;
+  }
+  const pNum =
+    typeof provider === 'bigint'
+      ? Number(provider)
+      : typeof provider === 'number' || (typeof provider === 'string' && /^\d+$/.test(provider.trim()))
+        ? Number(provider)
+        : NaN;
+  if (Number.isInteger(pNum) && API_PROVIDER_ENUM[pNum]) {
+    return API_PROVIDER_ENUM[pNum];
   }
   const hint = `${meta.modelDisplayName || ''} ${meta.responseModel || ''} ${meta.responseModelFull || ''}`.toLowerCase();
   const custom = meta.customMetadata && typeof meta.customMetadata === 'object' ? meta.customMetadata : {};
@@ -154,7 +172,7 @@ export function normalizeApiProvider(provider, meta = {}) {
   if (/\bgpt\b|openai|\bo[134]\b/.test(hint)) {
     return 'API_PROVIDER_OPENAI';
   }
-  if (/\bgemini\b|neon|carbon|argon|hydrogen|orchestrator/.test(hint) || Number(provider) === 24) {
+  if (/\bgemini\b|neon|carbon|argon|hydrogen|orchestrator/.test(hint)) {
     return 'API_PROVIDER_GOOGLE_GEMINI';
   }
   return typeof provider === 'string' ? provider : '';
@@ -497,6 +515,8 @@ export function normalizeRendererTrajectory(raw, cascadeId, modelLabelMap = null
 
   const numSteps = Number(raw?.numTotalSteps);
   const numGm = Number(raw?.numTotalGeneratorMetadata);
+  const normalizedNumGm =
+    Number.isSafeInteger(numGm) && numGm > rawGms.length ? numGm : generatorMetadata.length;
   const contextWindowUsage = normalizeContextWindowUsage(raw?.contextWindowUsage ?? traj?.contextWindowUsage);
   const compactedAtStepIndices = normalizeCompactedIndices(
     raw?.compactedAtStepIndices ?? raw?.compactionInfo ?? traj?.compactedAtStepIndices ?? traj?.compactionInfo
@@ -504,7 +524,7 @@ export function normalizeRendererTrajectory(raw, cascadeId, modelLabelMap = null
   return {
     status,
     numTotalSteps: Number.isSafeInteger(numSteps) && numSteps >= 0 ? numSteps : steps.length,
-    numTotalGeneratorMetadata: Number.isSafeInteger(numGm) && numGm >= 0 ? numGm : generatorMetadata.length,
+    numTotalGeneratorMetadata: normalizedNumGm,
     ...(contextWindowUsage ? { contextWindowUsage } : {}),
     ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}),
     trajectory: {
@@ -567,7 +587,10 @@ export function buildRendererRpcExpression(method, body = {}) {
     const clearCachedLs = () => clearCachedRef('__agPrismLsRef');
     const saveCachedLs = (v) => saveCachedRef('__agPrismLsRef', v);
     const saveCachedStore = (st) => saveCachedRef('__agPrismStoreRef', st);
-    const saveCachedAgentMgr = (mgr) => saveCachedRef('__agPrismAgentMgrRef', mgr);
+    const saveCachedAgentMgr = (mgr) => {
+      if (g) { try { delete g.__agPrismAgentMgrMissAt; } catch {} }
+      saveCachedRef('__agPrismAgentMgrRef', mgr);
+    };
     let usedCache = false;
     const findLs = (forceRescan = false) => {
       if (!forceRescan) {
@@ -587,9 +610,10 @@ export function buildRendererRpcExpression(method, body = {}) {
       if (!fk || !root[fk]) return null;
       const q = [root[fk]];
       const seen = new Set();
+      let qi = 0;
       let visited = 0;
-      while (q.length && visited < 4000) {
-        const f = q.shift();
+      while (qi < q.length && visited < 4000) {
+        const f = q[qi++];
         if (!f || seen.has(f)) continue;
         seen.add(f);
         visited += 1;
@@ -720,7 +744,18 @@ export function buildRendererRpcExpression(method, body = {}) {
         const cached = readCachedRef('__agPrismAgentMgrRef');
         if (isAgentMgr(cached)) return cached;
         if (g && g.__agPrismAgentMgrRef) clearCachedRef('__agPrismAgentMgrRef');
+        if (g && typeof g.__agPrismAgentMgrMissAt === 'number' && Date.now() - g.__agPrismAgentMgrMissAt < 5000) {
+          return null;
+        }
       } catch {}
+      const markMiss = () => {
+        if (!g) return;
+        try {
+          Object.defineProperty(g, '__agPrismAgentMgrMissAt', { value: Date.now(), configurable: true, writable: true, enumerable: false });
+        } catch {
+          try { g.__agPrismAgentMgrMissAt = Date.now(); } catch {}
+        }
+      };
       try {
         if (typeof document !== 'undefined' && document && typeof document.querySelectorAll === 'function') {
           const anchors = document.querySelectorAll('[data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="new-conversation-button"]');
@@ -743,14 +778,15 @@ export function buildRendererRpcExpression(method, body = {}) {
           }
         }
         const root = (typeof document !== 'undefined' && document && (document.getElementById('root') || document.body)) || null;
-        if (!root) return null;
+        if (!root) { markMiss(); return null; }
         const fk = Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
-        if (!fk || !root[fk]) return null;
+        if (!fk || !root[fk]) { markMiss(); return null; }
         const q = [root[fk]];
         const seen = new Set();
+        let qi = 0;
         let visited = 0;
-        while (q.length && visited < 4000) {
-          const f = q.shift();
+        while (qi < q.length && visited < 4000) {
+          const f = q[qi++];
           if (!f || seen.has(f)) continue;
           seen.add(f);
           visited += 1;
@@ -763,6 +799,7 @@ export function buildRendererRpcExpression(method, body = {}) {
           if (f.sibling) q.push(f.sibling);
         }
       } catch {}
+      markMiss();
       return null;
     };
     const projectContextWindowUsage = (cwu) => {
@@ -877,10 +914,17 @@ export function buildRendererRpcExpression(method, body = {}) {
             } catch {}
             return true;
           };
-          const nodes = typeof document.querySelectorAll === 'function'
-            ? document.querySelectorAll(busySel)
-            : (typeof document.querySelector === 'function' && document.querySelector(busySel) ? [document.querySelector(busySel)] : []);
-          const list = nodes && nodes.length ? nodes : (typeof document.querySelector === 'function' && document.querySelector(busySel) ? [document.querySelector(busySel)] : []);
+          const nodes = typeof document.querySelectorAll === 'function' ? document.querySelectorAll(busySel) : null;
+          let list = nodes;
+          if (!list || !list.length) {
+            const isNativeNodeList = typeof NodeList === 'function' && nodes instanceof NodeList;
+            if (!isNativeNodeList && typeof document.querySelector === 'function') {
+              const one = document.querySelector(busySel);
+              list = one ? [one] : [];
+            } else {
+              list = [];
+            }
+          }
           for (let i = 0; i < list.length; i += 1) {
             if (isVis(list[i])) {
               domBusy = true;
@@ -1221,14 +1265,19 @@ export function buildRendererRpcExpression(method, body = {}) {
         };
         const projectSummariesMap = (sums) => {
           const out = Object.create(null);
-          const keys = Object.keys(sums)
-            .filter((k) => guidRe.test(k) && sums[k] && typeof sums[k] === 'object')
-            .sort((a, b) => tsSec(sums[b] && sums[b].lastModifiedTime) - tsSec(sums[a] && sums[a].lastModifiedTime))
-            .slice(0, maxEntries);
-          for (let i = 0; i < keys.length; i += 1) {
-            const k = keys[i];
+          const ranked = [];
+          const rawKeys = Object.keys(sums);
+          for (let i = 0; i < rawKeys.length; i += 1) {
+            const k = rawKeys[i];
             const v = sums[k];
-            out[k.toLowerCase()] = projectSummaryEntry(v);
+            if (guidRe.test(k) && v && typeof v === 'object') {
+              ranked.push({ k, v, s: tsSec(v.lastModifiedTime) });
+            }
+          }
+          ranked.sort((a, b) => b.s - a.s);
+          const lim = Math.min(ranked.length, maxEntries);
+          for (let i = 0; i < lim; i += 1) {
+            out[ranked[i].k.toLowerCase()] = projectSummaryEntry(ranked[i].v);
           }
           return out;
         };
@@ -1300,13 +1349,14 @@ export function buildRendererRpcExpression(method, body = {}) {
         }
         if (typeof activeLs.searchConversations === 'function') {
           const r = await activeLs.searchConversations({ query: '' });
-          const rawList = Array.isArray(r && r.results) ? r.results.slice() : [];
-          rawList.sort((a, b) => tsSec(b && b.lastModifiedTime) - tsSec(a && a.lastModifiedTime));
-          const list = rawList.slice(0, maxEntries);
+          const rawList = Array.isArray(r && r.results) ? r.results : [];
+          const ranked = rawList.map((it) => ({ it, s: tsSec(it && it.lastModifiedTime) }));
+          ranked.sort((a, b) => b.s - a.s);
+          const list = ranked.slice(0, maxEntries);
           return {
             ok: true,
             data: withExtra({
-              results: list.map((it) => ({
+              results: list.map(({ it }) => ({
                 cascadeId: it && it.cascadeId,
                 title: it && it.title,
                 workspaceName: it && it.workspaceName,
@@ -1413,7 +1463,7 @@ export function buildRendererRpcExpression(method, body = {}) {
                 responseOutputTokens: numStr(u.responseOutputTokens),
                 cacheWriteTokens: numStr(u.cacheWriteTokens),
                 cacheReadTokens: numStr(u.cacheReadTokens),
-                apiProvider: u.apiProvider,
+                apiProvider: typeof u.apiProvider === 'bigint' ? Number(u.apiProvider) : u.apiProvider,
                 messageId: typeof u.messageId === 'string' ? u.messageId : undefined,
                 responseId: typeof u.responseId === 'string' ? u.responseId : undefined,
               },
@@ -1450,12 +1500,14 @@ export function buildRendererRpcExpression(method, body = {}) {
         const compactedAtStepIndices =
           (liveState && liveState.compactedAtStepIndices) ||
           projectCompactedIndices((t && (t.compactedAtStepIndices || t.compactionInfo)) || traj.compactedAtStepIndices || traj.compactionInfo);
+        const rawTotalGm = numVal(t && t.numTotalGeneratorMetadata);
+        const totalGm = rawTotalGm !== undefined && rawTotalGm > rawGms.length ? rawTotalGm : gms.length;
         return {
           ok: true,
           data: {
             status: typeof (t && t.status) === 'bigint' ? Number(t.status) : (t && t.status),
             numTotalSteps: numVal(t && t.numTotalSteps),
-            numTotalGeneratorMetadata: numVal(t && t.numTotalGeneratorMetadata),
+            numTotalGeneratorMetadata: totalGm,
             ...(contextWindowUsage ? { contextWindowUsage } : {}),
             ...(compactedAtStepIndices ? { compactedAtStepIndices } : {}),
             trajectory: {

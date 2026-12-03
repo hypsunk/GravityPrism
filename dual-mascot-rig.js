@@ -46,7 +46,7 @@
     return o;
   };
   const SHARED_PROP_PALETTE = decodePal(
-    'k9c958c;wfbf8f1;cecdfc6;ga8a194;B5b8fb9;bcfe3ee;rcc4f45;ye8b64a;hrgba(20, 20, 19, 0.20);d9a8e80;D6f8ca6;pef9aa6;n8b5e3c;l6a6158;e78716a;F9e3324;fc9642a;Ye0a23c;Vfff1dc;mrgba(120, 112, 104, 0.55);G7dff9b;trgba(125, 255, 155, 0.38);Nff6bd6;urgba(255, 107, 214, 0.38);Weffff3;Z232120;z756f69;A3d8bff;Ed6e8ff;C2753a8;irgba(80, 150, 255, 0.78);Irgba(80, 150, 255, 0.32);Lff3b30;Hffd6d2;xb3312a;jrgba(255, 80, 60, 0.78);Jrgba(255, 80, 60, 0.32);Pd87e64;Mded6cc;Rff3b4f;ac6d9f7;v788eac'
+    'k9c958c;wfbf8f1;cecdfc6;ga8a194;B5b8fb9;bcfe3ee;rcc4f45;ye8b64a;hrgba(20, 20, 19, 0.20);d9a8e80;D6f8ca6;pef9aa6;n8b5e3c;l6a6158;F9e3324;fc9642a;Ye0a23c;Vfff1dc;mrgba(120, 112, 104, 0.55);G7dff9b;trgba(125, 255, 155, 0.38);Nff6bd6;urgba(255, 107, 214, 0.38);Weffff3;Z232120;z756f69;A3d8bff;Ed6e8ff;C2753a8;irgba(80, 150, 255, 0.78);Irgba(80, 150, 255, 0.32);Lff3b30;Hffd6d2;xb3312a;jrgba(255, 80, 60, 0.78);Jrgba(255, 80, 60, 0.32);Pd87e64;Mded6cc;Rff3b4f;ac6d9f7;v788eac'
   );
   const PALETTES = {};
   for (const row of (
@@ -74,7 +74,6 @@
 
   const F = (rows, ox = 0, oy = 0, extra = null) =>
     extra ? { rows, ox, oy, ...extra } : { rows, ox, oy };
-  const rep = (s, n) => Array(n).fill(s);
 
   function mirrorFrame(fr, partW) {
     const w = max(...fr.rows.map((r) => r.length));
@@ -91,14 +90,14 @@
 
   // ── 紧凑 RLE 图集（去重派生 + 自动进入 cdp.js 共享 LZ 压缩池，纯函数解码还原同构对象）──
   const SPRITE_ATLAS_RAW =
-    'c.shadow!w12=2,10,g:12h;w14=1,10,g:14h;w10=3,10,g:10h|c.body!stand=2,0:12#*8;tall=2,-1:12#*9;squash=1,2:.12s./14#*6;squash2=1,4:.12s./14#*4;flat=2,7:12s/12#*2;turnL=2,0:11#s*8;turnR=~turnL;leanR=2,0:.12#*4/12#.*4;leanL=~leanR;peek=2,2:12#*6|c.eyes!open=4,2:o6.o*2;openL=@open,3,2;openR=@open,5,2;half=4,3:o6.o;shut=3,3:oo6.oo;happy=3,2:.o6.o./o.o4.o.o;squint=4,2:o6.o/.o4.o./o6.o;wide=3,2:oo6.oo*2;peekOpen=@open,4,4;peekHalf=@half,4,5;flatEyes=4,8:oo4.oo;blink=3,3:ss6.ss;upL=@open,3,1;up=@open,4,1;upR=@open,5,1|c.mouth!small=6,5:.ss.;yawn=6,5:4s/.ss.|c.legs!stand=2,8:.#.#4.#.#.*2;crouch=2,9:.#.#4.#.#.;tuck=2,8:..#.#..#.#..*2;walkA=2,8:.#.s4.#.s./.#6.#3.;walkB=~walkA;dangle=2,8:.#.#4.#.#./.#.#8.*2;dangle2=~dangle;flailA=2,8:#3.#..#3.#/#10.#;flailB=2,8:..#.#..#.#../4.#..#4.;flailC=2,8:#..#4.#..#/3.#4.#..#|c.clawL!stub=0,5:##*2;front=0,5:ss*2;up=0,-2:##*2/#.;peekGrip=1,7:ss;flatLeft=@peekGrip,0,8;open=0,4:##/.#/##|c.clawR!stub=14,5:##*2;front=14,5:ss*2;up=14,-2:##*2/.#;low=14,8:3#*2;reach1=14,4:3.##/5#;write1=@front,13,6;write2=@front;peekGrip=13,7:ss;flatRight=@peekGrip,14,8;open=14,4:##/#./##;waveOut=14,-1:.##*2/#..|k.ears!stand=2,-1:#10.#/##8.##;nod=@stand,2,0;loaf=@stand,2,2;airplane=0,0:##12.##/3#10.3#;peek=@stand,2,1;flat=1,6:#12.#;twitchL=2,-1:11.#/##8.##;twitchR=~twitchL|k.body!stand=2,1:12#*7;loaf=1,4:.12s./14#*5;stretch=2,0:s11#/12#*2/.11#*2/..10#/12#*2;turnL=2,1:11#s*7;turnR=~turnL;leanR=2,1:.12#*4/12#.*3;leanL=~leanR|k.eyes!loafShut=3,6:oo6.oo;loafHalf=4,6:o6.o|k.paws!none=0,0:;groom1=12,4:ss*2;groom2=@groom1,12,3;cheer=0,2:#14.#*2;up=0,-1:##12.##*2;peekGrip=1,7:ss10.ss;write1=@groom1,13,5;write2=@groom1,14,6;upR=14,0:##*2|' +
+    'c.shadow!w12=2,10,g:12h;w14=1,10,g:14h|c.body!stand=2,0:12#*8;tall=2,-1:12#*9;squash=1,2:.12s./14#*6;squash2=1,4:.12s./14#*4;flat=2,7:12s/12#*2;turnL=2,0:11#s*8;turnR=~turnL;leanR=2,0:.12#*4/12#.*4;leanL=~leanR|c.eyes!open=4,2:o6.o*2;openL=@open,3,2;openR=@open,5,2;half=4,3:o6.o;shut=3,3:oo6.oo;happy=3,2:.o6.o./o.o4.o.o;squint=4,2:o6.o/.o4.o./o6.o;wide=3,2:oo6.oo*2;peekOpen=@open,4,4;flatEyes=4,8:oo4.oo;blink=3,3:ss6.ss;upL=@open,3,1;up=@open,4,1;upR=@open,5,1|c.mouth!small=6,5:.ss.;yawn=6,5:4s/.ss.|c.legs!stand=2,8:.#.#4.#.#.*2;crouch=2,9:.#.#4.#.#.;tuck=2,8:..#.#..#.#..*2;walkA=2,8:.#.s4.#.s./.#6.#3.;walkB=~walkA;dangle=2,8:.#.#4.#.#./.#.#8.*2;dangle2=~dangle;flailA=2,8:#3.#..#3.#/#10.#;flailB=2,8:..#.#..#.#../4.#..#4.;flailC=2,8:#..#4.#..#/3.#4.#..#|c.clawL!stub=0,5:##*2;front=0,5:ss*2;up=0,-2:##*2/#.;peekGrip=1,7:ss;flatLeft=@peekGrip,0,8;open=0,4:##/.#/##|c.clawR!stub=14,5:##*2;front=14,5:ss*2;up=14,-2:##*2/.#;low=14,8:3#*2;reach1=14,4:3.##/5#;write1=@front,13,6;write2=@front;peekGrip=13,7:ss;flatRight=@peekGrip,14,8;open=14,4:##/#./##;waveOut=14,-1:.##*2/#..|k.ears!stand=2,-1:#10.#/##8.##;nod=@stand,2,0;loaf=@stand,2,2;airplane=0,0:##12.##/3#10.3#;flat=1,6:#12.#;twitchL=2,-1:11.#/##8.##;twitchR=~twitchL|k.body!stand=2,1:12#*7;loaf=1,4:.12s./14#*5;stretch=2,0:s11#/12#*2/.11#*2/..10#/12#*2;turnL=2,1:11#s*7;turnR=~turnL;leanR=2,1:.12#*4/12#.*3;leanL=~leanR|k.eyes!loafShut=3,6:oo6.oo;loafHalf=4,6:o6.o|k.paws!none=0,0:;groom1=12,4:ss*2;groom2=@groom1,12,3;cheer=0,2:#14.#*2;up=0,-1:##12.##*2;peekGrip=1,7:ss10.ss;write1=@groom1,13,5;write2=@groom1,14,6;upR=14,0:##*2|' +
     'k.tail!up=14,3:.s/.#*2/##;sway=14,3:.#*2/s#/#.;curl=14,4:##/.#/s#;loaf=14,6:.#*2/s#;puff=14,2:.#/##*2/s#/#.|' +
-    'd.ears!stand=1,-1:.T12.T./..XT8.TX..;nod=@stand,1,0;loaf=@stand,1,0;airplane=1,-1:T14.T/.XT10.TX.;peek=@stand,1,1;flat=1,6:.T12.T.;twitchL=1,-1:.E12.T./..XT8.TX..;twitchR=~twitchL,1,-1|' +
-    'd.body!stand=2,1:12#*4/3#6U3#/3#6q3#/3#6U3#;squash=1,2:.12s./14#*2/4#6U4#/4#6q4#/4#6U4#;loaf=@squash;stretch=2,0:s11#/12#*2/.11#*2/..3#6U#/3#6q3#/3#6U3#;flat=2,7:12s/12#/3#6U3#;turnL=2,1:11#s*4/##6U3#s/##6q3#s/##6U3#s;turnR=~turnL;leanR=2,1:.12#*4/3#6U3#./3#6q3#./3#6U3#.;leanL=~leanR;peek=2,2:12#*4/3#6U3#/3#6q3#|' +
+    'd.ears!stand=1,-1:.T12.T./..XT8.TX..;nod=@stand,1,0;loaf=@stand,1,0;airplane=1,-1:T14.T/.XT10.TX.;flat=1,6:.T12.T.;twitchL=1,-1:.E12.T./..XT8.TX..;twitchR=~twitchL,1,-1|' +
+    'd.body!stand=2,1:12#*4/3#6U3#/3#6q3#/3#6U3#;squash=1,2:.12s./14#*2/4#6U4#/4#6q4#/4#6U4#;stretch=2,0:s11#/12#*2/.11#*2/..3#6U#/3#6q3#/3#6U3#;flat=2,7:12s/12#/3#6U3#;turnL=2,1:11#s*4/##6U3#s/##6q3#s/##6U3#s;turnR=~turnL;leanR=2,1:.12#*4/3#6U3#./3#6q3#./3#6U3#.;leanL=~leanR|' +
     'd.legs!stand=2,8:.##6.##.*2;crouch=2,9:.##6.##.;tuck=2,8:..##4.##..*2;walkA=2,8:.##6.ss./.##9.;walkB=~walkA;dangle=2,8:.##6.##./.##9.*2;dangle2=~dangle;flailA=2,8:##8.##*2;flailB=2,8:..##4.##../3.##..##3.;flailC=2,8:##..##4.##/3.##4.##.|' +
     'd.paws!none=0,2:X14.X/Xq12.qX/.X12.X.;cheer=0,0:X14.X/Xq12.qX/.XX10.XX.;up=-1,1:XX14.XX/Xqq12.qqX/.XX12.XX.;upR=0,0:14.XX/13.qX/13.X.;groom1=0,2:X14.X/Xq11.ss/.X11.ss;groom2=@groom1,0,1;write1=0,3:X14./Xq11.ss/.X11.ss;write2=0,3:X14./Xq12.ss/.X12.ss;peekGrip=1,7:ss10.ss;tuck=1,4:X12.X*2|' +
-    'd.tail!up=14,4:3.T/..XT/.##./##s.;sway=14,5:3.T/.##T/##s.;curl=14,6:.##T/##s.;loaf=@curl;puff=14,3:3.T/..#T/.##./##s.|' +
-    'w.body!stand=2,1:.10#./12#*4/##8U##/#10U#/.#8U#./..8T..;squash=1,3:..10s../.12#./14#*2/##10U##/.#10U#./..10T..;loaf=2,4:.10s./12#*2/##8U##/#10U#/.10T.;stretch=2,0:.s9#./12#*4/##8U##/#10U#/.#8U#./..8T..;flat=2,7:.10s./12#/#10U#;turnL=2,1:.9#s./11#s*4/#8U##s/10U#s/.8U#s./..8T..;turnR=~turnL;leanR=2,1:..10#/.12#*4/.##8U##/#10U#./.#8U#../..8T..;leanL=1,1:.10#../12#.*4/##8U##./.#10U#/..#8U#./..8T..;peek=2,2:.10#./12#*4/##8T##|' +
+    'd.tail!up=14,4:3.T/..XT/.##./##s.;sway=14,5:3.T/.##T/##s.;curl=14,6:.##T/##s.;puff=14,3:3.T/..#T/.##./##s.|' +
+    'w.body!stand=2,1:.10#./12#*4/##8U##/#10U#/.#8U#./..8T..;squash=1,3:..10s../.12#./14#*2/##10U##/.#10U#./..10T..;loaf=2,4:.10s./12#*2/##8U##/#10U#/.10T.;stretch=2,0:.s9#./12#*4/##8U##/#10U#/.#8U#./..8T..;flat=2,7:.10s./12#/#10U#;turnL=2,1:.9#s./11#s*4/#8U##s/10U#s/.8U#s./..8T..;turnR=~turnL;leanR=2,1:..10#/.12#*4/.##8U##/#10U#./.#8U#../..8T..;leanL=1,1:.10#../12#.*4/##8U##./.#10U#/..#8U#./..8T..|' +
     'w.paws!none=0,6:.s/ss;flap=0,5:ss/.s;cheer=0,4:ss12.ss/.s12.s.;up=@cheer,0,2;upR=14,4:ss/.s;groom1=0,5:.s11.ss/ss11.ss;groom2=@groom1,0,4;write1=@groom1,0,5;write2=0,6:.s12.ss/ss12.ss;peekGrip=1,7:ss10.ss;tuck=1,7:s|' +
     'w.tail!up=13,1:..#..#/..4#/3.##./..3#./.3#../##s3.;sway=13,2:3.#..#/..4#./..3#../.3#3./##s4.;curl=13,3:..#.#./..3#./.3#../##s3.;loaf=13,5:..#.#./.3#../##s3.;puff=13,0:..#..#/..4#/..3#./.3#../3#3./##s3.|' +
     'p!dragonFlame0=14,4:.f./YVf/.f.;dragonFlame1=14,3:..fF./.YVfF/VYYfF/.fF..;dragonFlame2=14,3:3.fF./.fYVfF/VYYfF./..fF..;whaleSpout0=5,-3:.B..B./..AA../..BA../..AA..;whaleSpout1=4,-5:.B4.B./B.A..A.B/..AB.BA./3.AA3./3.BA3./3.AA3.;whaleSpout2=3,-5:..B4.B../.A6.A./B3.BB3.B/4.AA4./.B..BA..B./4.AA4.;quill1=15,3:..B/.B./k..;quill2=@quill1,16,4;sheet=12,8:6c/ckk3c/6g;mug=13,4:..4D/3DbwD/D.DbbD/3DbbD/..4D;cloth1=13,2:cw../w3c/.cwc/..c.;cloth2=14,3:..cw/3cw/.cwc/..c.;bowl=12,7:5w/DBwBD/.3D.;bowlEmpty=12,8:D3gD/.3D.;chop1=12,4:3.n/..n./.n../n3.;chop2=12,3:3.n/..n./.n../w3.;fishDish=11,7:.PPsPP./7D/.5D.;fishBone=11,7:.M.M.M./7D/.5D.;envS=12,5:6d/ddwwdd/dwddwd/d4wd/6d;envSOpen=12,4:..dd../.dwwd./6d/d4wd*2/6d;letter=14,1:7d/d5cd/d3gccd/d5cd/d4gcd/d5cd/dggccrd/7d;seed=15,8,g:On/nO;p1=16,7,g:O/l*2;p2=16,6,g:O/l*3;p3=14,5,g:..O../..l../O.l.O/.3l./..l..;p4=14,3,g:..O../O.l.O/.3l./O.l.O/.3l./..l..*2;d1=13,0,g:3.O3./O5.O/.O3.O./7./O5.O/7.*2/3.O3.;d2=13,-2,g:.q3.q./3.q3./q5.q/7./.q3.q./7./3.q3.;wilt1=14,3,g:..q../q.l.q/.3l./q.l.q/.3l./..l..*2;wilt2=14,4,g:q4./.q.q./..ll./.q.l./..ll./..l..;wilt3=15,6,g:Q.Q/.l./Ql./.l.;bfUp=13,-4:B3.B/BB.BB/.BkB./..k..;bfDn=13,-4:5.*2/BBkBB/.BkB.;bfLeftUp=@bfUp,1,-5;bfLeftDn=@bfDn,1,-5;bfRest=7,-3:..B../.BB../..k..;stickUp=14,-9:WW/GG*6;stickLT=9,-9:5.tt/WG3.tt/.GG..tt/..GG.tt/3.GGtt/4.GGt/5.GG;stickRT=~stickLT,14,-9;sirenDim=5,-4:..LL../.4x.*2/6l;sirenL=5,-4:..Lx../.HLxx./.LLxx./6l;sirenF=5,-4:..HH../.LHHL./.4L./6l;sirenR=~sirenL;beamL=-1,-7:J5./.j4./..j3./6./J3j../6./.Jjj..;beamF=4,-7:J..JJ..J/.j.jj.j.;micStand=1,4,g:6.ZZ6./6.Zz6./6.ZZ6./6.Z7.*2/5.4Z5.;micSink1=1,6,g:6.ZZ6./6.Zz6./6.ZZ6./5.4Z5.;micSink2=1,8,g:6.ZZ6./5.4Z5.;smoke=6,-4:.m./mm./.mm/.m.;iceCrystal=5,-6:..av../.aavv./3a3v/.aavv./..av..;iceCrystalHi=@iceCrystal,5,-7;laser0=16,7,g:.p./pRp/.p.;laser1=18,8,g:.R./RpR;laser2=15,8,g:pRp/.R.;blueprint=12,2:7B/B4EBB/BE3BEB/B4EBB/BE3BEB/7B;headband=1,1:.12L.L/..10H..L;goalFlame0=4,-7,g:3.Y3./..fYf../.FfYfF./FfYVYfF;goalFlame1=4,-7,g:..Y4./.fYf..Y/FfYVYf./.FfYfF.;goggles=3,0:gAAg..gAAg/gEAg..gEAg;iceCrystalSpin=6,-7:.av./aavv*2/.av.;flag0=14,-6:l4A./lAAyA./l4A./l5.*4;flag1=14,-6:l..3A/lAAyAA/l3A../l5.*4;shadesProp=3,2:4Z..4Z/ZEZZ..ZEZZ;surfboard=1,8,g:..10A../.A10EA.;waveSplash0=-3,6,g:..E./E.A./.AA.;waveSplash1=-3,6,g:E3./.EA./AA..;cloudBig=12,2:..3w../.w3Ew./5wbw/.5b.;cloudMid=13,3:.3w./wEEbw/.3b.;cubeGlow=13,3:.y.y./A3EA/AEyEA/5A;hourglass0=13,1:5n/.byb./..y../.b.b./5n;hourglass1=13,1:5n/.b.b./..y../.byb./5n;pocketWatch=12,4:..y../.ywy./ywnwy/.3y.;micHand=13,2:.ZZ./ZwZZ/.gg./..g.*2;spotlight=5,-9:..VV../.VyyV./V.yy.V;book0=12,4:5B/B3wB/BwgwB/B3wB/5B;book1=12,4:BB.BB/BwBwB/BwgwB/BwBwB/BB.BB;bulbOff=5,-8:..gg../.g..g.*2/..cc..;bulbOn=5,-9:y.yy.y/.yVVy./y4Vy/..yy../..cc..;hotCup0=12,3:.m..m./m..m../5D./D3nDD/D3nD./.3D..;hotCup1=12,3:m..m../.m..m./5D./D3nDD/D3nD./.3D..;donut0=12,4:.3p./pywpp/pp.pn/5n/.3n.;donut1=12,4:.pp../pyw../pp.pn/5n/.3n.;habCactus=0,0,g:3.P3./..lGl../l.lGl../lGlGl.l/..lGlGl/.5n./..3n..;habLamp=0,0,g:..3l../.l3Vl./.l3Yl./..3l../3.z3.*4/..3z..;habHourglass=0,0,g:.5n./..byb../3.y3./..byb../.5n.|s!heart=5,-7:.r.r./5r/.3r./..r..;spark=5,-8:..y..*2/5y/..y..*2;z1=10,-6:4k/..k./.k../4k;z2=12,-9:3k/.k./3k;vein=5,-7:.r.r./rr.rr/5./rr.rr/.r.r.;bang=6,-8:.r.*3/3./.r.;q=5,-9:.3k./k3.k/3.k./..k../5./..k..;note=5,-8:..kk./..k.k/..k../3k../kk3.;sweat=13,-4:.B./BbB*2/.B.;tilde=5,-7:.k3./k.k.k/3.k.;dozeZ0=@z2,12,-3;dozeZ1=@z1,13,-7;dozeZ2=14,-12:5k/3.k./..k../.k3./5k;fireSpark0=5,-8:..Y../f3.V/..f..;fireSpark1=5,-9:.V..f/..Y../f4.;fireSpark2=5,-8:f..Y./4.V/.f3.;sleepBubble0=12,4:.b./bEb/.b.;sleepBubble1=12,3:.bb./bEwb/bEEb/.bb.|m!cowboy=0,-2:5.6H5./3.10H3./..12R../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.;shades=0,0:..12#../..4Gg##g4G../..12G../16#/..12#../3.#.#4.#.#3.;wizard=0,-3:7.MM7./6.MyMM6./5.6M5./..12M../..12#../..##o6#o##../16#/..12#../3.#.#4.#.#3.|ma.cowboy!trick=0,-2:4.6H6./..10H4./.12R3./..12#../..##o6#o##../16#/..12#../..#..#4.#..#..|ma.shades!trick=0,0:..12#../..GwGGw##GwGGw../..12G../16#/..12#../3.#.#4.#.#3.|ma.wizard!trick=0,-3:5.y10./4.yMyMM7./5.6M5./..12M../..12#../..##o6#o##../16#/..12#y./3.#.#4.#.#.y.';
@@ -146,9 +145,7 @@
   const CAT_PARTS = { shadow: CLAWD_PARTS.shadow, ..._A.k, mouth: CLAWD_PARTS.mouth, legs: CLAWD_PARTS.legs };
   CAT_PARTS.body.squash = CLAWD_PARTS.body.squash;
   CAT_PARTS.body.flat = CLAWD_PARTS.body.flat;
-  CAT_PARTS.body.peek = CLAWD_PARTS.body.peek;
   for (const [ek, ef] of Object.entries(CLAWD_PARTS.eyes)) {
-    if (ek === 'peekHalf') continue;
     CAT_PARTS.eyes[ek] = ek === 'peekOpen' || ek === 'flatEyes' ? ef : { ...ef, oy: ef.oy + 1 };
   }
   const DRAGON_PARTS = {
@@ -474,16 +471,9 @@
     const mirror = !!options.mirror;
     // 垂直位移吸附到整格，保证方块网格不出现亚格错位
     const tyPx = round(Number(options.tyPx || 0) / pxSize) * pxSize;
-    const rotDeg = Number(options.rotDeg || 0);
-    const clipBottomY = options.clipBottomY;
-    // 兼容旧入参 sxScale/syScale：换算为 16×10 画框上的整数格增量
-    const sqW =
-      options.sqW !== undefined ? round(options.sqW) : round(16 * (Number(options.sxScale || 1) - 1));
-    const sqH =
-      options.sqH !== undefined ? round(options.sqH) : round(10 * (Number(options.syScale || 1) - 1));
-
+    const sqW = round(options.sqW || 0);
+    const sqH = round(options.sqH || 0);
     const anchorX = (oxGrid + 8) * pxSize;
-    const anchorY = (oyGrid + 10) * pxSize;
 
     const groundedLayers = [];
     const bodyLayers = [];
@@ -514,20 +504,6 @@
     // 保持原有绘制顺序：身体部件 → 道具 → 符号（rigid 本就位于末尾）
 
     ctx.save();
-    if (typeof clipBottomY === 'number' && isFn(ctx.clip)) {
-      ctx.beginPath();
-      if (isFn(ctx.rect)) {
-        ctx.rect(0, 0, cssW, clipBottomY);
-      } else {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(cssW, 0);
-        ctx.lineTo(cssW, clipBottomY);
-        ctx.lineTo(0, clipBottomY);
-        ctx.closePath();
-      }
-      ctx.clip();
-    }
-
     // 地面/背景独立层（影子、火海衬底、生长节点、地面激光、立麦架）不随挤压或歪头旋转
     if (groundedLayers.length) {
       ctx.save();
@@ -540,74 +516,33 @@
       ctx.restore();
     }
 
-    const paintElastic = (c2) => {
-      c2.save();
-      c2.translate(0, tyPx);
-      if (mirror) {
-        const flipSet = [];
-        const symSet = [];
-        for (const l of elasticLayers) {
-          if (SYM_LAYERS.has(l)) symSet.push(l);
-          else flipSet.push(l);
-        }
-        c2.save();
-        c2.translate(anchorX, 0);
-        c2.scale(-1, 1);
-        c2.translate(-anchorX, 0);
-        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, flipSet, options.colorResolver || null);
-        if (isFn(options.overlayPainter)) {
-          options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
-        }
-        c2.restore();
-        if (symSet.length) {
-          const placed = symSet.map((s) => {
-            const w = max(1, ...s.rows.map((r) => r.length));
-            return { ...s, ox: 16 - (s.ox + w) };
-          });
-          drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, placed, options.colorResolver || null);
-        }
-      } else {
-        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, elasticLayers, options.colorResolver || null);
-        if (isFn(options.overlayPainter)) {
-          options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
-        }
+    ctx.translate(0, tyPx);
+    if (mirror) {
+      const flipSet = [];
+      const symSet = [];
+      for (const l of elasticLayers) {
+        if (SYM_LAYERS.has(l)) symSet.push(l);
+        else flipSet.push(l);
       }
-      if (isFn(options.rimPainter)) options.rimPainter(c2, cssW, oxGrid, oyGrid, pxSize);
-      c2.restore();
-    };
-
-    if (!rotDeg) {
-      paintElastic(ctx);
+      ctx.save();
+      ctx.translate(anchorX, 0);
+      ctx.scale(-1, 1);
+      ctx.translate(-anchorX, 0);
+      drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, flipSet, options.colorResolver || null);
+      if (isFn(options.overlayPainter)) options.overlayPainter(ctx, oxGrid, oyGrid, pxSize);
+      ctx.restore();
+      if (symSet.length) {
+        const placed = symSet.map((s) => {
+          const w = max(1, ...s.rows.map((r) => r.length));
+          return { ...s, ox: 16 - (s.ox + w) };
+        });
+        drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, placed, options.colorResolver || null);
+      }
     } else {
-      // 拖拽摆角：先在离屏画布上按整格绘制，再整体旋转贴图（关闭平滑，避免逐块缝隙与模糊）
-      let off = canvas.__agRotOff;
-      const docRef = canvas.ownerDocument;
-      if (!off && docRef && isFn(docRef.createElement)) {
-        off = docRef.createElement('canvas');
-        canvas.__agRotOff = off;
-      }
-      const offCtx = off ? off._ctx || (off._ctx = off.getContext('2d')) : null;
-      if (!offCtx) {
-        ctx.translate(anchorX, anchorY);
-        ctx.rotate((rotDeg * PI) / 180);
-        ctx.translate(-anchorX, -anchorY);
-        paintElastic(ctx);
-      } else {
-        if (off.width !== canvas.width || off.height !== canvas.height) {
-          off.width = canvas.width;
-          off.height = canvas.height;
-        }
-        offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        offCtx.clearRect(0, 0, cssW, cssH);
-        offCtx.imageSmoothingEnabled = false;
-        paintElastic(offCtx);
-        ctx.imageSmoothingEnabled = false;
-        ctx.translate(anchorX, anchorY);
-        ctx.rotate((rotDeg * PI) / 180);
-        ctx.translate(-anchorX, -anchorY);
-        ctx.drawImage(off, 0, 0, cssW, cssH);
-      }
+      drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, elasticLayers, options.colorResolver || null);
+      if (isFn(options.overlayPainter)) options.overlayPainter(ctx, oxGrid, oyGrid, pxSize);
     }
+    if (isFn(options.rimPainter)) options.rimPainter(ctx, cssW, oxGrid, oyGrid, pxSize);
     ctx.restore();
   }
 
@@ -1396,12 +1331,12 @@
         nextSnapTick: phaseTicks + ticksIn(8000, 12000),
         nextGlanceAt: nowMs() + phaseTicks * TICK + rand(3000, 7000),
         walkStepTick: -1,
-        lastRender: fillKeys({ cw: 0, ch: 0 }, 'poseKey,frameIdx,flip,tintState,tyPx,sqW,sqH,lastRot,clipBottomY', null),
+        lastRender: fillKeys({ cw: 0, ch: 0 }, 'poseKey,frameIdx,flip,tintState,tyPx,sqW,sqH,lastRot', null),
       };
-      fillKeys(a, 'x,y,vx,vy,rot,overrideUntil,overrideRot,clipStartTick,symUntil,flying,throws,lastThrowAt,pokeCount,lastPokeAt,nodY,nodUntil,eyeScan,seqStartTick,glanceDir,glanceUntil,balRot,passBoostUntil,lastDomRot', 0);
-      fillKeys(a, 'sqx,sqy,patrolDir,twitchLen', 1);
+      fillKeys(a, 'x,y,vx,vy,rot,overrideUntil,overrideRot,clipStartTick,symUntil,flying,throws,lastThrowAt,pokeCount,lastPokeAt,nodY,nodUntil,eyeScan,seqStartTick,glanceDir,glanceUntil,balRot,lastDomRot,_physRaf', 0);
+      fillKeys(a, 'patrolDir,twitchLen', 1);
       fillKeys(a, 'blinkTick,breathTick,twitchTick,snapTick,forceTwitchStart', -99);
-      fillKeys(a, 'overridePose,sym,stackedOn,el,canvas,seq,seqThen,faceDir,clipParam,prevX,lastFx,lastSq,lastDomX,lastDomY,lastDomZ', null);
+      fillKeys(a, 'overridePose,sym,stackedOn,el,canvas,seq,seqThen,faceDir,clipParam,lastFx,lastSq,lastDomX,lastDomY,lastDomZ', null);
       fillKeys(a, 'dragging,ballisticActive,mirror,blinkDouble,glanceSecond', false);
       fillKeys(a, 'twitchSide,snapSide,forceTwitchSide', 'R');
       return a;
@@ -1456,17 +1391,28 @@
       mc.nextBlink = ticksIn(1500, 6000);
       mc.lastX = mc.px = mc.x;
       mc.speed = [1.05, 0.86, 1.18][idx] || 1.0;
-      fillKeys(mc, 'y,vx,vy,rot,balRot,flying,perchUntil,lastDomRot', 0);
+      fillKeys(mc, 'y,vx,vy,rot,balRot,flying,perchUntil,lastDomRot,_physRaf', 0);
       fillKeys(mc, 'bumpUntilTick,passHopUntilTick,cooldownTick', -1);
       fillKeys(mc, 'dragging,ballisticActive,mirror', false);
       fillKeys(mc, 'stackedOn,leap,act,lastDomX,lastDomY,lastDomZ,lastFrameKey', null);
     });
 
+    const hasNativeRaf = Boolean(isFn(win?.requestAnimationFrame) || typeof requestAnimationFrame === 'function');
     const rAF =
-      (win && isFn(win.requestAnimationFrame) && win.requestAnimationFrame.bind(win)) ||
-      (typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame
-        : (fn) => later(16, () => fn(nowMs())));
+      (isFn(win?.requestAnimationFrame) && win.requestAnimationFrame.bind(win)) ||
+      (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => later(16, () => fn(nowMs())));
+    const cAF =
+      (isFn(win?.cancelAnimationFrame) && win.cancelAnimationFrame.bind(win)) ||
+      (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+    const activeRafs = new Set();
+    const schedEntityRaf = (ent, fn) => {
+      if (disposed) return 0;
+      if (ent._physRaf) { activeRafs.delete(ent._physRaf); if (hasNativeRaf && cAF) try { cAF(ent._physRaf); } catch {} ent._physRaf = 0; }
+      let id = 0;
+      id = rAF((t) => { if (ent._physRaf === id) ent._physRaf = 0; activeRafs.delete(id); if (!disposed) fn(t); });
+      if (id && hasNativeRaf) activeRafs.add(id);
+      return (ent._physRaf = id);
+    };
 
     const CHROMA_STORE_KEY = '__op_chroma_v1';
     const getStorage = () => {
@@ -1499,8 +1445,15 @@
     const normalizeCamp = (c) => (c === 'claude' || c === 'gemini' || c === 'gpt' || c === 'deepseek' ? c : 'gemini');
     let camp = normalizeCamp(options.camp);
     let quadEnabled = roster.d > 0 || roster.w > 0;
+    let activeActorsCache = [], allEntsCache = [];
+    const rebuildActiveCaches = () => {
+      activeActorsCache = activeIds.map((id) => actors[id]).filter(Boolean);
+      allEntsCache = activeActorsCache.concat(miniCrabs);
+    };
+    rebuildActiveCaches();
     const activeMainIds = () => activeIds;
-    const activeMainActors = () => activeIds.map((id) => actors[id]).filter(Boolean);
+    const activeMainActors = () => activeActorsCache;
+    const isRosterEmpty = () => !activeIds.length && !miniPileEnabled;
     const CAMP_TO_KIND = { claude: 'clawd', gemini: 'cat', gpt: 'dragon', deepseek: 'whale' };
     const campActors = (targetCamp = camp) => {
       const k = CAMP_TO_KIND[targetCamp] || 'cat';
@@ -1541,6 +1494,9 @@
     let chromaPhase = 0;
     const chromaSparks = [];
     let fxCanvasCleared = true;
+    let lastChromaFxTick = -1;
+    let lastChromaTrailTick = -1;
+    let chromaFxDirty = false;
 
     // 打盹生态：45s（深夜 30s）无用户操作 → 哈欠 → 打盹；任何操作唤醒
     const DOZE_AFTER_MS = 45000;
@@ -1590,20 +1546,29 @@
       hostEl.innerHTML = '';
     }
 
+    const zeroCv = (cv, drop) => { if (cv) { cv.width = cv.height = 0; if (drop) cv._ctx = null; } };
+    const allocMiniCv = (mc) => {
+      if (!mc?.canvas) return;
+      mc.canvas.width = round(40 * dpr);
+      mc.canvas.height = round(32 * dpr);
+      if (!mc._ctx && isFn(mc.canvas.getContext)) mc._ctx = mc.canvas._ctx || (mc.canvas._ctx = mc.canvas.getContext('2d'));
+      mc.lastFrameKey = null;
+    };
+
     const miniGroupEl = markNoTrOwned(doc.createElement('div'));
     miniGroupEl.className = 'ag-v2-mini-pile';
     if (miniGroupEl.style) miniGroupEl.style.zIndex = 'auto';
+    const mountSleep = isVramSleepState();
     miniCrabs.forEach((mc) => {
       const cv = markNoTrOwned(doc.createElement('canvas'));
       cv.className = 'ag-v2-mini-crab-canvas';
-      cv.width = round(40 * dpr);
-      cv.height = round(32 * dpr);
+      cv.width = cv.height = 0;
       cv.dataset.miniCrab = mc.id;
       if (cv.style) Object.assign(cv.style, { pointerEvents: 'auto', cursor: 'grab', touchAction: 'none', transformOrigin: '20px 26px' });
       miniGroupEl.appendChild(cv);
-      mc.canvas = cv;
-      mc._ctx = isFn(cv.getContext) ? (cv._ctx = cv.getContext('2d')) : null;
-      mc.el = cv;
+      mc.canvas = mc.el = cv;
+      mc._ctx = null;
+      if (miniPileEnabled && !mountSleep) allocMiniCv(mc);
     });
     hostEl.appendChild(miniGroupEl);
 
@@ -1614,13 +1579,12 @@
       for (const [k, v] of [['data-mascot-id', actor.id], ['data-no-press-spring', '1'], ['role', 'button'], ['tabindex', '-1'], ['aria-label', actor.label]]) btn.setAttribute(k, v);
       const cv = markNoTrOwned(doc.createElement('canvas'));
       cv.className = 'ag-v2-mascot-canvas';
-      cv.width = round(CANVAS_W * dpr);
-      cv.height = round(CANVAS_H * dpr);
       if (cv.style) cv.style.transformOrigin = `${(OX + 8) * PX}px ${(OY + 10) * PX}px`;
       btn.appendChild(cv);
       actor.el = btn;
       actor.canvas = cv;
-      actor._ctx = isFn(cv.getContext) ? (cv._ctx = cv.getContext('2d')) : null;
+      if (vramReclaimed || isVramSleepState()) { cv.width = cv.height = 0; actor._ctx = null; }
+      else { cv.width = round(CANVAS_W * dpr); cv.height = round(CANVAS_H * dpr); actor._ctx = isFn(cv.getContext) ? (cv._ctx = cv.getContext('2d')) : null; }
       if (beforeNode?.parentNode === hostEl && isFn(hostEl.insertBefore)) hostEl.insertBefore(btn, beforeNode);
       else hostEl.appendChild(btn);
     };
@@ -1641,6 +1605,7 @@
     // ── 右侧角落微缩像素栖息地摆件（图层 z-index:14 在双宠背后，仅状态切换绘制 1 帧，日常 0fps）──
     const habitatCanvas = markNoTrOwned(doc.createElement('canvas'));
     habitatCanvas.className = 'ag-v2-habitat-prop';
+    habitatCanvas.width = habitatCanvas.height = 0;
     habitatCanvas.setAttribute('aria-hidden', 'true');
     if (habitatCanvas.style) Object.assign(habitatCanvas.style, { position: 'absolute', right: '10px', bottom: '2px', width: '24px', height: '30px', pointerEvents: 'none', zIndex: '14', imageRendering: 'pixelated' });
     hostEl.appendChild(habitatCanvas);
@@ -1655,6 +1620,12 @@
     };
     const renderHabitatProp = (force = false) => {
       if (isVramSleepState()) return;
+      if (isRosterEmpty()) {
+        if (habitatCanvas.width || habitatCanvas.height) { zeroCv(habitatCanvas); lastHabitatKey = ''; }
+        if (habitatCanvas.style) habitatCanvas.style.display = 'none';
+        return;
+      }
+      if (habitatCanvas.style?.display === 'none') habitatCanvas.style.display = '';
       const mode = resolveHabitatMode();
       const key = `${mode}:${dpr}`;
       if (!force && key === lastHabitatKey && habitatCanvas.width > 0 && habitatCanvas.height > 0) return;
@@ -1679,14 +1650,6 @@
     };
     renderHabitatProp(true);
 
-    const zeroCv = (cv, drop) => {
-      if (!cv) return;
-      cv.width = cv.height = 0;
-      if (drop) {
-        cv._ctx = null;
-        if (cv.__agRotOff) { zeroCv(cv.__agRotOff, 1); cv.__agRotOff = null; }
-      }
-    };
     const rmNode = (n) => {
       if (!n) return;
       if (isFn(n.remove)) n.remove();
@@ -1695,12 +1658,21 @@
     };
     const resizeStageCvs = () => {
       for (const a of activeMainActors()) {
-        if (a?.canvas) { a.canvas.width = round(CANVAS_W * dpr); a.canvas.height = round(CANVAS_H * dpr); }
+        if (a?.canvas) {
+          a.canvas.width = round(CANVAS_W * dpr);
+          a.canvas.height = round(CANVAS_H * dpr);
+          if (!a._ctx && isFn(a.canvas.getContext)) a._ctx = a.canvas._ctx || (a.canvas._ctx = a.canvas.getContext('2d'));
+        }
         if (a?.lastRender) a.lastRender.poseKey = null;
       }
       for (const mc of miniCrabs) {
-        if (mc.canvas) { mc.canvas.width = round(40 * dpr); mc.canvas.height = round(32 * dpr); }
-        mc.lastFrameKey = null;
+        if (miniPileEnabled) {
+          allocMiniCv(mc);
+        } else {
+          zeroCv(mc.canvas, 1);
+          mc._ctx = null;
+          mc.lastFrameKey = null;
+        }
       }
     };
 
@@ -1723,6 +1695,10 @@
       const minisOk = !miniPileEnabled || miniCrabs.every((mc) => mc.canvas && mc.canvas.width > 0);
       if (!vramReclaimed && mainsOk && minisOk) return false;
       dpr = readDpr();
+      if (!vramReclaimed && mainsOk && !minisOk) {
+        for (const mc of miniCrabs) allocMiniCv(mc);
+        return true;
+      }
       vramReclaimed = false;
       resizeStageCvs();
       lastHabitatKey = '';
@@ -1735,13 +1711,14 @@
     const isMiniEnt = (ent) => Boolean(ent?.kind === 'mini');
     const entHalfW = (ent) => (isMiniEnt(ent) ? 13 : 22);
     const mountStepH = (holderId) => (hasOwn(actors, holderId) ? 26 : 16);
-    const allActiveEnts = () => (miniPileEnabled ? [...activeMainActors(), ...miniCrabs] : activeMainActors());
-    const maxTowerDepthAllowed = () => activeMainActors().length + (miniPileEnabled ? miniCrabs.length : 0);
+    const allActiveEnts = () => (miniPileEnabled ? allEntsCache : activeActorsCache);
+    const maxTowerDepthAllowed = () => activeActorsCache.length + (miniPileEnabled ? miniCrabs.length : 0);
 
     const syncStageDpr = () => {
       const nextDpr = readDpr();
       if (nextDpr === dpr) return false;
       dpr = nextDpr;
+      if (vramReclaimed || isVramSleepState()) return false;
       resizeStageCvs();
       return true;
     };
@@ -1796,7 +1773,7 @@
       }
     };
     if (win && isFn(win.addEventListener)) {
-      const onPd = () => { pdOn = true; }, onPu = () => { pdOn = false; }, pOpt = { capture: true, passive: true };
+      const onPd = () => { pdOn = true; }, onPu = () => { if (!pdOn) return; pdOn = false; onStageResizeReleased(); }, pOpt = { capture: true, passive: true };
       win.addEventListener('pointerdown', onPd, pOpt);
       win.addEventListener('pointerup', onPu, pOpt);
       win.addEventListener('pointercancel', onPu, pOpt);
@@ -1887,7 +1864,7 @@
           }
         }
         const vx0 = dist / max(1, sGain);
-        startBallistic(a, vx0, vy0, { noSnap: true, reboundTargetX: tx, reboundNoBump: true });
+        startEntityBallistic(a, vx0, vy0, { noSnap: true, reboundTargetX: tx, reboundNoBump: true });
         renderAllFrames();
       } else if (tx > a.x + 1) {
         a.x = tx;
@@ -2069,8 +2046,8 @@
     };
 
     const findDirectRider = (holderId) => {
-      for (const e of [...activeMainActors(), ...miniCrabs]) {
-        if (e.stackedOn === holderId) return e;
+      for (let i = 0; i < allEntsCache.length; i++) {
+        if (allEntsCache[i].stackedOn === holderId) return allEntsCache[i];
       }
       return null;
     };
@@ -2195,6 +2172,7 @@
     };
 
     const spawnChromaBurst = (cx, cy, count = 12, gentle = false) => {
+      chromaFxDirty = true;
       for (let i = 0; i < count; i++) {
         if (chromaSparks.length >= 48) chromaSparks.shift();
         const ang = gentle
@@ -2265,17 +2243,21 @@
       actor.seqStartTick = tickIdx + 1;
       actor.seqThen = then || null;
     };
-    const seqStep = (actor) => {
+    const seqStep = (actor, mutate = false) => {
       if (!actor.seq) return null;
       let k = max(0, tickIdx - actor.seqStartTick);
       for (const st of actor.seq) {
         if (k < st.ticks) return st;
         k -= st.ticks;
       }
+      if (!mutate) return null;
       actor.seq = null;
       const then = actor.seqThen;
       actor.seqThen = null;
-      if (then) then();
+      if (then) {
+        then();
+        if (actor.seq) return seqStep(actor, false);
+      }
       return null;
     };
     const seqTotalMs = (steps) => steps.reduce((s, st) => s + st[1] * TICK, 0) + TICK;
@@ -2295,17 +2277,18 @@
       ['idle', 1, 2, -1, 0],
     ];
 
-    const resolvePoseFor = (actor, now) => {
+    const resolvePoseFor = (actor, now, st = seqStep(actor, false), mutate = false) => {
       if (actor.dragging) return 'dangle';
-      const st = seqStep(actor);
       if (st) return st.pose;
-      if (actor.overridePose && now < actor.overrideUntil) return actor.overridePose;
-      if (actor.overridePose && now >= actor.overrideUntil) {
-        actor.overridePose = null;
-        actor.overrideRot = 0;
-        actor.mirror = false;
-        actor.faceDir = null;
-        actor.clipParam = null;
+      if (actor.overridePose) {
+        if (now < actor.overrideUntil) return actor.overridePose;
+        if (mutate) {
+          actor.overridePose = null;
+          actor.overrideRot = 0;
+          actor.mirror = false;
+          actor.faceDir = null;
+          actor.clipParam = null;
+        }
       }
       if (yieldMode === 'peek') return 'peek';
       const isWorker = isWorkingActor(actor);
@@ -2378,8 +2361,8 @@
           domEl.removeAttribute?.('data-dragging');
           domEl.style.cursor = 'grab';
         }
+        syncMascotDragRootAttr();
       }
-      syncMascotDragRootAttr();
       return direct;
     };
 
@@ -2738,6 +2721,10 @@
         if (!fxCanvasCleared || fxCanvas.width || fxCanvas.height) releaseFxCanvas();
         return;
       }
+      const stepNow = lastChromaFxTick !== tickIdx;
+      if (!stepNow && !chromaFxDirty && !fxCanvasCleared) return;
+      if (stepNow) lastChromaFxTick = tickIdx;
+      chromaFxDirty = false;
       fxCanvasCleared = false;
       const wCss = max(240, readStageWidth());
       const hCss = 160;
@@ -2756,11 +2743,13 @@
       ctx.imageSmoothingEnabled = false;
       for (let i = chromaSparks.length - 1; i >= 0; i--) {
         const sp = chromaSparks[i];
-        sp.life += 1;
-        if (sp.life > sp.maxLife) { chromaSparks.splice(i, 1); continue; }
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.vy += 0.28;
+        if (stepNow) {
+          sp.life += 1;
+          if (sp.life > sp.maxLife) { chromaSparks.splice(i, 1); continue; }
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          sp.vy += 0.28;
+        }
         ctx.fillStyle = sp.life % 3 === 1 ? '#FFFFFF' : sp.color;
         ctx.fillRect(round(sp.x / PX) * PX, round((hCss - 8 + sp.y) / PX) * PX, sp.size, sp.size);
       }
@@ -2787,14 +2776,13 @@
       for (const id of activeMainIds()) {
         const a = actors[id];
         if (!a || !a.canvas) continue;
-        let pose = resolvePoseFor(a, now);
-        const st = seqStep(a);
+        const st = a.dragging ? null : seqStep(a, true);
+        let pose = resolvePoseFor(a, now, st, true);
 
         // 待机巡逻位移（每拍定步推进，底下散步时稳稳驮着头顶整串伙伴同步移动）
         if (pose === 'walk' && !a.dragging && !a.stackedOn && !a.leap && now < a.overrideUntil && !reducedMotion && a.walkStepTick !== tickIdx) {
           a.walkStepTick = tickIdx;
-          const stepPx = now < a.passBoostUntil ? 1.4 * 1.55 : 1.4;
-          a.x = clampActorX(a.x + a.patrolDir * stepPx);
+          a.x = clampActorX(a.x + a.patrolDir * 1.4);
           if (a.x <= 12 || a.x >= clampActorX(9999) - 2) a.patrolDir *= -1;
           syncAllStackedFollowers();
         }
@@ -2807,7 +2795,7 @@
           a.stackedOn = null;
           resetActorTransient(a, { keepFly: true });
           a.y = prevY;
-          startBallistic(a, jumpDir * 2.8, -3.6, { noSnap: true });
+          startEntityBallistic(a, jumpDir * 2.8, -3.6, { noSnap: true });
         }
 
         // 主动抛物线撑跳越过 / 搭便车跃上（Leapfrog / AutoPerch，峰值 ~26px）
@@ -2903,8 +2891,10 @@
         if (
           isChromaCat &&
           !reducedMotion &&
+          lastChromaTrailTick !== tickIdx &&
           (a.dragging || a.leap || a.y < -3 || (st?.lift) || (effectivePose === 'walk' && now < a.overrideUntil))
         ) {
+          lastChromaTrailTick = tickIdx;
           spawnChromaBurst(getEntWorldCx(a), computeWorldFootY(a) - 6, 1, true);
         }
 
@@ -3006,7 +2996,6 @@
             tyPx: snappedTy,
             sqW,
             sqH,
-            rotDeg: 0,
             colorResolver,
             overlayPainter,
             rimPainter,
@@ -3047,7 +3036,7 @@
             const jumpDir = idx % 2 === 0 ? -1 : 1;
             mc.stackedOn = null;
             mc.y = prevY;
-            startMiniBallistic(mc, jumpDir * 2.8, -3.6, { noSnap: true });
+            startEntityBallistic(mc, jumpDir * 2.8, -3.6, { noSnap: true });
           }
 
           // 抛物线撑跳越过推进
@@ -3168,15 +3157,22 @@
           applyMiniTransform(mc, targetX, targetY, mz, mc.dragging || mc.ballisticActive ? mc.rot : 0);
         });
       } else {
-        miniCrabs.forEach((mc) => {
+        let hadDrag = false;
+        for (const mc of miniCrabs) {
+          if (mc.dragging) hadDrag = true;
           mc.act = null;
           mc.stackedOn = null;
           mc.dragging = false;
           mc.ballisticActive = false;
           mc.rot = 0;
           mc.y = 0;
-        });
-        syncMascotDragRootAttr();
+          if (mc.canvas && (mc.canvas.width || mc.canvas.height)) {
+            zeroCv(mc.canvas, 1);
+            mc._ctx = null;
+            mc.lastFrameKey = null;
+          }
+        }
+        if (hadDrag) syncMascotDragRootAttr();
       }
 
       const draggingMain = activeMainActors().find((a) => a.dragging);
@@ -3251,7 +3247,6 @@
       for (const a of activeMainActors()) {
         const keepPose = a.overridePose && a.overridePose !== 'walk' && a.overridePose !== 'dangle';
         resetActorTransient(a, { keepPose });
-        a.passBoostUntil = 0;
         if (!a.stackedOn) a.y = 0;
       }
       miniCrabs.forEach((mc) => {
@@ -3331,7 +3326,7 @@
                 ? 'whaleSpout'
                 : 'happy';
         startClip(actor, firstPose, firstPose === 'dragonFlame' || firstPose === 'whaleSpout' ? 1400 : 750, { sym: 'spark' });
-        if (fromPointer && !inTower) startBallistic(actor, 0, -4.4, { anticipate: true });
+        if (fromPointer && !inTower) startEntityBallistic(actor, 0, -4.4, { anticipate: true });
       } else if (actor.pokeCount === 2) {
         // 作废第 1 击可能挂起的 200ms 延迟弹射，防止 jiggle 被滞后弹飞打断
         actor.flying += 1;
@@ -3342,7 +3337,7 @@
         startClip(actor, 'tilt', 1100, { rot: -9, sym: 'q' });
       } else if (actor.pokeCount === 4) {
         startClip(actor, 'wow', 950, { sym: 'bang' });
-        if (fromPointer && !inTower) startBallistic(actor, 0, -3.2, { anticipate: true });
+        if (fromPointer && !inTower) startEntityBallistic(actor, 0, -3.2, { anticipate: true });
       } else {
         actor.flying += 1;
         actor.pokeCount = 0;
@@ -3512,16 +3507,12 @@
           }
         }
       }
-      if (!disposed && !dozing && !parked && !isHostDetached() && !isDocHidden() && !isHostSleeping() && !isWindowBlurred() && !isPpOpen()) {
-        theaterTimer = setTimeout(pickNextTheater, 4600 + round(random() * 2600));
-      } else {
-        theaterTimer = 0;
-      }
+      scheduleTheater();
     };
     const scheduleTheater = (delayMs) => {
       clearTimeout(theaterTimer);
       theaterTimer = 0;
-      if (disposed || dozing || parked || isHostDetached() || isDocHidden() || isHostSleeping() || isWindowBlurred() || isPpOpen()) return;
+      if (dozing || reducedMotion || isVramSleepState() || isRosterEmpty() || isWindowBlurred() || isPpOpen()) return;
       theaterTimer = setTimeout(pickNextTheater, delayMs ?? 4600 + round(random() * 2600));
     };
     scheduleTheater(3800);
@@ -3607,7 +3598,7 @@
           holder = null;
         }
         const goalY = holder ? computeWorldFootY(holder) - mountStepH(holder.id) : 0;
-        if (isDocHidden() || isHostSleeping() || parked) {
+        if (isVramSleepState()) {
           subRoot.ballisticActive = false;
           subRoot.vx = 0;
           subRoot.vy = 0;
@@ -3654,9 +3645,9 @@
         }
         syncAllStackedFollowers();
         syncTower(subRoot, now);
-        rAF(step);
+        schedEntityRaf(subRoot, step);
       };
-      rAF(step);
+      schedEntityRaf(subRoot, step);
     };
 
     const detachWithGravitySettle = (pulledId) => {
@@ -3827,7 +3818,7 @@
           if (disposed || ent.dragging) ent.ballisticActive = false;
           return;
         }
-        if (isDocHidden() || isHostSleeping() || parked) {
+        if (isVramSleepState()) {
           if (hasReboundTarget) {
             ent.x = max(8, min(maxXFor(readStageWidth()), bopts.reboundTargetX));
           }
@@ -3950,9 +3941,9 @@
             renderAllFrames(now);
           }
         }
-        rAF(step);
+        schedEntityRaf(ent, step);
       };
-      rAF(step);
+      schedEntityRaf(ent, step);
     };
 
     const startEntityBallistic = (ent, vx0, vy0, bopts = {}) => {
@@ -3984,15 +3975,10 @@
       }
       launchEntity(ent, vx0, vy0, bopts);
     };
-    const startBallistic = startEntityBallistic;
-    const startMiniBallistic = startEntityBallistic;
 
     const dragReleaseHooks = [];
     let dragRafPending = false;
     let dragRafId = 0;
-    const cAF =
-      (win && isFn(win.cancelAnimationFrame) && win.cancelAnimationFrame.bind(win)) ||
-      (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
     const scheduleDragRender = () => {
       if (dragRafPending || disposed) return;
       dragRafPending = true;
@@ -4196,7 +4182,7 @@
       const onUp = (evt) => {
         if (lastMoveT === 0) return;
         clearTimeout(petTimer);
-        ent.el.releasePointerCapture?.(evt.pointerId);
+        try { ent.el.releasePointerCapture?.(evt.pointerId); } catch {}
         const prevMoveT = lastMoveT;
         lastMoveT = 0;
 
@@ -4321,12 +4307,12 @@
         }
         if (!a.el) {
           createActorDom(a, fxCanvas);
-          if (vramReclaimed || isVramSleepState()) zeroCv(a.canvas);
           bindEntityPointer(a);
           domChanged = true;
         }
       }
       activeIds = nextIds;
+      rebuildActiveCaches();
       quadEnabled = roster.d > 0 || roster.w > 0;
       miniPileEnabled = !!roster.minis;
       mascotSpec = encodeMascotSpec(roster);
@@ -4339,28 +4325,22 @@
 
     const hasDozeTransition = (now) =>
       activeMainActors().some((a) => a.overridePose && now < a.overrideUntil);
-    const inTrans = () =>
-      [...activeMainActors(), ...miniCrabs].some(
-        (e) => e.dragging || e.ballisticActive || e.leap || e.y < -0.4 || abs(e.vy) > 0.01
-      ) || !!reboundTm;
+    const inTrans = () => {
+      if (reboundTm) return true;
+      for (const e of allEntsCache) if (e.dragging || e.ballisticActive || e.leap || e.y < -0.4 || abs(e.vy) > 0.01) return true;
+      return false;
+    };
+    const shouldPauseTick = () =>
+      isVramSleepState() || isRosterEmpty() || isPpOpen() || (isWindowBlurred() && (dozing || !inTrans())) || (reducedMotion && !inTrans());
     const syncPwr = () => {
       if (disposed) return;
-      if (isHostDetached() || parked) {
-        syncHeartbeat();
-        reclaimStageVram();
-        return;
-      }
-      if (isDocHidden() || isHostSleeping()) {
-        syncHeartbeat();
-        reclaimStageVram();
-        return;
-      }
+      if (isVramSleepState()) { syncHeartbeat(); reclaimStageVram(); return; }
       if (!isAttrB()) {
         wb = false;
-        if (dozing && !isDocHidden() && !isHostSleeping()) { wakeUp(); return; }
+        if (dozing) { wakeUp(); return; }
       }
       syncHeartbeat();
-      if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion) scheduleTheater();
+      if (!theaterTimer && currentTickMs > 0 && !dozing && !reducedMotion && !isRosterEmpty()) scheduleTheater();
       if (!isWindowBlurred() && !isHostSleeping() && !isPpOpen()) renderAllFrames();
     };
     const onWBlur = () => {
@@ -4403,15 +4383,7 @@
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
-      if (
-        isHostDetached() ||
-        parked ||
-        isDocHidden() ||
-        isHostSleeping() ||
-        isPpOpen() ||
-        (isWindowBlurred() && (dozing || !inTrans())) ||
-        (reducedMotion && !inTrans())
-      ) {
+      if (shouldPauseTick()) {
         syncHeartbeat(now);
         if (isVramSleepState()) reclaimStageVram();
         return;
@@ -4425,20 +4397,8 @@
 
     function syncHeartbeat(now = nowMs()) {
       let targetMs = TICK;
-      if (
-        disposed ||
-        isHostDetached() ||
-        parked ||
-        isDocHidden() ||
-        isHostSleeping() ||
-        isPpOpen() ||
-        (isWindowBlurred() && (dozing || !inTrans())) ||
-        (reducedMotion && !inTrans())
-      ) {
-        targetMs = 0;
-      } else if (dozing && !stageBusy() && !hasDozeTransition(now)) {
-        targetMs = DOZE_TICK;
-      }
+      if (shouldPauseTick()) targetMs = 0;
+      else if (dozing && !stageBusy() && !hasDozeTransition(now)) targetMs = DOZE_TICK;
       if (targetMs === 0 || dozing || reducedMotion) {
         clearTimeout(theaterTimer);
         theaterTimer = 0;
@@ -4876,7 +4836,7 @@
         syncHeartbeat();
         if (hostSleep || isVramSleepState()) {
           reclaimStageVram();
-        } else if (!isWindowBlurred()) {
+        } else if (!isWindowBlurred() && !isPpOpen()) {
           renderAllFrames();
         }
       },
@@ -4902,6 +4862,11 @@
 
     // 鼠标靠近舞台或切回可见标签页时，0ms 恢复 100ms 灵敏心跳
     const onApproach = () => {
+      if (!dozing && currentTickMs === TICK && !wb) {
+        const t = nowMs();
+        if (t - lastActivityAt > 1000) lastActivityAt = t;
+        return;
+      }
       markActivity();
     };
     if (isFn(hostEl.addEventListener)) {
@@ -4917,7 +4882,7 @@
       syncHeartbeat();
       if (isVramSleepState()) {
         reclaimStageVram();
-      } else if (!isWindowBlurred()) {
+      } else if (!isWindowBlurred() && !isPpOpen()) {
         renderAllFrames();
       }
     };
@@ -5067,7 +5032,7 @@
           resetHomePositions(popoverRightWidth !== prev[0]);
         }
         if (yieldMode !== prev[5] || leapOffsetY !== prev[6]) syncPeekInteractivity();
-        if (reducedMotion !== prev[10] || streaming !== prev[2]) syncHeartbeat();
+        if (reducedMotion !== prev[10] || streaming !== prev[2] || mascotSpec !== prev[11] || miniPileEnabled !== prev[7]) syncHeartbeat();
         renderAllFrames();
       },
       notify(event, payload = {}) {
@@ -5151,7 +5116,7 @@
             dismountRidersSideHop(leader.id);
             if (leader.stackedOn) detachWithGravitySettle(leader.id);
             leader.y = -48;
-            startBallistic(leader, -3.5, -7.8);
+            startEntityBallistic(leader, -3.5, -7.8);
           },
           poke: () => { if (leader) triggerPoke(leader, false); },
           feedDonut: () => { if (leader) feedActor(leader, 'donut'); },
@@ -5348,7 +5313,7 @@
         syncHeartbeat();
         if (parked) {
           reclaimStageVram();
-        } else if (!isVramSleepState() && !isWindowBlurred()) {
+        } else if (!isVramSleepState() && !isWindowBlurred() && !isPpOpen()) {
           renderAllFrames();
         }
       },
@@ -5364,16 +5329,16 @@
         rim.on = false;
         rim.s = 0;
         rimSig = '0';
-        const liveMains = activeMainActors();
-        for (const e of [...liveMains, ...miniCrabs]) {
-          if (e) { e.dragging = e.ballisticActive = false; e.rot = 0; }
+        for (const e of allEntsCache) {
+          if (e) { e.dragging = e.ballisticActive = false; e.rot = e._physRaf = 0; }
         }
         syncMascotDragRootAttr();
         if (tickTimer !== null) { clearInterval(tickTimer); tickTimer = null; }
         currentTickMs = 0;
         if (dragRafId && cAF) { try { cAF(dragRafId); } catch {} dragRafId = 0; }
         dragRafPending = false;
-        if (resizeRaf && cAF) { try { cAF(resizeRaf); } catch {} resizeRaf = 0; }
+        for (const id of activeRafs) { try { cAF?.(id); } catch {} }
+        activeRafs.clear();
         clearTimeout(pauseTimer);
         clearTimeout(theaterTimer);
         pendingTimers.forEach((t) => clearTimeout(t));
@@ -5383,16 +5348,17 @@
           else if (reducedMq?.removeListener) reducedMq.removeListener(onReducedChange);
         } catch {}
         pairCooldowns.clear();
+        vramReclaimed = true;
         try {
-          reclaimStageVram();
+          releaseFxCanvas();
           zeroCv(fxCanvas, 1);
           zeroCv(habitatCanvas, 1);
-          for (const e of [...liveMains, ...miniCrabs]) {
+          for (const e of allEntsCache) {
             if (e) { e._ctx = null; zeroCv(e.canvas, 1); }
           }
         } catch {}
         cleanups.forEach((fn) => fn());
-        for (const n of [miniGroupEl, ...liveMains.map((a) => a.el), fxCanvas, habitatCanvas]) rmNode(n);
+        for (const n of [miniGroupEl, ...activeActorsCache.map((a) => a.el), fxCanvas, habitatCanvas]) rmNode(n);
       },
     };
   }

@@ -60,26 +60,6 @@ export function normalizeHostPathKey(rawPath) {
   return process.platform === 'win32' ? s.toLowerCase() : s;
 }
 
-function resolveRealPathKey(rawPath) {
-  if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
-  try {
-    return normalizeHostPathKey(fs.realpathSync(rawPath));
-  } catch {
-    return normalizeHostPathKey(rawPath);
-  }
-}
-
-function resolveFileIdentityKey(rawPath) {
-  if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
-  try {
-    const st = fs.statSync(rawPath, { bigint: true });
-    if (st && typeof st.ino === 'bigint' && st.ino > 0n) {
-      return `id:${String(st.dev)}:${String(st.ino)}`;
-    }
-  } catch {}
-  return '';
-}
-
 function isPathPrefixOf(parentKey, childKey) {
   if (!parentKey || !childKey) return false;
   if (parentKey === childKey) return true;
@@ -144,6 +124,40 @@ export function createLiveHostAdapter(options = {}) {
   const OPTIMISTIC_DELIVERY_TTL_MS = 15000;
   const DELETED_TOMBSTONE_TTL_MS = 5 * 60 * 1000;
   const MAX_DELETED_TOMBSTONES = 1000;
+  const PATH_META_CACHE_TTL_MS = 5000;
+  const MAX_PATH_META_CACHE = 512;
+  const pathMetaCache = new Map();
+
+  const resolvePathMeta = (rawPath) => {
+    if (typeof rawPath !== 'string') return { normKey: '', realKey: '', fileIdKey: '' };
+    const trimmed = rawPath.trim();
+    if (!trimmed) return { normKey: '', realKey: '', fileIdKey: '' };
+    const now = Date.now();
+    const cached = pathMetaCache.get(trimmed);
+    if (cached && now - cached.ts < PATH_META_CACHE_TTL_MS) {
+      return cached;
+    }
+    const normKey = normalizeHostPathKey(trimmed);
+    let realKey = normKey;
+    try {
+      realKey = normalizeHostPathKey(fs.realpathSync(trimmed));
+    } catch {}
+    let fileIdKey = '';
+    try {
+      const st = fs.statSync(trimmed, { bigint: true });
+      if (st && typeof st.ino === 'bigint' && st.ino > 0n) {
+        fileIdKey = `id:${String(st.dev)}:${String(st.ino)}`;
+      }
+    } catch {}
+    const entry = { normKey, realKey, fileIdKey, ts: now };
+    if (pathMetaCache.has(trimmed)) pathMetaCache.delete(trimmed);
+    pathMetaCache.set(trimmed, entry);
+    if (pathMetaCache.size > MAX_PATH_META_CACHE) {
+      const oldestKey = pathMetaCache.keys().next().value;
+      if (oldestKey !== undefined) pathMetaCache.delete(oldestKey);
+    }
+    return entry;
+  };
 
   const pruneDeletedTombstones = (now = Date.now()) => {
     for (const [cid, ts] of deletedTombstones.entries()) {
@@ -160,9 +174,7 @@ export function createLiveHostAdapter(options = {}) {
 
   const checkPathSharedWithCode = (dirPath) => {
     if (typeof dirPath !== 'string' || !dirPath.trim()) return false;
-    const realKey = resolveRealPathKey(dirPath);
-    const normKey = normalizeHostPathKey(dirPath);
-    const fileIdKey = resolveFileIdentityKey(dirPath);
+    const { realKey, normKey, fileIdKey } = resolvePathMeta(dirPath);
     if (
       (realKey && codeDirKeys.has(realKey)) ||
       (normKey && codeDirKeys.has(normKey)) ||
@@ -177,16 +189,15 @@ export function createLiveHostAdapter(options = {}) {
         return true;
       }
     }
-    // 同步比对当前目录列表中已知 Code 会话的 workspacePath（含物理 File ID 与祖先/后代目录树）
+    // 同步比对当前目录列表中已知 Code 会话的 workspacePath（去重 + TTL 缓存，避免重复同步 syscall）
+    const checkedWorkspacePaths = new Set();
     for (const it of catalog.items) {
-      if (!it || !it.workspacePath) continue;
-      const wk = resolveRealPathKey(it.workspacePath);
-      const wnorm = normalizeHostPathKey(it.workspacePath);
-      if (isSameOrNestedPathKey(realKey, wk) || isSameOrNestedPathKey(normKey, wnorm)) return true;
-      if (fileIdKey) {
-        const wfid = resolveFileIdentityKey(it.workspacePath);
-        if (wfid && wfid === fileIdKey) return true;
-      }
+      const wp = it && typeof it.workspacePath === 'string' ? it.workspacePath.trim() : '';
+      if (!wp || checkedWorkspacePaths.has(wp)) continue;
+      checkedWorkspacePaths.add(wp);
+      const wMeta = resolvePathMeta(wp);
+      if (isSameOrNestedPathKey(realKey, wMeta.realKey) || isSameOrNestedPathKey(normKey, wMeta.normKey)) return true;
+      if (fileIdKey && wMeta.fileIdKey && wMeta.fileIdKey === fileIdKey) return true;
     }
     return false;
   };
@@ -265,13 +276,15 @@ export function createLiveHostAdapter(options = {}) {
   const updateCodeDirKeys = (rawPaths) => {
     const next = new Set();
     if (Array.isArray(rawPaths)) {
+      const uniqueRaw = new Set();
       for (const p of rawPaths) {
-        const k = resolveRealPathKey(p);
-        if (k) next.add(k);
-        const norm = normalizeHostPathKey(p);
-        if (norm) next.add(norm);
-        const fid = resolveFileIdentityKey(p);
-        if (fid) next.add(fid);
+        const trimmed = typeof p === 'string' ? p.trim() : '';
+        if (!trimmed || uniqueRaw.has(trimmed)) continue;
+        uniqueRaw.add(trimmed);
+        const { realKey, normKey, fileIdKey } = resolvePathMeta(trimmed);
+        if (realKey) next.add(realKey);
+        if (normKey) next.add(normKey);
+        if (fileIdKey) next.add(fileIdKey);
       }
     }
     codeDirKeys = next;
@@ -420,6 +433,7 @@ export function createLiveHostAdapter(options = {}) {
       if (Array.isArray(payload.hostProjects)) {
         const nextDirKeys = new Set();
         const nextIds = new Set();
+        const seenDirs = new Set();
         for (const p of payload.hostProjects) {
           if (!isPlainObject(p)) continue;
           if (typeof p.id === 'string' && p.id.trim()) nextIds.add(p.id.trim());
@@ -431,10 +445,11 @@ export function createLiveHostAdapter(options = {}) {
             }
           }
           for (const dir of pPaths) {
-            const rk = resolveRealPathKey(dir);
-            if (rk) nextDirKeys.add(rk);
-            const nk = normalizeHostPathKey(dir);
-            if (nk) nextDirKeys.add(nk);
+            if (seenDirs.has(dir)) continue;
+            seenDirs.add(dir);
+            const { realKey, normKey } = resolvePathMeta(dir);
+            if (realKey) nextDirKeys.add(realKey);
+            if (normKey) nextDirKeys.add(normKey);
           }
         }
         hostProjectDirKeys = nextDirKeys;
@@ -491,9 +506,8 @@ export function createLiveHostAdapter(options = {}) {
         const trimmedScope = typeof scopeRef === 'string' ? scopeRef.trim() : '';
         if (trimmedScope && hostProjectIds.has(trimmedScope)) return false;
         if (typeof dirPath === 'string' && dirPath.trim()) {
-          const rk = resolveRealPathKey(dirPath);
-          const nk = normalizeHostPathKey(dirPath);
-          if ((rk && hostProjectDirKeys.has(rk)) || (nk && hostProjectDirKeys.has(nk))) {
+          const { realKey, normKey } = resolvePathMeta(dirPath);
+          if ((realKey && hostProjectDirKeys.has(realKey)) || (normKey && hostProjectDirKeys.has(normKey))) {
             return false;
           }
         }

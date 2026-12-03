@@ -57,7 +57,6 @@
     omniViewPreview: ['预览', '預覽', 'Preview', 'プレビュー', '미리보기', 'Vista previa', 'Aperçu', 'Vorschau'],
     omniViewSource: ['源码', '原始碼', 'Source', 'ソース', '소스', 'Código fuente', 'Code source', 'Quelltext'],
     omniSandboxIsolated: ['沙盒隔离', '沙盒隔離', 'Sandbox Isolated', 'サンドボックス隔離', '샌드박스 격리', 'Aislado en sandbox', 'Isolé en sandbox', 'Sandbox-isoliert'],
-    omniCopied: ['已复制', '已複製', 'Copied', 'コピー済', '복사됨', 'Copiado', 'Copié', 'Kopiert'],
     omniMermaidDiagram: ['Mermaid 图表', 'Mermaid 圖表', 'Mermaid Diagram', 'Mermaid 図', 'Mermaid 다이어그램', 'Diagrama Mermaid', 'Diagramme Mermaid', 'Mermaid-Diagramm'],
     omniMermaidSvg: ['Mermaid SVG 图表', 'Mermaid SVG 圖表', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG'],
     omniHintClick: ['单击', '單擊', 'Click', 'クリック', '클릭', 'Clic', 'Clic', 'Klick'],
@@ -120,7 +119,6 @@
     '#antigravity-translation-audit',
   ].join(', ');
   const STREAMING_EXCLUDED_SELECTOR = '[data-ag-cs-spark-streaming="1"], [data-ag-cs-thought-streaming="1"]';
-  const EXCLUDED_ANCESTOR_SELECTOR = `${STATIC_EXCLUDED_SELECTOR}, ${STREAMING_EXCLUDED_SELECTOR}`;
 
   const FILE_PILL_SELECTOR = [
     '[data-testid="entity-pill"]',
@@ -686,6 +684,7 @@
     '.ag-omni-aux-bar{display:flex;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid var(--ag-cs-border-1,var(--border,rgba(148,163,184,.16)));background:var(--ag-cs-tonal-2,var(--card,var(--ag-cs-panel-bg,rgba(20,23,30,.9))));font-size:11.5px;flex-shrink:0}',
     '.ag-omni-sandbox-badge{margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;border:1px solid var(--ag-cs-border-1,var(--border,rgba(148,163,184,.2)));background:var(--ag-cs-tonal-1,rgba(255,255,255,.04));color:var(--muted-foreground,var(--ag-cs-muted,#94a3b8));font-size:10.5px;font-weight:500;letter-spacing:.01em;line-height:1;white-space:nowrap;user-select:none;opacity:.86}',
     '.ag-omni-aux-overlay{width:100%;flex:1 1 0%;min-height:360px;border:0;display:block;background:var(--ag-cs-tonal-0,var(--background,#0B0B0E));opacity:0;transition:opacity 140ms ease}',
+    '.ag-omni-aux-overlay[hidden]{display:none!important}',
     '.ag-omni-aux-overlay[data-wb-ready="1"]{opacity:1}',
   ].join('');
 
@@ -820,10 +819,17 @@
     }
 
     // ── Bridge / RPC Client (`__agPrismOmniBridge` + `__agPrismOmniCall`) ────
+    let installedRpcResolver = null;
+    let prevRpcResolver = null;
+
     function installRpcResolver() {
       if (!W) return;
-      const prevResolve = typeof W.__agPrismOmniResolve === 'function' ? W.__agPrismOmniResolve : null;
-      W.__agPrismOmniResolve = (id, res) => {
+      if (installedRpcResolver && W.__agPrismOmniResolve === installedRpcResolver) return;
+      const existing = typeof W.__agPrismOmniResolve === 'function' ? W.__agPrismOmniResolve : null;
+      if (existing && existing !== installedRpcResolver) {
+        prevRpcResolver = existing;
+      }
+      installedRpcResolver = (id, res) => {
         const entry = pendingRpc.get(id);
         if (entry) {
           clearTimeout(entry.timer);
@@ -831,10 +837,22 @@
           entry.resolve(res);
           return;
         }
-        if (prevResolve && prevResolve !== W.__agPrismOmniResolve) {
-          try { prevResolve(id, res); } catch (_) {}
+        if (prevRpcResolver && prevRpcResolver !== installedRpcResolver) {
+          try { prevRpcResolver(id, res); } catch (_) {}
         }
       };
+      W.__agPrismOmniResolve = installedRpcResolver;
+    }
+
+    function uninstallRpcResolver() {
+      if (W && installedRpcResolver && W.__agPrismOmniResolve === installedRpcResolver) {
+        if (prevRpcResolver) W.__agPrismOmniResolve = prevRpcResolver;
+        else {
+          try { delete W.__agPrismOmniResolve; } catch (_) { W.__agPrismOmniResolve = undefined; }
+        }
+      }
+      installedRpcResolver = null;
+      prevRpcResolver = null;
     }
 
     function callOmniRpc(action, params = {}, timeoutMs = 6000) {
@@ -2150,9 +2168,6 @@
           if (!el || el.isConnected === false) decoratedMermaidBoxes.delete(el);
         }
       }
-      if (openedNativeTabs.length > 128) {
-        openedNativeTabs.splice(0, openedNativeTabs.length - 128);
-      }
     }
 
     function registerHighlightOnTextNode(textNode) {
@@ -2616,6 +2631,7 @@
 
       const autoShells = [];
       for (const sh of shellPool) {
+        if (sh.hasAttribute?.('data-omni-aux-mounted') || findClosest(sh, '[data-omni-aux-mounted]')) continue;
         if (sh.querySelector?.(AUX_FILE_VIEW_SELECTOR)) continue;
         const txt = String(sh.textContent || '');
         const hasHostError = txt.length > 0 && txt.length < 4096 && HOST_AUX_ERROR_RE.test(txt);
@@ -2996,7 +3012,6 @@
           if (attr === 'data-ag-prism-omni') {
             const v = D.documentElement.getAttribute('data-ag-prism-omni');
             if (v === 'off' && enabled) { sync({ omniModule: 'off' }); return; }
-            if (v === 'on' && !enabled) { sync({ omniModule: 'on' }); return; }
           } else if (attr === 'data-ag-prism-link-target') {
             const lt = D.documentElement.getAttribute('data-ag-prism-link-target');
             if (lt === 'builtin' || lt === 'external') linkTarget = lt;
@@ -3224,6 +3239,7 @@
       }
       pendingRpc.clear();
       logicalTabIdMap.clear();
+      uninstallRpcResolver();
       detachRuntime(true);
     }
 

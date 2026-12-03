@@ -8,7 +8,7 @@ const { execFile, execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-prism-css';
 const LEGACY_STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '1.2.7';
+const PLUGIN_VERSION = '2.0.0';
 const SETTING_BINDING = '__agPrismSetting';
 const LEGACY_SETTING_BINDING = '__agClaudeStyleSetting';
 const OMNI_BINDING = '__agPrismOmniCall';
@@ -1514,12 +1514,257 @@ function runWindowsShortcutAdapter(searchDirs, extraFiles) {
   };
 }
 
-async function runWindowsShortcutAdapterAsync(searchDirs, extraFiles) {
-  const syncAdapter = runWindowsShortcutAdapter(searchDirs, extraFiles);
+async function assertSafeRegularFileAsync(filePath, maxBytes = LNK_MAX_FILE_BYTES, opts = null) {
+  const resolved = path.resolve(String(filePath || ''));
+  if (!resolved) throw new Error('Empty file path');
+  const parentDir = path.dirname(resolved);
+  const parentStat = await fs.promises.lstat(parentDir);
+  if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+    throw new Error(`Refusing symbolic link or non-directory parent: ${parentDir}`);
+  }
+  const st = await fs.promises.lstat(resolved);
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new Error(`Refusing symbolic link or non-regular file: ${resolved}`);
+  }
+  if (!opts || opts.checkRealpath !== false) {
+    try {
+      const [real, realParent] = await Promise.all([
+        fs.promises.realpath(resolved),
+        fs.promises.realpath(parentDir),
+      ]);
+      const expected = path.join(realParent, path.basename(resolved));
+      if (normalizeFsComparePath(real) !== normalizeFsComparePath(expected)) {
+        throw new Error(`Refusing reparse point or redirected file: ${resolved}`);
+      }
+    } catch (err) {
+      if (err && /Refusing /.test(String(err.message || ''))) throw err;
+    }
+  }
+  if (Number.isFinite(maxBytes) && maxBytes > 0 && st.size > maxBytes) {
+    throw new Error(`Refusing oversized file (${st.size} > ${maxBytes} bytes): ${resolved}`);
+  }
+  return { resolved, stat: st };
+}
+
+async function readWindowsLnkFileAsync(lnkPath) {
+  const { resolved } = await assertSafeRegularFileAsync(lnkPath, LNK_MAX_FILE_BYTES);
+  const buf = await fs.promises.readFile(resolved);
+  const parsed = parseWindowsLnkBuffer(buf, resolved);
   return {
-    entries: syncAdapter.entries,
+    lnkPath: resolved,
+    targetPath: parsed.targetPath,
+    arguments: parsed.arguments,
+    parsed,
+  };
+}
+
+async function writeFileAtomicallyNoSymlinkAsync(filePath, data, opts = null) {
+  const resolved = path.resolve(String(filePath || ''));
+  const dir = path.dirname(resolved);
+  const dirStat = await fs.promises.lstat(dir);
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error(`Refusing symbolic link directory: ${dir}`);
+  }
+  const maxBytes = (opts && opts.maxBytes) || LNK_MAX_FILE_BYTES;
+  try {
+    await fs.promises.lstat(resolved);
+    await assertSafeRegularFileAsync(resolved, maxBytes);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+  const mode = (opts && opts.mode) || 0o600;
+  const tmpPath = path.join(dir, `.${path.basename(resolved)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  let fh = null;
+  try {
+    fh = await fs.promises.open(tmpPath, 'wx', mode);
+    if (Buffer.isBuffer(data)) {
+      await fh.writeFile(data);
+    } else {
+      await fh.writeFile(String(data), 'utf8');
+    }
+    try {
+      await fh.sync();
+    } catch {}
+    await fh.close();
+    fh = null;
+
+    let renamed = false;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await fs.promises.lstat(resolved);
+        await assertSafeRegularFileAsync(resolved, maxBytes);
+      } catch (err) {
+        if (!err || err.code !== 'ENOENT') throw err;
+      }
+      try {
+        await fs.promises.rename(tmpPath, resolved);
+        renamed = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (!IS_WIN || !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err && err.code)) {
+          throw err;
+        }
+      }
+    }
+    if (!renamed) {
+      if (IS_WIN && ['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(lastErr && lastErr.code)) {
+        try {
+          await fs.promises.lstat(resolved);
+          await assertSafeRegularFileAsync(resolved, maxBytes);
+        } catch (err) {
+          if (!err || err.code !== 'ENOENT') throw err;
+        }
+        await fs.promises.copyFile(tmpPath, resolved);
+        try { await fs.promises.unlink(tmpPath); } catch {}
+      } else {
+        throw lastErr;
+      }
+    }
+  } catch (err) {
+    if (fh !== null) {
+      try { await fh.close(); } catch {}
+    }
+    try { await fs.promises.unlink(tmpPath); } catch {}
+    throw err;
+  }
+}
+
+async function writeWindowsLnkArgumentsAsync(lnkPath, nextArguments) {
+  const { resolved } = await assertSafeRegularFileAsync(lnkPath, LNK_MAX_FILE_BYTES);
+  const origBuf = await fs.promises.readFile(resolved);
+  const nextBuf = updateWindowsLnkArguments(origBuf, nextArguments);
+  const verify = parseWindowsLnkBuffer(nextBuf, resolved);
+  if (verify.arguments !== String(nextArguments || '')) {
+    throw new Error('Updated .lnk verification mismatch');
+  }
+  await writeFileAtomicallyNoSymlinkAsync(resolved, nextBuf, { maxBytes: LNK_MAX_FILE_BYTES });
+  return { lnkPath: resolved, bytes: nextBuf.length, arguments: verify.arguments };
+}
+
+async function collectWindowsLnkFilesAsync(searchDirs, extraFiles) {
+  const dirs = Array.isArray(searchDirs)
+    ? searchDirs.filter((d) => typeof d === 'string' && d.trim()).map((d) => path.resolve(d))
+    : getDefaultWindowsShortcutDirs();
+  const extras = Array.isArray(extraFiles) ? extraFiles : [];
+  const seenFiles = new Set();
+  const seenDirs = new Set();
+  const files = [];
+
+  const pushIfValidLnk = async (candidate) => {
+    if (files.length >= LNK_SCAN_MAX_FILES) return;
+    if (!candidate || !String(candidate).toLowerCase().endsWith('.lnk')) return;
+    try {
+      const { resolved } = await assertSafeRegularFileAsync(candidate, LNK_MAX_FILE_BYTES);
+      const key = resolved.toLowerCase();
+      if (seenFiles.has(key)) return;
+      seenFiles.add(key);
+      files.push(resolved);
+    } catch {}
+  };
+
+  for (const f of extras) await pushIfValidLnk(f);
+
+  const walkDir = async (dirPath, depth) => {
+    if (depth > LNK_SCAN_MAX_DEPTH || files.length >= LNK_SCAN_MAX_FILES) return;
+    let resolvedDir;
+    try {
+      resolvedDir = path.resolve(dirPath);
+      const dirKey = resolvedDir.toLowerCase();
+      if (seenDirs.has(dirKey)) return;
+      const st = await fs.promises.lstat(resolvedDir);
+      if (st.isSymbolicLink() || !st.isDirectory()) return;
+      seenDirs.add(dirKey);
+    } catch {
+      return;
+    }
+    let entries;
+    try {
+      entries = await fs.promises.readdir(resolvedDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (files.length >= LNK_SCAN_MAX_FILES) break;
+      if (!entry || entry.isSymbolicLink()) continue;
+      const fullPath = path.join(resolvedDir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < LNK_SCAN_MAX_DEPTH) {
+          await walkDir(fullPath, depth + 1);
+        }
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.lnk')) {
+        await pushIfValidLnk(fullPath);
+      }
+    }
+  };
+
+  for (const d of dirs) await walkDir(d, 0);
+  return files;
+}
+
+async function readPatchedShortcutsRecordAsync(pluginDir) {
+  if (!pluginDir) return [];
+  try {
+    const recFile = path.join(pluginDir, PATCHED_SHORTCUTS_FILENAME);
+    const raw = await fs.promises.readFile(recFile, 'utf8');
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed?.patchedPaths) ? parsed.patchedPaths : [];
+    return list.filter((p) => typeof p === 'string' && p.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+async function writePatchedShortcutsRecordAsync(pluginDir, pathsList) {
+  if (!pluginDir) return;
+  try {
+    await fs.promises.mkdir(pluginDir, { recursive: true });
+    const uniq = Array.from(new Set(pathsList.filter((p) => typeof p === 'string' && p.length > 0)));
+    const recFile = path.join(pluginDir, PATCHED_SHORTCUTS_FILENAME);
+    const tmpFile = `${recFile}.${process.pid}.tmp`;
+    await fs.promises.writeFile(
+      tmpFile,
+      JSON.stringify({ patchedPaths: uniq, updatedAt: Date.now() }, null, 2) + '\n',
+      { encoding: 'utf8', mode: 0o600 }
+    );
+    await fs.promises.rename(tmpFile, recFile);
+  } catch {}
+}
+
+async function runWindowsShortcutAdapterAsync(searchDirs, extraFiles) {
+  const lnkFiles = await collectWindowsLnkFilesAsync(searchDirs, extraFiles);
+  const entries = [];
+  for (const lnkPath of lnkFiles) {
+    try {
+      const info = await readWindowsLnkFileAsync(lnkPath);
+      if (!info.targetPath) continue;
+      entries.push({
+        lnkPath: info.lnkPath,
+        targetPath: info.targetPath,
+        arguments: info.arguments,
+      });
+    } catch {}
+  }
+  return {
+    entries,
     async applyUpdates(updates) {
-      return syncAdapter.applyUpdates(updates);
+      if (!Array.isArray(updates) || updates.length === 0) {
+        return { applied: [], skipped: [] };
+      }
+      const applied = [];
+      const skipped = [];
+      for (const u of updates) {
+        const p = String((u && u.lnkPath) || '').trim();
+        if (!p) continue;
+        try {
+          await writeWindowsLnkArgumentsAsync(p, String((u && u.arguments) || ''));
+          applied.push(p);
+        } catch {
+          skipped.push(p);
+        }
+      }
+      return { applied, skipped };
     },
   };
 }
@@ -2099,11 +2344,202 @@ function readLinuxGoMemLimitFromEnvD(opts = {}) {
   }
 }
 
+async function isSymlinkPathAsync(targetPath) {
+  try {
+    return (await fs.promises.lstat(targetPath)).isSymbolicLink();
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return false;
+    return true;
+  }
+}
+
+async function isLinuxReadOnlyOrSystemDesktopPathAsync(filePath, systemDirs) {
+  const resolved = path.resolve(filePath);
+  const dirs = Array.isArray(systemDirs) && systemDirs.length > 0 ? systemDirs : LINUX_DEFAULT_SYSTEM_DESKTOP_DIRS;
+  for (const sysDir of dirs) {
+    if (!sysDir) continue;
+    const normSys = path.resolve(sysDir);
+    if (resolved === normSys || isPathInsideDir(resolved, normSys)) {
+      return true;
+    }
+  }
+  try {
+    await fs.promises.access(resolved, fs.constants.W_OK);
+    await fs.promises.access(path.dirname(resolved), fs.constants.W_OK);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+async function writeDesktopFileAtomicAsync(filePath, content, fileMode = 0o644) {
+  const resolved = path.resolve(filePath);
+  const dir = path.dirname(resolved);
+  if ((await isSymlinkPathAsync(dir)) || (await isSymlinkPathAsync(resolved))) {
+    throw new Error(`Refusing symbolic link desktop path: ${resolved}`);
+  }
+  await fs.promises.mkdir(dir, { recursive: true });
+  if ((await isSymlinkPathAsync(dir)) || (await isSymlinkPathAsync(resolved))) {
+    throw new Error(`Refusing symbolic link desktop path: ${resolved}`);
+  }
+  const tmpPath = `${resolved}.tmp.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
+  let fh = null;
+  try {
+    fh = await fs.promises.open(tmpPath, 'wx', fileMode);
+    await fh.writeFile(content, 'utf8');
+    await fh.close();
+    fh = null;
+    try { await fs.promises.chmod(tmpPath, fileMode); } catch {}
+    if ((await isSymlinkPathAsync(dir)) || (await isSymlinkPathAsync(resolved))) {
+      throw new Error(`Refusing symbolic link desktop path: ${resolved}`);
+    }
+    await fs.promises.rename(tmpPath, resolved);
+    try { await fs.promises.chmod(resolved, fileMode); } catch {}
+  } catch (err) {
+    if (fh !== null) {
+      try { await fh.close(); } catch {}
+    }
+    try { await fs.promises.unlink(tmpPath); } catch {}
+    throw err;
+  }
+}
+
+async function ensureLinuxDesktopShortcutsCdpFlagAsync(opts = {}) {
+  const defaults = getDefaultLinuxDesktopDirs(opts);
+  const userAppsDir = defaults.userAppsDir;
+  const searchDirs = Array.isArray(opts.searchDirs) && opts.searchDirs.length > 0
+    ? opts.searchDirs.map((d) => path.resolve(d))
+    : defaults.searchDirs.map((d) => path.resolve(d));
+  const systemDirs = Array.isArray(opts.systemDirs)
+    ? [...LINUX_DEFAULT_SYSTEM_DESKTOP_DIRS, ...opts.systemDirs.map((d) => path.resolve(d))]
+    : [...LINUX_DEFAULT_SYSTEM_DESKTOP_DIRS];
+
+  let scanned = 0;
+  let matched = 0;
+  const patched = [];
+  const alreadySet = [];
+  const skipped = [];
+  const shadowCreated = [];
+  const seenFiles = new Set();
+  const userBasenames = new Set();
+
+  try {
+    const userDirStat = await fs.promises.lstat(userAppsDir);
+    if (!userDirStat.isSymbolicLink() && userDirStat.isDirectory()) {
+      for (const name of await fs.promises.readdir(userAppsDir)) {
+        if (name.endsWith('.desktop')) {
+          userBasenames.add(name);
+        }
+      }
+    }
+  } catch {}
+
+  for (const dir of searchDirs) {
+    if (!dir) continue;
+    try {
+      const dirLst = await fs.promises.lstat(dir);
+      if (dirLst.isSymbolicLink() || !dirLst.isDirectory()) {
+        if (dirLst.isSymbolicLink()) skipped.push(dir);
+        continue;
+      }
+    } catch {
+      continue;
+    }
+
+    let names = [];
+    try {
+      names = (await fs.promises.readdir(dir)).filter((n) => n.endsWith('.desktop')).sort();
+    } catch {
+      continue;
+    }
+
+    for (const name of names) {
+      const filePath = path.join(dir, name);
+      if (seenFiles.has(filePath)) continue;
+      seenFiles.add(filePath);
+
+      let st;
+      try {
+        st = await fs.promises.lstat(filePath);
+      } catch {
+        continue;
+      }
+      if (st.isSymbolicLink()) {
+        skipped.push(filePath);
+        continue;
+      }
+      if (!st.isFile()) continue;
+
+      const isSystemOrRo = await isLinuxReadOnlyOrSystemDesktopPathAsync(filePath, systemDirs);
+      if (isSystemOrRo && userBasenames.has(name) && !isPathInsideDir(filePath, userAppsDir)) {
+        continue;
+      }
+
+      scanned += 1;
+      let rawContent = '';
+      try {
+        rawContent = await fs.promises.readFile(filePath, 'utf8');
+      } catch {
+        skipped.push(filePath);
+        continue;
+      }
+
+      const patchRes = patchDesktopEntryContent(rawContent, isSystemOrRo ? { shadowOf: filePath } : {});
+      if (!patchRes.matched) continue;
+      matched += 1;
+
+      if (!patchRes.changed) {
+        alreadySet.push(filePath);
+        continue;
+      }
+
+      if (isSystemOrRo) {
+        const shadowPath = path.join(userAppsDir, name);
+        if ((await isSymlinkPathAsync(userAppsDir)) || (await isSymlinkPathAsync(shadowPath))) {
+          skipped.push(shadowPath);
+          continue;
+        }
+        try {
+          await writeDesktopFileAtomicAsync(shadowPath, patchRes.content, 0o644);
+          userBasenames.add(name);
+          patched.push(shadowPath);
+          shadowCreated.push({ shadowPath, originalPath: filePath });
+        } catch {
+          skipped.push(filePath);
+        }
+      } else {
+        try {
+          const mode = (st.mode & 0o777) || 0o644;
+          await writeDesktopFileAtomicAsync(filePath, patchRes.content, mode);
+          patched.push(filePath);
+        } catch {
+          skipped.push(filePath);
+        }
+      }
+    }
+  }
+
+  if (opts.pluginDir && patched.length > 0) {
+    const prev = await readPatchedShortcutsRecordAsync(opts.pluginDir);
+    await writePatchedShortcutsRecordAsync(opts.pluginDir, [...prev, ...patched]);
+  }
+
+  return {
+    supported: true,
+    scanned,
+    matched,
+    patched,
+    alreadySet,
+    skipped,
+    shadowCreated,
+  };
+}
+
 // 异步非阻塞版：供常驻 Daemon 事件循环后台巡检快捷方式，避免 execFileSync 卡死 CDP RPC 与 Omni 流式媒体
 async function ensureAntigravityShortcutsCdpFlagAsync(opts = {}) {
   const effectivePlatform = opts.platformOverride || process.platform;
   if (effectivePlatform === 'linux' && typeof opts.shortcutAdapter !== 'function') {
-    return ensureLinuxDesktopShortcutsCdpFlag(opts);
+    return ensureLinuxDesktopShortcutsCdpFlagAsync(opts);
   }
   const isWinPlatform = effectivePlatform === 'win32';
   if (!isWinPlatform && typeof opts.shortcutAdapter !== 'function') {
@@ -2130,8 +2566,8 @@ async function ensureAntigravityShortcutsCdpFlagAsync(opts = {}) {
     }
     const writeRes = updates.length > 0 ? await adapter.applyUpdates(updates) : { applied: [], skipped: [] };
     if (opts.pluginDir && writeRes.applied.length > 0) {
-      const prev = readPatchedShortcutsRecord(opts.pluginDir);
-      writePatchedShortcutsRecord(opts.pluginDir, [...prev, ...writeRes.applied]);
+      const prev = await readPatchedShortcutsRecordAsync(opts.pluginDir);
+      await writePatchedShortcutsRecordAsync(opts.pluginDir, [...prev, ...writeRes.applied]);
     }
     return {
       supported: true,
@@ -3723,6 +4159,7 @@ function spawnDetachedHostRelaunchHelper(task, opts = {}) {
       stdio: 'ignore',
       env: cleanEnv,
     });
+    if (child && typeof child.on === 'function') child.on('error', () => {});
     if (child && typeof child.unref === 'function') child.unref();
     return { spawned: true, pid: (child && child.pid) || null, method: 'nohup-sh', appPath };
   }
@@ -3736,6 +4173,7 @@ function spawnDetachedHostRelaunchHelper(task, opts = {}) {
       stdio: 'ignore',
       env: cleanEnv,
     });
+    if (child && typeof child.on === 'function') child.on('error', () => {});
     if (child && typeof child.unref === 'function') child.unref();
     return { spawned: true, pid: (child && child.pid) || null, method: 'linux-sh', exePath };
   }
@@ -3895,6 +4333,7 @@ class CdpSession {
       this.pending.clear();
       const children = [...this._childSessions.values()];
       this._childSessions.clear();
+      this.listeners.clear();
       this.sessionListeners.clear();
       for (const ch of children) {
         try {
@@ -3914,29 +4353,35 @@ class CdpSession {
   static connect(wsUrl, timeoutMs = 3000) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(wsUrl);
-      const timer = setTimeout(() => {
+      let settled = false;
+      const fail = (errMsg) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         try {
           ws.close();
         } catch {}
-        reject(new Error('CDP connect timeout'));
-      }, timeoutMs);
+        reject(new Error(errMsg));
+      };
+      const timer = setTimeout(() => fail('CDP connect timeout'), timeoutMs);
       if (timer && typeof timer.unref === 'function') timer.unref();
       ws.addEventListener(
         'open',
         () => {
+          if (settled) {
+            try {
+              ws.close();
+            } catch {}
+            return;
+          }
+          settled = true;
           clearTimeout(timer);
           resolve(new CdpSession(ws));
         },
         { once: true }
       );
-      ws.addEventListener(
-        'error',
-        () => {
-          clearTimeout(timer);
-          reject(new Error('CDP connect failed'));
-        },
-        { once: true }
-      );
+      ws.addEventListener('error', () => fail('CDP connect failed'), { once: true });
+      ws.addEventListener('close', () => fail('CDP connect closed'), { once: true });
     });
   }
 
@@ -4292,11 +4737,17 @@ const LZSS_SAFE_ASCII = (() => {
 function packLzssJsExpr(text, protectFirstList = []) {
   if (typeof text !== 'string' || text.length < 1024) return null;
   const n = text.length;
+  const usedAscii = new Uint8Array(128);
   const usedLow = new Uint8Array(2048);
   for (let i = 0; i < n; i++) {
     const cc = text.charCodeAt(i);
-    if (cc >= 0x00a1 && cc < 0x0800) usedLow[cc] = 1;
+    if (cc < 128) usedAscii[cc] = 1;
+    else if (cc >= 0x00a1 && cc < 0x0800) usedLow[cc] = 1;
   }
+  const freeAscii = LZSS_SAFE_ASCII.filter((c) => !usedAscii[c]);
+  const useUltra = freeAscii.length >= 2;
+  const ultraLenMod = 8; // len 3..10
+  const ultraMaxDist = useUltra ? Math.floor((freeAscii.length * LZSS_SAFE_ASCII.length) / ultraLenMod) : 0;
   // 寻找 0x00A1..0x07FF（全部 2 字节 UTF-8、无转义、无代理项）内最长连续空闲区间
   let bestStart = -1;
   let bestLen = 0;
@@ -4318,11 +4769,14 @@ function packLzssJsExpr(text, protectFirstList = []) {
   const tokStart = bestStart;
   const tokEnd = bestStart + bestLen;
   const BASE = LZSS_SAFE_ASCII.length; // 89
-  const shortSlots = Math.floor(bestLen * 0.50);
+  const wideWindow = n > 140000;
+  const shortSlots = Math.floor(bestLen * (wideWindow ? 0.20 : 0.50));
   const longBase = tokStart + shortSlots;
   const longSlots = bestLen - shortSlots;
+  const longLenMod = wideWindow ? 64 : 128;
+  const maxSteps = wideWindow ? 1536 : 768;
   const shortMaxDist = Math.floor((shortSlots * BASE) / 24);
-  const longMaxDist = Math.min(65535, Math.floor((longSlots * BASE * BASE) / 128));
+  const longMaxDist = Math.min(wideWindow ? 262143 : 65535, Math.floor((longSlots * BASE * BASE) / longLenMod));
   if (shortMaxDist < 64 || longMaxDist < 512) return null;
 
   const protectedPos = protectFirstList && protectFirstList.length > 0 ? new Uint8Array(n) : null;
@@ -4375,7 +4829,7 @@ function packLzssJsExpr(text, protectFirstList = []) {
     let bestDist = 0;
     let bestGain = 0;
     let steps = 0;
-    let maxLen = Math.min(131, n - pos);
+    let maxLen = Math.min(longLenMod + 3, n - pos);
     if (protectedPos) {
       for (let k = 1; k < maxLen; k++) {
         if (protectedPos[pos + k]) {
@@ -4387,7 +4841,7 @@ function packLzssJsExpr(text, protectFirstList = []) {
     }
     const c1 = text.charCodeAt(pos + 1);
     const c2 = text.charCodeAt(pos + 2);
-    while (cur >= 0 && pos - cur <= longMaxDist && steps < 768) {
+    while (cur >= 0 && pos - cur <= longMaxDist && steps < maxSteps) {
       steps++;
       if (
         text.charCodeAt(cur) === c0 &&
@@ -4409,7 +4863,14 @@ function packLzssJsExpr(text, protectFirstList = []) {
         }
         if (l >= 3) {
           const dist = pos - cur;
-          const cost = dist <= shortMaxDist && l <= 26 ? 3 : l >= 4 ? 4 : 999;
+          const cost =
+            useUltra && dist <= ultraMaxDist && l <= 2 + ultraLenMod
+              ? 2
+              : dist <= shortMaxDist && l <= 26
+              ? 3
+              : l >= 4
+              ? 4
+              : 999;
           const gain = matchBytes - cost;
           if (gain > bestGain || (gain === bestGain && l > bestMatchLen)) {
             bestGain = gain;
@@ -4436,11 +4897,14 @@ function packLzssJsExpr(text, protectFirstList = []) {
         i++;
         continue;
       }
-      if (m.dist <= shortMaxDist && m.len <= 26) {
+      if (useUltra && m.dist <= ultraMaxDist && m.len <= 2 + ultraLenMod) {
+        const st = (m.dist - 1) * ultraLenMod + (m.len - 3);
+        out.push(String.fromCharCode(freeAscii[Math.floor(st / BASE)], LZSS_SAFE_ASCII[st % BASE]));
+      } else if (m.dist <= shortMaxDist && m.len <= 26) {
         const st = (m.dist - 1) * 24 + (m.len - 3);
         out.push(String.fromCharCode(tokStart + Math.floor(st / BASE), LZSS_SAFE_ASCII[st % BASE]));
       } else {
-        const st = (m.dist - 1) * 128 + (m.len - 4);
+        const st = (m.dist - 1) * longLenMod + (m.len - 4);
         const q = Math.floor(st / BASE);
         out.push(
           String.fromCharCode(
@@ -4460,13 +4924,15 @@ function packLzssJsExpr(text, protectFirstList = []) {
   }
 
   const encoded = out.join('');
+  const freeAsciiStr = useUltra ? String.fromCharCode(...freeAscii) : '';
   // 严格无损往返验证（与运行时解码器逐字节一致）
   const o = new Uint16Array(n);
   let p = 0;
   const decG = (c) => c - 35 - (c > 60) - (c > 62) - (c > 92);
   for (let idx = 0; idx < encoded.length; ) {
     const c = encoded.charCodeAt(idx++);
-    if (c < tokStart || c >= tokEnd) {
+    const u = useUltra && c < 128 ? freeAsciiStr.indexOf(encoded[idx - 1]) : -1;
+    if (u < 0 && (c < tokStart || c >= tokEnd)) {
       if (p >= n) return null;
       o[p++] = c;
       continue;
@@ -4475,14 +4941,18 @@ function packLzssJsExpr(text, protectFirstList = []) {
     let st;
     let l;
     let d;
-    if (c < longBase) {
+    if (u >= 0) {
+      st = u * 89 + v1;
+      l = 3 + (st % ultraLenMod);
+      d = 1 + ((st / ultraLenMod) | 0);
+    } else if (c < longBase) {
       st = (c - tokStart) * 89 + v1;
       l = 3 + (st % 24);
       d = 1 + ((st / 24) | 0);
     } else {
       st = ((c - longBase) * 89 + v1) * 89 + decG(encoded.charCodeAt(idx++));
-      l = 4 + (st % 128);
-      d = 1 + ((st / 128) | 0);
+      l = 4 + (st % longLenMod);
+      d = 1 + ((st / longLenMod) | 0);
     }
     let q = p - d;
     if (q < 0 || p + l > n) return null;
@@ -4496,7 +4966,10 @@ function packLzssJsExpr(text, protectFirstList = []) {
   if (verify !== text) return null;
 
   const rangeCheck = tokEnd === 2048 ? `c<${tokStart}||c>=2048` : `c<${tokStart}||c>=${tokEnd}`;
-  return `(()=>{let s=${serializeJsValue(encoded)},o=new Uint16Array(${n}),p=0,g=c=>c-35-(c>60)-(c>62)-(c>92),r="",i=0;for(;i<s.length;){let c=s.charCodeAt(i++);if(${rangeCheck}){o[p++]=c;continue}let v=g(s.charCodeAt(i++)),t,l,d;if(c<${longBase}){t=(c-${tokStart})*89+v;l=3+t%24;d=1+(t/24|0)}else{t=((c-${longBase})*89+v)*89+g(s.charCodeAt(i++));l=4+t%128;d=1+(t/128|0)}for(let q=p-d;l--;)o[p++]=o[q++]}for(i=0;i<p;i+=16384)r+=String.fromCharCode.apply(null,o.subarray(i,i+16384<p?i+16384:p));return r})()`;
+  if (useUltra) {
+    return `(()=>{let s=${serializeJsValue(encoded)},a=${serializeJsValue(freeAsciiStr)},o=new Uint16Array(${n}),p=0,g=c=>c-35-(c>60)-(c>62)-(c>92),r="",i=0;for(;i<s.length;){let c=s.charCodeAt(i++),u=c<128?a.indexOf(s[i-1]):-1;if(u<0&&(${rangeCheck})){o[p++]=c;continue}let v=g(s.charCodeAt(i++)),t,l,d;if(u>=0){t=u*89+v;l=3+t%${ultraLenMod};d=1+(t/${ultraLenMod}|0)}else if(c<${longBase}){t=(c-${tokStart})*89+v;l=3+t%24;d=1+(t/24|0)}else{t=((c-${longBase})*89+v)*89+g(s.charCodeAt(i++));l=4+t%${longLenMod};d=1+(t/${longLenMod}|0)}for(let q=p-d;l--;)o[p++]=o[q++]}for(i=0;i<p;i+=16384)r+=String.fromCharCode.apply(null,o.subarray(i,i+16384<p?i+16384:p));return r})()`;
+  }
+  return `(()=>{let s=${serializeJsValue(encoded)},o=new Uint16Array(${n}),p=0,g=c=>c-35-(c>60)-(c>62)-(c>92),r="",i=0;for(;i<s.length;){let c=s.charCodeAt(i++);if(${rangeCheck}){o[p++]=c;continue}let v=g(s.charCodeAt(i++)),t,l,d;if(c<${longBase}){t=(c-${tokStart})*89+v;l=3+t%24;d=1+(t/24|0)}else{t=((c-${longBase})*89+v)*89+g(s.charCodeAt(i++));l=4+t%${longLenMod};d=1+(t/${longLenMod}|0)}for(let q=p-d;l--;)o[p++]=o[q++]}for(i=0;i<p;i+=16384)r+=String.fromCharCode.apply(null,o.subarray(i,i+16384<p?i+16384:p));return r})()`;
 }
 
 // Fast 2-gram pre-filter + Batch Top-K non-overlapping greedy phrase replacement
@@ -5899,9 +6372,11 @@ function mangleSafeLocals(tokens) {
   candidates.sort((a, b) => (b.c - b.sh) - (a.c - a.sh) || b.estSave - a.estSave);
 
   const renameMap = new Map();
+  let singleAllocated = 0;
   for (const cand of candidates) {
-    const useSingle = cand.c - cand.sh >= 4;
+    const useSingle = singleAllocated < 24 && cand.c - cand.sh >= 12;
     const short = useSingle ? nextShortName() : nextTwoCharName();
+    if (short.length === 1) singleAllocated += 1;
     const realSave = (cand.c - cand.sh) * (cand.name.length - short.length) - cand.sh * (1 + short.length);
     if (realSave >= 2) {
       renameMap.set(cand.name, short);
@@ -6805,8 +7280,77 @@ function applyModulePoolReplacements(tokens, selectedEntries, headerBuilder) {
     lastSigVal = tk.val;
   }
   const nextVar = createShortNameGen(usedIds, RESERVED_OR_GLOBAL);
-  const activeItems = [];
+  const prevSig = new Array(tokens.length).fill(null);
+  const nextSig = new Array(tokens.length).fill(null);
+  let last = null;
+  for (let i = 0; i < tokens.length; i++) {
+    prevSig[i] = last;
+    if (tokens[i].type !== 'ws' && tokens[i].type !== 'nl') last = tokens[i];
+  }
+  last = null;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    nextSig[i] = last;
+    if (tokens[i].type !== 'ws' && tokens[i].type !== 'nl') last = tokens[i];
+  }
+
+  const nullIdxs = [];
+  const voidIdxs = [];
+  const trueIdxs = [];
+  const falseIdxs = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tk = tokens[i];
+    if (tk.type === 'ws' || tk.type === 'nl') continue;
+    const p = prevSig[i];
+    const nx = nextSig[i];
+    if (tk.type === 'id' && tk.val === 'null') {
+      if (p && (p.val === '.' || p.val === '?.')) continue;
+      if (nx && nx.val === ':') continue;
+      nullIdxs.push(i);
+    } else if (tk.type === 'punc' && tk.val === 'void 0') {
+      voidIdxs.push(i);
+    } else if (tk.type === 'punc' && tk.val === '!0' && p && p.type !== 'id') {
+      trueIdxs.push(i);
+    } else if (tk.type === 'punc' && tk.val === '!1' && p && p.type !== 'id') {
+      falseIdxs.push(i);
+    }
+  }
+
+  const globalAliasDecls = [];
+  const globalReplaceAt = new Map();
   let stagedVar = nextVar();
+
+  if (nullIdxs.length >= 4) {
+    const alias = stagedVar;
+    const save = nullIdxs.length * (4 - alias.length) - (alias.length + 6);
+    if (save >= 4) {
+      globalAliasDecls.push(`${alias}=null`);
+      for (const pos of nullIdxs) globalReplaceAt.set(pos, alias);
+      stagedVar = nextVar();
+    }
+  }
+  if (voidIdxs.length >= 2) {
+    const alias = stagedVar;
+    const save = voidIdxs.length * (6 - alias.length) - (alias.length + 1);
+    if (save >= 4) {
+      globalAliasDecls.push(alias);
+      for (const pos of voidIdxs) globalReplaceAt.set(pos, alias);
+      stagedVar = nextVar();
+    }
+  }
+  if (stagedVar.length === 1 && trueIdxs.length >= 10) {
+    const alias = stagedVar;
+    globalAliasDecls.push(`${alias}=!0`);
+    for (const pos of trueIdxs) globalReplaceAt.set(pos, alias);
+    stagedVar = nextVar();
+  }
+  if (stagedVar.length === 1 && falseIdxs.length >= 10) {
+    const alias = stagedVar;
+    globalAliasDecls.push(`${alias}=!1`);
+    for (const pos of falseIdxs) globalReplaceAt.set(pos, alias);
+    stagedVar = nextVar();
+  }
+
+  const activeItems = [];
 
   for (const entry of selectedEntries) {
     const varName = stagedVar;
@@ -6836,19 +7380,6 @@ function applyModulePoolReplacements(tokens, selectedEntries, headerBuilder) {
   if (activeItems.length === 0) return serializeTokens(tokens);
 
   // Safe per-module constant aliases for high-frequency guaranteed JS globals (e.g. `Math`, `Number`, `Boolean`)
-  const prevSig = new Array(tokens.length).fill(null);
-  const nextSig = new Array(tokens.length).fill(null);
-  let last = null;
-  for (let i = 0; i < tokens.length; i++) {
-    prevSig[i] = last;
-    if (tokens[i].type !== 'ws' && tokens[i].type !== 'nl') last = tokens[i];
-  }
-  last = null;
-  for (let i = tokens.length - 1; i >= 0; i--) {
-    nextSig[i] = last;
-    if (tokens[i].type !== 'ws' && tokens[i].type !== 'nl') last = tokens[i];
-  }
-
   const globalPositions = new Map();
   const poisonedGlobals = new Set();
   for (let i = 0; i < tokens.length; i++) {
@@ -6917,15 +7448,14 @@ function applyModulePoolReplacements(tokens, selectedEntries, headerBuilder) {
     globalPositions.get(tk.val).push(i);
   }
 
-  const globalAliasDecls = [];
-  const globalReplaceAt = new Map();
   for (const [gName, idxs] of globalPositions.entries()) {
     if (poisonedGlobals.has(gName) || idxs.length < 2) continue;
-    const alias = nextVar();
+    const alias = stagedVar;
     const save = idxs.length * (gName.length - alias.length) - (alias.length + 1 + gName.length + 1);
     if (save >= 4) {
       globalAliasDecls.push(`${alias}=${gName}`);
       for (const pos of idxs) globalReplaceAt.set(pos, alias);
+      stagedVar = nextVar();
     }
   }
 
@@ -7096,58 +7626,6 @@ function compactStaticStringArrayMap(src, constName) {
   return src.slice(0, start) + replacement + src.slice(afterEnd);
 }
 
-// Balanced-brace template interpolation scanner for embedded CSS (safe with nested `{ ... }` in `${...}`)
-function minifyEmbeddedCssTemplate(src) {
-  return src.replace(/const CSS\s*=\s*`([\s\S]*?)`;/, (_, body) => {
-    const slots = [];
-    let safeBody = '';
-    let i = 0;
-    const n = body.length;
-    while (i < n) {
-      if (body[i] === '\\' && i + 1 < n) {
-        safeBody += body.slice(i, i + 2);
-        i += 2;
-        continue;
-      }
-      if (body[i] === '$' && body[i + 1] === '{') {
-        let j = i + 2;
-        let depth = 1;
-        while (j < n && depth > 0) {
-          const ch = body[j];
-          if (ch === "'" || ch === '"' || ch === '`') {
-            const q = ch;
-            j++;
-            while (j < n) {
-              if (body[j] === '\\') { j += 2; continue; }
-              if (body[j] === q) { j++; break; }
-              j++;
-            }
-            continue;
-          }
-          if (ch === '{') depth++;
-          else if (ch === '}') depth--;
-          j++;
-        }
-        if (depth === 0) {
-          const expr = body.slice(i + 2, j - 1);
-          slots.push(expr);
-          safeBody += `__AGTPL${slots.length - 1}__`;
-          i = j;
-          continue;
-        }
-      }
-      safeBody += body[i++];
-    }
-    const min = minifyCss(safeBody);
-    const segs = min.split(/__AGTPL(\d+)__/);
-    const jsConcat = segs
-      .map((part, idx) => (idx % 2 === 0 ? JSON.stringify(part) : `(${slots[Number(part)]})`))
-      .filter((part) => part !== '""')
-      .join('+');
-    return `const CSS=${jsConcat || '""'};`;
-  });
-}
-
 function minifyJs(src) {
   return serializeTokens(mangleSafeLocals(tokenizeJs(src)));
 }
@@ -7208,8 +7686,10 @@ const SYNC_ROOT_FILES = [
 ];
 
 const _mangledUnitCache = new Map();
-let _unifiedBundleCache = { sig: '', bundleCode: '', partCodeByName: new Map() };
+let _unifiedBundleCache = { sig: '', bundleCode: '', codeHash: '', partCodeByName: new Map() };
 let _cssCache = { sig: '', minCss: '', packedExpr: '' };
+const _verifiedBaseTemplates = new WeakSet();
+const _verifiedChannelEntries = new WeakMap();
 
 const BUNDLE_CACHE_SCHEMA_VERSION = 2;
 const BUNDLE_CACHE_FILENAME = '.bundle-cache.json';
@@ -7433,17 +7913,6 @@ function stripUnusedUpstreamMenuObserver(src) {
 
 function preprocessPartToUnits(partName, rawSource) {
   const glslCleaned = minifyEmbeddedGlslTemplates(rawSource);
-  if (
-    partName === 'pulse-vial-bridge.js' ||
-    partName === 'settings-panel.js' ||
-    partName === 'home-studio-panel.js' ||
-    partName === 'vendor/pulse-dashboard/inline-fallback.js'
-  ) {
-    return [{ key: partName, src: minifyEmbeddedCssTemplate(glslCleaned), prefix: '' }];
-  }
-  if (partName === 'i18n-locales.js') {
-    return [{ key: partName, src: compactStaticStringArrayMap(glslCleaned, 'UI_TABLE'), prefix: '' }];
-  }
   if (partName === 'vendor/effort-slider/slider-coexist.js') {
     const upstreamPath = path.join(__dirname, 'vendor', 'effort-slider', 'upstream-client.js');
     if (fs.existsSync(upstreamPath) && !glslCleaned.includes('AntigravityCodexEffortSlider = exportsObj')) {
@@ -7835,26 +8304,31 @@ function compileUnifiedBundle() {
 
   const poolCandidates = [];
   for (const g of globalStats.values()) {
-    const lzPoolCost = g.valBytes >= 8 ? Math.ceil(g.valBytes * 0.62) + 2 : g.valBytes + 2;
+    const lzPoolCost = g.valBytes >= 8 ? Math.ceil(g.valBytes * 0.56) + 2 : g.valBytes + 2;
     const netSave = g.totalOrig - (lzPoolCost + g.totalReplEst);
-    // Multi-occurrence strings/props save via deduplication; single-occurrence strings >= 17B save via shared LZ phrase dictionary (skip pre-compressed high-entropy blobs).
-    if ((g.totalOccs >= 2 && netSave >= 1) || (g.hasStr && g.valBytes >= 17 && !g.strVal.startsWith('^]t'))) {
+    // Multi-occurrence strings/props save via deduplication; single-occurrence strings >= 13B save via shared LZ phrase dictionary (skip pre-compressed high-entropy blobs).
+    if ((g.totalOccs >= 2 && netSave >= 1) || (g.hasStr && g.valBytes >= 13 && !g.strVal.startsWith('^]t'))) {
       const sortScore = g.totalOccs >= 2 ? netSave + Math.floor(g.valBytes * 0.25) : Math.floor(g.valBytes * 0.35) - 5;
       poolCandidates.push({ ...g, netSave, sortScore });
     }
   }
   poolCandidates.sort((a, b) => b.sortScore - a.sortScore || b.totalOccs - a.totalOccs);
   const chosenPool = poolCandidates.slice(0, MAX_SHARED_POOL);
-  // Assign 2-byte UTF-8 index slots (0..1791) to entries referenced by the most modules!
+  // Assign 1-byte ASCII slots (0..87) & 2-byte UTF-8 slots (88..1974) to entries referenced by the most modules,
+  // then sort lexicographically within each fixed-width index tier to maximize LZSS prefix/local-distance hits.
   chosenPool.sort((a, b) => b.moduleHits - a.moduleHits || b.totalOccs - a.totalOccs || b.sortScore - a.sortScore);
-
-  const sharedPoolList = chosenPool.map((x) => x.strVal);
+  const ASCII_SLOT_COUNT = 88; // 0x23..0x3B (25) + 0x3F..0x5B (29) + 0x5D..0x7E (34): 1-byte unescaped ASCII
+  const TWO_BYTE_END = ASCII_SLOT_COUNT + (0x0800 - POOL_IDX_BASE); // 1975
+  const byLex = (a, b) => (a.strVal < b.strVal ? -1 : a.strVal > b.strVal ? 1 : 0);
+  const tier1 = chosenPool.slice(0, ASCII_SLOT_COUNT).sort(byLex);
+  const tier2 = chosenPool.slice(ASCII_SLOT_COUNT, TWO_BYTE_END).sort(byLex);
+  const tier3 = chosenPool.slice(TWO_BYTE_END).sort(byLex);
+  const sharedPoolList = [...tier1, ...tier2, ...tier3].map((x) => x.strVal);
   const poolIndexMap = new Map();
   for (let idx = 0; idx < sharedPoolList.length; idx++) {
     poolIndexMap.set(sharedPoolList[idx], idx);
   }
 
-  const ASCII_SLOT_COUNT = 88; // 0x23..0x3B (25) + 0x3F..0x5B (29) + 0x5D..0x7E (34): 1-byte unescaped ASCII
   const SINGLE_TOTAL_LIMIT = ASCII_SLOT_COUNT + DIRECT_SINGLE_LIMIT;
   const encodePoolIndex = (idx) => {
     if (idx < 25) return String.fromCharCode(35 + idx);
@@ -7890,7 +8364,8 @@ function compileUnifiedBundle() {
         const varNames = activeItems.map((x) => x.varName);
         const idxChars = activeItems.map((x) => encodePoolIndex(x.poolIdx)).join('');
         const bodySep = bodyCode.endsWith(';') || bodyCode.endsWith('}') ? bodyCode : bodyCode + ';';
-        return `{let[${varNames.join(',')}]=__agM(${serializeJsValue(idxChars)});${bodySep}}`;
+        const merged = bodySep.startsWith('let ') ? `,${bodySep.slice(4)}` : `;${bodySep}`;
+        return `{let[${varNames.join(',')}]=__agM(${serializeJsValue(idxChars)})${merged}}`;
       });
 
       const bestBody =
@@ -7913,8 +8388,9 @@ function compileUnifiedBundle() {
   }
 
   const bundleCode = orderedCodes.join('\n');
+  const codeHash = computeHash(bundleCode);
   if (process.env.AG_PRISM_DEV_WATCH !== '1') _mangledUnitCache.clear();
-  _unifiedBundleCache = { sig: totalSig, bundleCode, partCodeByName };
+  _unifiedBundleCache = { sig: totalSig, bundleCode, codeHash, partCodeByName };
   return _unifiedBundleCache;
 }
 
@@ -7934,9 +8410,7 @@ function prepareRuntimePart(partName, rawSource) {
   }
 
   let prepped = rawSource;
-  if (normName === 'pulse-vial-bridge.js') {
-    prepped = minifyEmbeddedCssTemplate(prepped);
-  } else if (normName === 'i18n-locales.js') {
+  if (normName === 'i18n-locales.js') {
     prepped = compactStaticStringArrayMap(prepped, 'UI_TABLE');
   } else if (normName === 'vendor/effort-slider/slider-coexist.js') {
     const upstreamPath = path.join(__dirname, 'vendor', 'effort-slider', 'upstream-client.js');
@@ -7965,7 +8439,7 @@ function computeHash(str) {
 
 function resolveCurrentBundleCodeHash() {
   if (_unifiedBundleCache.bundleCode) {
-    return computeHash(readRuntimeBundle());
+    return compileUnifiedBundle().codeHash;
   }
   if (_warmBaseCache.codeHash && _warmBaseCache.statSig) {
     try {
@@ -7981,7 +8455,7 @@ function resolveCurrentBundleCodeHash() {
       }
     } catch {}
   }
-  return computeHash(readRuntimeBundle());
+  return compileUnifiedBundle().codeHash;
 }
 
 // Channel 1 自身实际消费的最小运行时 key 集（Omni / InlineDiff 均在各自独立通道内自带完整 8 语表，无需重复打入 Channel 1 bootCfg）
@@ -8400,8 +8874,10 @@ function getInjectWrapperTemplate() {
         ensureRepo();
         ensureThought();
         ensureUsage();
-        if (D.head) applyStyle();
-        else D.addEventListener('DOMContentLoaded', applyStyle, { once: true });
+        applyStyle();
+        if (!D.head || String(D.readyState || '') === 'loading') {
+          D.addEventListener('DOMContentLoaded', applyStyle, { once: true });
+        }
         const bootCfg = __AG_INJ_BOOTCFG__;
         const cur = W.__agPrism || W.__agClaudeStyle;
         if (cur && cur.version === VER && cur.codeHash === __AG_INJ_CODEHASH__ && W.__agPrismTelemetry && W.__agPrismEffortSlider) {
@@ -8552,6 +9028,7 @@ function isSymlinkPathSync(targetPath) {
 
 function isValidBundleBaseTemplate(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  if (Object.isFrozen(parsed) && _verifiedBaseTemplates.has(parsed)) return true;
   const hasOwn = (k) => Object.prototype.hasOwnProperty.call(parsed, k);
   if (!hasOwn('codeHash') || typeof parsed.codeHash !== 'string' || !CODE_HASH_RE.test(parsed.codeHash)) {
     return false;
@@ -8569,6 +9046,7 @@ function isValidBundleBaseTemplate(parsed) {
   if (totalBytes <= 0 || totalBytes > BUNDLE_CACHE_MAX_EXPR_BYTES) return false;
   if (!parsed.baseSuffix.includes(JSON.stringify(parsed.codeHash))) return false;
   if (sha256Text(`${parsed.basePrefix}\0${parsed.baseSuffix}`) !== parsed.baseSha256) return false;
+  if (Object.isFrozen(parsed)) _verifiedBaseTemplates.add(parsed);
   return true;
 }
 
@@ -8900,6 +9378,7 @@ function computeChannelSourceHash(channelName, fileEntries, extraTag = '') {
 
 function isValidChannelCacheEntry(channelName, entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (Object.isFrozen(entry) && _verifiedChannelEntries.get(entry) === channelName) return true;
   const hasOwn = (k) => Object.prototype.hasOwnProperty.call(entry, k);
   if (!hasOwn('sourceHash') || typeof entry.sourceHash !== 'string' || !SHA256_HEX_RE.test(entry.sourceHash)) {
     return false;
@@ -8910,36 +9389,37 @@ function isValidChannelCacheEntry(channelName, entry) {
   if (!hasOwn('payloadSha256') || typeof entry.payloadSha256 !== 'string' || !SHA256_HEX_RE.test(entry.payloadSha256)) {
     return false;
   }
+  let valid = false;
   if (channelName === 'omni' || channelName === 'sidebar' || channelName === 'inlineDiff') {
     if (!hasOwn('minCode') || typeof entry.minCode !== 'string' || entry.minCode.length === 0) return false;
     if (Buffer.byteLength(entry.minCode, 'utf8') > CHANNEL_CACHE_MAX_PAYLOAD_BYTES) return false;
     if (channelName === 'sidebar' && /setPrefValues?/i.test(entry.minCode)) return false;
     if (computeHash(entry.minCode) !== entry.codeHash) return false;
-    return sha256Text(`${entry.codeHash}\0${entry.minCode}`) === entry.payloadSha256;
-  }
-  if (channelName === 'hostI18n' || channelName === 'swarmI18n') {
+    valid = sha256Text(`${entry.codeHash}\0${entry.minCode}`) === entry.payloadSha256;
+  } else if (channelName === 'hostI18n' || channelName === 'swarmI18n') {
     if (!hasOwn('minRuntime') || typeof entry.minRuntime !== 'string' || entry.minRuntime.length === 0) return false;
     if (!hasOwn('dictRaw') || typeof entry.dictRaw !== 'string' || entry.dictRaw.length === 0) return false;
     const totalBytes = Buffer.byteLength(entry.minRuntime, 'utf8') + Buffer.byteLength(entry.dictRaw, 'utf8');
     if (totalBytes > CHANNEL_CACHE_MAX_PAYLOAD_BYTES) return false;
     if (computeHash(`${entry.minRuntime}:${entry.dictRaw}`) !== entry.codeHash) return false;
-    return sha256Text(`${entry.codeHash}\0${entry.minRuntime}\0${entry.dictRaw}`) === entry.payloadSha256;
-  }
-  if (channelName === 'thought' || channelName === 'wallpaper' || channelName === 'suggester') {
+    valid = sha256Text(`${entry.codeHash}\0${entry.minRuntime}\0${entry.dictRaw}`) === entry.payloadSha256;
+  } else if (channelName === 'thought' || channelName === 'wallpaper' || channelName === 'suggester') {
     if (!hasOwn('minClient') || typeof entry.minClient !== 'string' || entry.minClient.length === 0) return false;
     if (!hasOwn('minSettingsUi') || typeof entry.minSettingsUi !== 'string' || entry.minSettingsUi.length === 0) return false;
     const totalBytes = Buffer.byteLength(entry.minClient, 'utf8') + Buffer.byteLength(entry.minSettingsUi, 'utf8');
     if (totalBytes > CHANNEL_CACHE_MAX_PAYLOAD_BYTES) return false;
     if (computeHash(`${entry.minClient}\n${entry.minSettingsUi}`) !== entry.codeHash) return false;
-    return sha256Text(`${entry.codeHash}\0${entry.minClient}\0${entry.minSettingsUi}`) === entry.payloadSha256;
-  }
-  if (channelName === 'periodicPicker' || channelName === 'settings' || channelName === 'mascot' || channelName === 'homeStudio') {
+    valid = sha256Text(`${entry.codeHash}\0${entry.minClient}\0${entry.minSettingsUi}`) === entry.payloadSha256;
+  } else if (channelName === 'periodicPicker' || channelName === 'settings' || channelName === 'mascot' || channelName === 'homeStudio') {
     if (!hasOwn('minRuntime') || typeof entry.minRuntime !== 'string' || entry.minRuntime.length === 0) return false;
     if (Buffer.byteLength(entry.minRuntime, 'utf8') > CHANNEL_CACHE_MAX_PAYLOAD_BYTES) return false;
     if (computeHash(entry.minRuntime) !== entry.codeHash) return false;
-    return sha256Text(`${entry.codeHash}\0${entry.minRuntime}`) === entry.payloadSha256;
+    valid = sha256Text(`${entry.codeHash}\0${entry.minRuntime}`) === entry.payloadSha256;
   }
-  return false;
+  if (valid && Object.isFrozen(entry)) {
+    _verifiedChannelEntries.set(entry, channelName);
+  }
+  return valid;
 }
 
 function readValidBundleCacheRootSync(cachePath, bypassMemCache = false) {
@@ -9047,6 +9527,22 @@ function persistChannelsOnlySync(cachePath, channelUpdates) {
   return false;
 }
 
+function canUseChannelMemFastPath(memCache, sig, opts) {
+  if (!memCache || !sig || memCache.sig !== sig || !memCache.codeHash) return false;
+  const cachePath = resolveBundleCachePathOption(opts);
+  if (!cachePath) return true;
+  if (!opts || opts.deferCacheWrite !== true) return false;
+  const resolved = path.resolve(cachePath);
+  if (!memCache.cachedPaths || !memCache.cachedPaths.has(resolved)) return false;
+  try {
+    if (!_cdpSelfHashCache.sig || _cdpSelfHashCache.sig !== getFileSig(__filename)) return false;
+  } catch {
+    return false;
+  }
+  _bundleCacheStats.lastCachePath = resolved;
+  return true;
+}
+
 function resolveChannelAssetsWithDiskCache({
   channelName,
   memCache,
@@ -9126,8 +9622,9 @@ function resolveChannelAssetsWithDiskCache({
 
 function compileBaseInjectTemplate() {
   const packedCss = readPackedCssExpr();
-  const bundle = readRuntimeBundle();
-  const codeHash = computeHash(bundle);
+  const unified = compileUnifiedBundle();
+  const bundle = unified.bundleCode;
+  const codeHash = unified.codeHash;
   const cssHashJson = JSON.stringify(computeHash(packedCss));
   const codeHashJson = JSON.stringify(codeHash);
   const tpl = getInjectWrapperTemplate();
@@ -9408,7 +9905,7 @@ function buildInjectExpression(customConfig, opts = null) {
   } else {
     if (forceInvalidateMem || (sourceHash && _lastCompiledSourceHash && sourceHash !== _lastCompiledSourceHash)) {
       _cssCache = { sig: '', minCss: '', packedExpr: '' };
-      _unifiedBundleCache = { sig: '', bundleCode: '', partCodeByName: new Map() };
+      _unifiedBundleCache = { sig: '', bundleCode: '', codeHash: '', partCodeByName: new Map() };
       _mangledUnitCache.clear();
     }
 
@@ -9489,8 +9986,7 @@ function readCompiledOmniClient(opts = null) {
     return { minCode: '', codeHash: '' };
   }
   const sig = getFileSig(omniPath);
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _omniClientCache.sig === sig && _omniClientCache.codeHash) {
+  if (canUseChannelMemFastPath(_omniClientCache, sig, opts)) {
     return _omniClientCache;
   }
   const rawBuf = fs.readFileSync(omniPath);
@@ -9707,8 +10203,7 @@ function readCompiledSidebarClient(opts = null) {
     return { minCode: '', codeHash: '' };
   }
   const sig = getFileSig(sidebarPath);
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _sidebarClientCache.sig === sig && _sidebarClientCache.codeHash) {
+  if (canUseChannelMemFastPath(_sidebarClientCache, sig, opts)) {
     return _sidebarClientCache;
   }
   const rawBuf = fs.readFileSync(sidebarPath);
@@ -9958,8 +10453,7 @@ function readCompiledHostI18nAssets(opts = null) {
   }
   const hasRev = fs.existsSync(revPath);
   const sig = `${getFileSig(rtPath)}|${hasRev ? getFileSig(revPath) : 'norev'}|${getFileSig(dictPath)}`;
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _hostI18nCache.sig === sig && _hostI18nCache.codeHash) {
+  if (canUseChannelMemFastPath(_hostI18nCache, sig, opts)) {
     return _hostI18nCache;
   }
   const rtBuf = fs.readFileSync(rtPath);
@@ -10306,8 +10800,7 @@ function readCompiledSwarmI18nAssets(opts = null) {
     return { minRuntime: '', dictRaw: '', codeHash: '' };
   }
   const sig = `${getFileSig(rtPath)}|${getFileSig(dictPath)}`;
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _swarmI18nCache.sig === sig && _swarmI18nCache.codeHash) {
+  if (canUseChannelMemFastPath(_swarmI18nCache, sig, opts)) {
     return _swarmI18nCache;
   }
   const rtBuf = fs.readFileSync(rtPath);
@@ -10450,8 +10943,7 @@ function readCompiledThoughtAssets(opts = null) {
     return { sig: '', minClient: '', minSettingsUi: '', codeHash: '' };
   }
   const sig = `${getFileSig(clientPath)}|${getFileSig(settingsUiPath)}`;
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _thoughtAssetsCache.sig === sig && _thoughtAssetsCache.codeHash) {
+  if (canUseChannelMemFastPath(_thoughtAssetsCache, sig, opts)) {
     return _thoughtAssetsCache;
   }
   const clientBuf = fs.readFileSync(clientPath);
@@ -10688,8 +11180,7 @@ function readCompiledInlineDiffClient(opts = null) {
     return { sig: '', minCode: '', codeHash: '' };
   }
   const sig = getFileSig(clientPath);
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _inlineDiffClientCache.sig === sig && _inlineDiffClientCache.codeHash) {
+  if (canUseChannelMemFastPath(_inlineDiffClientCache, sig, opts)) {
     return _inlineDiffClientCache;
   }
   const rawBuf = fs.readFileSync(clientPath);
@@ -10886,8 +11377,7 @@ function readCompiledWallpaperAssets(opts = null) {
     return { sig: '', minClient: '', minSettingsUi: '', codeHash: '' };
   }
   const sig = `${getFileSig(clientPath)}|${getFileSig(settingsUiPath)}`;
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _wallpaperAssetsCache.sig === sig && _wallpaperAssetsCache.codeHash) {
+  if (canUseChannelMemFastPath(_wallpaperAssetsCache, sig, opts)) {
     return _wallpaperAssetsCache;
   }
   const clientBuf = fs.readFileSync(clientPath);
@@ -11175,65 +11665,6 @@ function shouldEnablePeriodicPicker(_config) {
   return false;
 }
 
-function readCompiledPeriodicPickerAssets(opts = null) {
-  const baseDir = path.join(__dirname, 'vendor', 'periodic-picker');
-  const rtPath = path.join(baseDir, 'periodic-picker.js');
-  if (!fs.existsSync(rtPath)) {
-    return { sig: '', minRuntime: '', codeHash: '' };
-  }
-  const presentModules = [];
-  const sigParts = [];
-  for (const name of PERIODIC_PICKER_MODULE_FILES) {
-    const filePath = path.join(baseDir, name);
-    if (fs.existsSync(filePath)) {
-      presentModules.push({ name, filePath, rel: `vendor/periodic-picker/${name}` });
-      sigParts.push(`${name}:${getFileSig(filePath)}`);
-    } else {
-      sigParts.push(`${name}:none`);
-    }
-  }
-  const sig = sigParts.join('|');
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _periodicPickerCache.sig === sig && _periodicPickerCache.codeHash) {
-    return _periodicPickerCache;
-  }
-  const fileEntries = presentModules.map((mod) => ({
-    rel: mod.rel,
-    content: fs.readFileSync(mod.filePath),
-  }));
-  const extraTag = presentModules.map((mod) => mod.name).join(',');
-  return resolveChannelAssetsWithDiskCache({
-    channelName: 'periodicPicker',
-    memCache: _periodicPickerCache,
-    setMemCache: (v) => { _periodicPickerCache = v; },
-    sig,
-    fileEntries,
-    extraTag,
-    opts,
-    compileFn: () => {
-      const parts = [];
-      for (const item of fileEntries) {
-        const minPart = minifySingleSource(item.content.toString('utf8'));
-        if (minPart) parts.push(minPart);
-      }
-      const minRuntime = parts.join(';\n');
-      const codeHash = minRuntime ? computeHash(minRuntime) : '';
-      return { minRuntime, codeHash };
-    },
-    toCacheEntry: (assets, sourceHash) => ({
-      sourceHash,
-      codeHash: assets.codeHash,
-      minRuntime: assets.minRuntime,
-      payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minRuntime}`),
-      updatedAt: Date.now(),
-    }),
-    fromCacheEntry: (entry) => ({
-      minRuntime: entry.minRuntime,
-      codeHash: entry.codeHash,
-    }),
-  });
-}
-
 const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => {
   try { window.__agPrismPeriodicPicker?.destroy?.(); } catch {}
   try { document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker'); } catch {}
@@ -11251,135 +11682,9 @@ const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => {
   return { ok: true, status: 'off' };
 })()`;
 
-// 第八通道独立注入（元素周期表 3D 模型选择器）：绝不打入静态主包，支持 8 模块顺序合并、.bundle-cache.json 磁盘缓存、长按呼出与 100% 对称卸载
-function buildPeriodicPickerExpression(config = null, opts = null) {
-  const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-  if (!shouldEnablePeriodicPicker(cfg)) {
-    return '';
-  }
-  const { minRuntime, codeHash } = readCompiledPeriodicPickerAssets(opts);
-  if (!minRuntime || !codeHash) {
-    return '';
-  }
-  const hashJson = serializeJsonForEval(codeHash);
-
-  return `(() => {
-    try {
-      if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' };
-    } catch {
-      return { ok: false, status: 'skipped-subframe' };
-    }
-    const hasDomMarker = () => {
-      try {
-        if (
-          document.body &&
-          document.body.classList &&
-          (document.body.classList.contains('theme-standalone') || document.body.classList.contains('monaco-workbench'))
-        ) {
-          return true;
-        }
-        return Boolean(
-          typeof document.querySelector === 'function' &&
-            document.querySelector(
-              '.agy-shell, .agy-home, [data-testid="aux-pane-split"], [data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="model-selector-trigger"], .monaco-workbench'
-            )
-        );
-      } catch {
-        return false;
-      }
-    };
-    let needDomMarkerOnReady = false;
-    let isPlainHttpLocalhost = false;
-    try {
-      const loc = typeof window !== 'undefined' && window.location;
-      const href = loc && typeof loc.href === 'string' ? loc.href : '';
-      if (href) {
-        const low = href.toLowerCase();
-        if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) {
-          return { ok: false, status: 'skipped-non-host' };
-        }
-        if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) {
-          const ttl = String(document.title || '').trim();
-          if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-        }
-        if (low.startsWith('http:') || low.startsWith('https:')) {
-          const m = /^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);
-          if (!m) return { ok: false, status: 'skipped-non-host' };
-          const pathname = (m[3] || '/').toLowerCase();
-          if (/^\\/(?:viewer(?:\\/|$)|sandbox(?:\\/|$)|stream(?:\\/|$)|api(?:\\/|$))/.test(pathname)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-          if (!hasDomMarker()) {
-            isPlainHttpLocalhost = m[1].toLowerCase() === 'http';
-            const rs = String(document.readyState || '');
-            if (isPlainHttpLocalhost) {
-              if (rs === 'loading') needDomMarkerOnReady = true;
-              else return { ok: false, status: 'skipped-non-host' };
-            } else if (!/\\bantigravity\\b/i.test(String(document.title || ''))) {
-              if (rs === 'loading') needDomMarkerOnReady = true;
-              else return { ok: false, status: 'skipped-non-host' };
-            }
-          }
-        }
-      }
-    } catch {}
-
-    try {
-      try {
-        window.__agPrismPeriodicPicker?.destroy?.();
-        document.documentElement?.removeAttribute?.('data-ag-prism-periodic-picker');
-        document.documentElement?.removeAttribute?.('data-ag-pp-open');
-        document.documentElement?.removeAttribute?.('data-ag-pp-holding');
-        document.querySelectorAll?.('#ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap').forEach((n) => n.remove());
-        for (const k of ['__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
-          try { delete window[k]; } catch {}
-          try { delete globalThis[k]; } catch {}
-        }
-      } catch {}
-      return { ok: true, status: 'off', skippedByLiveCfg: true };
-    } catch {}
-
-    const targetHash = ${hashJson};
-    const mountOrReuse = () => {
-      if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
-        return { ok: false, status: 'skipped-non-host' };
-      }
-      const existing = window.__agPrismPeriodicPicker;
-      if (existing && existing.__prismCodeHash === targetHash) {
-        const st = typeof existing.getStatus === 'function' ? existing.getStatus() : null;
-        const domActive = !document.documentElement || document.documentElement.getAttribute('data-ag-prism-periodic-picker') === '1';
-        if ((!st || (st.status !== 'off' && st.status !== 'destroyed' && st.mode !== 'off')) && domActive) {
-          return { ok: true, reused: true, codeHash: targetHash, ...(st && typeof st === 'object' ? st : {}) };
-        }
-      }
-      try { existing?.destroy?.(); } catch {}
-
-      ${minRuntime};
-      const factory = window.__agPrismPeriodicPickerFactory || globalThis.__agPrismPeriodicPickerFactory;
-      if (!factory || typeof factory.mountPeriodicPicker !== 'function') {
-        return { ok: false, status: 'factory-missing' };
-      }
-      const inst = factory.mountPeriodicPicker({
-        root: window,
-        doc: document,
-        mode: 'on',
-      });
-      if (inst && typeof inst === 'object') {
-        inst.__prismCodeHash = targetHash;
-        if (!window.__agPrismPeriodicPicker) window.__agPrismPeriodicPicker = inst;
-      }
-      const cur = inst && typeof inst.getStatus === 'function' ? inst.getStatus() : { status: 'active' };
-      return { ok: true, codeHash: targetHash, ...(cur && typeof cur === 'object' ? cur : {}) };
-    };
-
-    if (needDomMarkerOnReady && typeof document.addEventListener === 'function') {
-      document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
-      return { ok: true, status: 'deferred', codeHash: targetHash };
-    }
-    return mountOrReuse();
-  })()`;
+// 第八通道（元素周期表 3D 模型选择器已退役，保留兼容导出返回 ''）
+function buildPeriodicPickerExpression(_config = null, _opts = null) {
+  return '';
 }
 
 // ── 第九通道：设置面板 + 全量 8 语言词典 + 八方旅人 WebGL2 选角舞台按需独立注入（不占 Channel 1 体积） ──
@@ -11398,8 +11703,7 @@ function readCompiledSettingsChannelAssets(opts = null) {
   const hasAtlas = fs.existsSync(atlasPath);
   const hasStageGl = fs.existsSync(stageGlPath);
   const sig = `${getFileSig(locPath)}|${hasBrand ? getFileSig(brandPath) : '0'}|${hasAtlas ? getFileSig(atlasPath) : '0'}|${hasStageGl ? getFileSig(stageGlPath) : '0'}|${getFileSig(setPath)}`;
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _settingsChannelCache.sig === sig && _settingsChannelCache.codeHash) {
+  if (canUseChannelMemFastPath(_settingsChannelCache, sig, opts)) {
     return _settingsChannelCache;
   }
   const locBuf = fs.readFileSync(locPath);
@@ -11420,7 +11724,7 @@ function readCompiledSettingsChannelAssets(opts = null) {
     fileEntries,
     opts,
     compileFn: () => {
-      const parts = [minifySingleSource(locBuf.toString('utf8'))];
+      const parts = [minifySingleSource(compactStaticStringArrayMap(locBuf.toString('utf8'), 'UI_TABLE'))];
       if (brandBuf) parts.push(minifySingleSource(brandBuf.toString('utf8')));
       if (atlasBuf) parts.push(atlasBuf.toString('utf8').trim());
       if (stageGlBuf) parts.push(minifySingleSource(minifyEmbeddedGlslTemplates(stageGlBuf.toString('utf8'))));
@@ -11528,8 +11832,7 @@ function readCompiledMascotAssets(opts = null) {
     return { sig: '', minRuntime: '', codeHash: '' };
   }
   const sig = getFileSig(mascotPath);
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _mascotChannelCache.sig === sig && _mascotChannelCache.codeHash) {
+  if (canUseChannelMemFastPath(_mascotChannelCache, sig, opts)) {
     return _mascotChannelCache;
   }
   const buf = fs.readFileSync(mascotPath);
@@ -11640,8 +11943,7 @@ function readCompiledSuggesterAssets(opts = null) {
     return { sig: '', minClient: '', minSettingsUi: '', codeHash: '' };
   }
   const sig = `${getFileSig(clientPath)}|${getFileSig(settingsUiPath)}`;
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _suggesterAssetsCache.sig === sig && _suggesterAssetsCache.codeHash) {
+  if (canUseChannelMemFastPath(_suggesterAssetsCache, sig, opts)) {
     return _suggesterAssetsCache;
   }
   const clientBuf = fs.readFileSync(clientPath);
@@ -11926,8 +12228,7 @@ function readCompiledHomeStudioAssets(opts = null) {
     return { sig: '', minRuntime: '', codeHash: '' };
   }
   const sig = getFileSig(studioPath);
-  const cachePath = resolveBundleCachePathOption(opts);
-  if (!cachePath && _homeStudioChannelCache.sig === sig && _homeStudioChannelCache.codeHash) {
+  if (canUseChannelMemFastPath(_homeStudioChannelCache, sig, opts)) {
     return _homeStudioChannelCache;
   }
   const buf = fs.readFileSync(studioPath);
@@ -11939,7 +12240,7 @@ function readCompiledHomeStudioAssets(opts = null) {
     fileEntries: [{ rel: 'home-studio-panel.js', content: buf }],
     opts,
     compileFn: () => {
-      const minRuntime = minifySingleSource(minifyEmbeddedCssTemplate(buf.toString('utf8')));
+      const minRuntime = minifySingleSource(buf.toString('utf8'));
       const codeHash = computeHash(minRuntime);
       return { minRuntime, codeHash };
     },
@@ -12103,6 +12404,9 @@ const REMOVE_EXPRESSION = `(() => {
       .forEach((n) => n.remove());
   } catch (e) {}
   try {
+    document.getElementById?.('ag-cs-settings-sec')?.__agMascotStageApi?.dispose?.();
+  } catch (e) {}
+  try {
     window.__agPrismContextMenu?.destroy?.();
   } catch (e) {}
   if (Array.isArray(globalThis.__agCsCleanups)) {
@@ -12247,6 +12551,10 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agPrismSidebar;
   delete globalThis.__agPrismThoughtSettingsUi;
   delete globalThis.__agPrismSettingsPanel;
+  try { delete window.__agOctopathStageWebGL; } catch {}
+  try { delete globalThis.__agOctopathStageWebGL; } catch {}
+  try { delete window.__agOctopathTavernAtlas; } catch {}
+  try { delete globalThis.__agOctopathTavernAtlas; } catch {}
   try { delete window.__agPrismHomeStudioPanel; } catch {}
   try { delete window.__agHomeStudioPanel; } catch {}
   delete globalThis.__agPrismHomeStudioPanel;
@@ -12336,6 +12644,8 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-prism-suggester',
       'data-ag-proj-dragging',
       'data-ag-cs-stream-active',
+      'data-ag-prism-chat-kind',
+      'data-ag-prism-chat-telemetry',
     ].forEach((attr) => root.removeAttribute(attr));
     if (root.getAttribute('data-ag-cjk') === '1') root.removeAttribute('data-ag-cjk');
     if (root.style && typeof root.style.removeProperty === 'function') {

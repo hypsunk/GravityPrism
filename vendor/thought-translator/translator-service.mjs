@@ -448,25 +448,43 @@ function stripNonProseForLangCheck(text) {
     .replace(/(?:\/[A-Za-z0-9._-]+){2,}/g, ' ');
 }
 
+function countScriptStats(str, minWordLen = 3) {
+  let latinWords = 0;
+  let latinChars = 0;
+  let cjk = 0;
+  let kana = 0;
+  let hangul = 0;
+  let latinRun = 0;
+  const len = str.length;
+  for (let i = 0; i < len; i++) {
+    const ch = str.charCodeAt(i);
+    if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122)) {
+      latinChars++;
+      latinRun++;
+    } else {
+      if (latinRun >= minWordLen) latinWords++;
+      latinRun = 0;
+      if (ch >= 0x4e00 && ch <= 0x9fa5) cjk++;
+      else if (ch >= 0x3040 && ch <= 0x30ff) kana++;
+      else if (ch >= 0xac00 && ch <= 0xd7af) hangul++;
+    }
+  }
+  if (latinRun >= minWordLen) latinWords++;
+  return { latinWords, latinChars, cjk, kana, hangul };
+}
+
 function hasForeignProseParagraph(prose, targetLang) {
   const paras = prose.split(/\n+/);
   for (let i = 0; i < paras.length; i++) {
     const para = paras[i].trim();
     if (!para) continue;
-    const pLatin = (para.match(/[A-Za-z]{3,}/g) || []).length;
-    const pCjk = (para.match(/[\u4e00-\u9fa5]/g) || []).length;
-    const pKana = (para.match(/[\u3040-\u30ff]/g) || []).length;
-    const pHangul = (para.match(/[\uac00-\ud7af]/g) || []).length;
+    const { latinWords: pLatin, cjk: pCjk, kana: pKana, hangul: pHangul } = countScriptStats(para, 3);
     if (targetLang === 'ja') {
       if ((pLatin >= 6 && pKana < pLatin * 1.5) || (pCjk >= 12 && pKana === 0)) return true;
     } else if (targetLang === 'ko') {
       if ((pLatin >= 6 && pHangul < pLatin * 1.5) || pCjk >= 6 || pKana >= 6) return true;
-    } else if (targetLang === 'en') {
-      if (pCjk + pKana + pHangul >= 4) return true;
-    } else if (targetLang === 'es' || targetLang === 'fr' || targetLang === 'de') {
-      if (pCjk + pKana + pHangul >= 4 || pLatin >= 4) return true;
-    } else {
-      if ((pLatin >= 6 && pCjk < pLatin * 1.5) || pKana >= 6 || pHangul >= 6) return true;
+    } else if ((pLatin >= 6 && pCjk < pLatin * 1.5) || pKana >= 6 || pHangul >= 6) {
+      return true;
     }
   }
   return false;
@@ -480,16 +498,10 @@ export function isAlreadyTargetLang(text, targetLang = 'zh-CN') {
   const prose = stripNonProseForLangCheck(sample);
   if (!prose.trim()) return true;
 
-  const latinWords = (prose.match(/[A-Za-z]{3,}/g) || []).length;
-  const latinChars = (prose.match(/[A-Za-z]/g) || []).length;
-  const cjk = (prose.match(/[\u4e00-\u9fa5]/g) || []).length;
-  const kana = (prose.match(/[\u3040-\u30ff]/g) || []).length;
-  const hangul = (prose.match(/[\uac00-\ud7af]/g) || []).length;
+  const { latinWords, latinChars, cjk, kana, hangul } = countScriptStats(prose, 3);
   const totalAlpha = latinChars + cjk + kana + hangul;
 
   if (tl === 'en') {
-    if (cjk + kana + hangul >= 4) return false;
-    if (totalAlpha < 4) return true;
     return cjk + kana + hangul < 4;
   }
 
@@ -682,6 +694,10 @@ export function protectToolSummaryIdentifiers(text) {
   return { masked, tokens };
 }
 
+const DEFAULT_OPID_RESTORE_RE = /__\s*OPID\s*_?\s*(\d+)\s*__/gi;
+const DEFAULT_OPID_LEFTOVER_RE = /__\s*OPID\s*_?\s*\d+\s*__/i;
+const DEFAULT_OPCODE_RESTORE_RE = /__\s*OPCODE\s*_?\s*(\d+)\s*__/gi;
+
 export function restoreToolSummaryIdentifiers(translated, tokens = []) {
   const raw = String(translated || '');
   if (!tokens || tokens.length === 0) {
@@ -689,7 +705,8 @@ export function restoreToolSummaryIdentifiers(translated, tokens = []) {
   }
   const tag =
     typeof tokens.__opidTag === 'string' && /^[A-Z0-9_]+$/.test(tokens.__opidTag) ? tokens.__opidTag : 'OPID';
-  const restoreRe = new RegExp(`__\\s*${tag}\\s*_?\\s*(\\d+)\\s*__`, 'gi');
+  const restoreRe = tag === 'OPID' ? DEFAULT_OPID_RESTORE_RE : new RegExp(`__\\s*${tag}\\s*_?\\s*(\\d+)\\s*__`, 'gi');
+  restoreRe.lastIndex = 0;
   const seen = new Set();
   const restored = raw.replace(restoreRe, (full, numStr) => {
     const idx = Number(numStr);
@@ -701,7 +718,7 @@ export function restoreToolSummaryIdentifiers(translated, tokens = []) {
   for (let i = 0; i < tokens.length; i++) {
     if (!seen.has(i)) missing.push(i);
   }
-  const leftoverRe = new RegExp(`__\\s*${tag}\\s*_?\\s*\\d+\\s*__`, 'i');
+  const leftoverRe = tag === 'OPID' ? DEFAULT_OPID_LEFTOVER_RE : new RegExp(`__\\s*${tag}\\s*_?\\s*\\d+\\s*__`, 'i');
   if (missing.length > 0 || leftoverRe.test(restored)) {
     return { ok: false, text: '', missing };
   }
@@ -720,10 +737,7 @@ export function isToolSummaryTranslatable(text, targetLang = 'zh-CN') {
   const prose = masked.replace(/__OPID_\d+__/g, ' ').replace(/\s+/g, ' ').trim();
   if (!prose) return false;
 
-  const latinWords = (prose.match(/[A-Za-z]{2,}/g) || []).length;
-  const cjk = (prose.match(/[\u4e00-\u9fa5]/g) || []).length;
-  const kana = (prose.match(/[\u3040-\u30ff]/g) || []).length;
-  const hangul = (prose.match(/[\uac00-\ud7af]/g) || []).length;
+  const { latinWords, cjk, kana, hangul } = countScriptStats(prose, 2);
 
   if (tl === 'en') {
     return cjk + kana + hangul >= 2;
@@ -914,6 +928,21 @@ function splitRuleHostPort(pat) {
   return { ruleHost: pat, rulePort: null };
 }
 
+const WILDCARD_NO_PROXY_RE_CACHE = new Map();
+function getWildcardNoProxyRe(ruleHost) {
+  let re = WILDCARD_NO_PROXY_RE_CACHE.get(ruleHost);
+  if (!re) {
+    const escaped = ruleHost.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*');
+    re = new RegExp(`^${escaped}$`, 'i');
+    if (WILDCARD_NO_PROXY_RE_CACHE.size >= 128) {
+      const oldest = WILDCARD_NO_PROXY_RE_CACHE.keys().next().value;
+      if (oldest !== undefined) WILDCARD_NO_PROXY_RE_CACHE.delete(oldest);
+    }
+    WILDCARD_NO_PROXY_RE_CACHE.set(ruleHost, re);
+  }
+  return re;
+}
+
 export function shouldBypassProxy(targetUrl, bypassEntries = []) {
   let parsed;
   try {
@@ -943,8 +972,7 @@ export function shouldBypassProxy(targetUrl, bypassEntries = []) {
     const ruleHost = rawRuleHost.replace(/^\[|\]$/g, '').replace(/\.$/, '');
     if (!ruleHost) continue;
     if (ruleHost.includes('*')) {
-      const escaped = ruleHost.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*');
-      if (new RegExp(`^${escaped}$`, 'i').test(host)) return true;
+      if (getWildcardNoProxyRe(ruleHost).test(host)) return true;
       continue;
     }
     if (ruleHost.startsWith('.')) {
@@ -1323,12 +1351,11 @@ export class ThoughtTranslatorService {
   loadStore() {
     if (this._config) return this._config;
     try {
-      if (fs.existsSync(this.configFile)) {
-        const parsed = JSON.parse(fs.readFileSync(this.configFile, 'utf8'));
-        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
-          this._config = this._normalizeStore(parsed);
-          return this._config;
-        }
+      const raw = fs.readFileSync(this.configFile, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+        this._config = this._normalizeStore(parsed);
+        return this._config;
       }
     } catch {}
     this._config = this._defaultStore();
@@ -1404,23 +1431,19 @@ export class ThoughtTranslatorService {
     try {
       fs.mkdirSync(path.dirname(this.configFile), { recursive: true });
       fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 });
-      for (let attempt = 0; ; attempt++) {
-        try {
+      try {
+        fs.renameSync(tmp, this.configFile);
+      } catch (err) {
+        if (process.platform === 'win32' && err?.code === 'EBUSY') {
           fs.renameSync(tmp, this.configFile);
-          break;
-        } catch (err) {
-          if (process.platform !== 'win32' || attempt >= 3 || !['EBUSY', 'EPERM', 'EACCES'].includes(err?.code)) {
-            throw err;
-          }
-          try {
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15 * (attempt + 1));
-          } catch {}
+        } else {
+          throw err;
         }
       }
       return { ok: true };
     } catch (err) {
       try {
-        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        fs.unlinkSync(tmp);
       } catch {}
       return { ok: false, error: redactSecrets(err?.message || String(err)) };
     }
@@ -3386,7 +3409,7 @@ export class ThoughtTranslatorService {
 
   getCacheStats() {
     this._ensureCacheLoaded();
-    if (this._saveCacheTimer && !this._hasDiskFile && this.memCache.size > 0) {
+    if (this._saveCacheTimer && !this._hasDiskFile && this.memCache.size > 0 && this.memCache.size <= 32) {
       this._flushCacheToDisk();
     } else if (this._saveCacheTimer) {
       void this._flushCacheToDiskAsync();
@@ -3403,8 +3426,9 @@ export class ThoughtTranslatorService {
   }
 
   clearCache() {
-    this._ensureCacheLoaded();
     this._cacheEpoch++;
+    this._cacheLoaded = true;
+    this._cacheLoadPromise = null;
     this._flushDirty = false;
     if (this._saveCacheTimer) {
       clearTimeout(this._saveCacheTimer);
@@ -3415,13 +3439,10 @@ export class ThoughtTranslatorService {
     this._lastDiskBytes = 0;
     this._hasDiskFile = false;
     try {
-      if (fs.existsSync(this.cacheFile)) {
-        fs.unlinkSync(this.cacheFile);
-      }
-      const tmp = `${this.cacheFile}.${process.pid}.tmp`;
-      if (fs.existsSync(tmp)) {
-        fs.unlinkSync(tmp);
-      }
+      fs.unlinkSync(this.cacheFile);
+    } catch {}
+    try {
+      fs.unlinkSync(`${this.cacheFile}.${process.pid}.tmp`);
     } catch {}
     return {
       ok: true,
@@ -3608,22 +3629,20 @@ export class ThoughtTranslatorService {
       // 繁中及西/法/德语机翻需经过 GTX 完整转换，仅纯符号/无正文跳过
       return false;
     }
-    const latinWords = (prose.match(/[A-Za-z]{3,}/g) || []).length;
-    const cjk = (prose.match(/[\u4e00-\u9fa5]/g) || []).length;
-    const kana = (prose.match(/[\u3040-\u30ff]/g) || []).length;
-    const hangul = (prose.match(/[\uac00-\ud7af]/g) || []).length;
+    const { latinWords, latinChars, cjk, kana, hangul } = countScriptStats(prose, 3);
     if (tl === 'en') {
       return cjk + kana + hangul === 0;
     }
     if (tl === 'ja') {
-      return latinWords < 6 && kana >= 4 && !(cjk >= 8 && kana === 0);
+      return latinWords < 6 && kana >= 4;
     }
     if (tl === 'ko') {
       return latinWords < 6 && hangul >= 4 && cjk < 6 && kana === 0;
     }
-    // zh-CN：单段全中文（无英文词且无假名/韩文）原样保留
+    // zh-CN：单段全中文（无英文词且无假名/韩文）或近全中文短段原样保留，避免重复扫描
+    if (p.length < 4 || latinChars + cjk + kana + hangul < 10) return true;
     if (cjk >= 2 && latinWords === 0 && kana === 0 && hangul === 0) return true;
-    return isAlreadyTargetLang(p, 'zh-CN');
+    return latinWords < 6 && kana < 4 && hangul < 4 && cjk >= 6;
   }
 
   async _translateMachineBatch(text, gtxTl, abortSignal) {
@@ -3658,11 +3677,15 @@ export class ThoughtTranslatorService {
       const json = JSON.parse(rawJsonText);
       const segs = Array.isArray(json?.[0]) ? json[0] : [];
       let translated = segs.map((s) => (Array.isArray(s) && s[0] ? String(s[0]) : '')).join('');
-      const restoreRe = new RegExp(`__\\s*${opTag}\\s*_?\\s*(\\d+)\\s*__`, 'gi');
-      translated = translated.replace(restoreRe, (full, n) => {
-        const idx = Number(n);
-        return Number.isInteger(idx) && idx >= 0 && idx < codeSpans.length ? codeSpans[idx] : full;
-      });
+      if (codeSpans.length > 0) {
+        const restoreRe =
+          opTag === 'OPCODE' ? DEFAULT_OPCODE_RESTORE_RE : new RegExp(`__\\s*${opTag}\\s*_?\\s*(\\d+)\\s*__`, 'gi');
+        restoreRe.lastIndex = 0;
+        translated = translated.replace(restoreRe, (full, n) => {
+          const idx = Number(n);
+          return Number.isInteger(idx) && idx >= 0 && idx < codeSpans.length ? codeSpans[idx] : full;
+        });
+      }
       return translated.trim();
     } finally {
       reqAbort.cleanup();
@@ -3818,6 +3841,7 @@ export class ThoughtTranslatorService {
       const decoder = new TextDecoder();
       let buf = '';
       let acc = '';
+      let accHasAngle = false;
       let lastEmitAt = 0;
       let totalBytes = 0;
 
@@ -3859,6 +3883,7 @@ export class ThoughtTranslatorService {
             const obj = JSON.parse(payload);
             const delta = obj?.choices?.[0]?.delta?.content ?? obj?.choices?.[0]?.message?.content ?? '';
             if (delta) {
+              if (!accHasAngle && delta.includes('<')) accHasAngle = true;
               acc += delta;
               appended = true;
             }
@@ -3874,7 +3899,7 @@ export class ThoughtTranslatorService {
         if (appended && onPartial) {
           const now = Date.now();
           if (now - lastEmitAt >= 48) {
-            const cleaned = stripThinkTagsAndQuotes(acc);
+            const cleaned = accHasAngle ? stripThinkTagsAndQuotes(acc) : acc.trim();
             if (cleaned) {
               lastEmitAt = now;
               onPartial(cleaned);
@@ -3936,7 +3961,7 @@ export class ThoughtTranslatorService {
         }
       }
 
-      const finalClean = stripThinkTagsAndQuotes(acc).slice(0, MAX_STREAM_CHARS);
+      const finalClean = (accHasAngle ? stripThinkTagsAndQuotes(acc) : acc.trim()).slice(0, MAX_STREAM_CHARS);
       if (finalClean && onPartial) onPartial(finalClean);
       return { text: finalClean, engine: 'ai', fallback: false };
     } finally {
@@ -4065,6 +4090,44 @@ export class ThoughtTranslatorService {
     }
 
     const batchCacheKey = hashThoughtKey(pendingList.map((p) => p.raw).join('\n'), `${modeTag}_batch`);
+    if (this.inflight.has(batchCacheKey)) {
+      const existing = this.inflight.get(batchCacheKey);
+      if (existing && !existing.aborted) {
+        if (requestId) existing.requestIds.add(String(requestId));
+        if (existing.queueItem && !existing.queueItem.cancelled) {
+          const nextPrio = Number(priority) || 0;
+          if (nextPrio >= existing.queueItem.priority) {
+            existing.queueItem.priority = nextPrio;
+            existing.queueItem.seq = ++this._queueSeq;
+          }
+        }
+        const shared = await existing.promise;
+        if (!shared || !shared.ok) return shared;
+        for (let k = 0; k < pendingList.length; k++) {
+          const rec = pendingList[k];
+          const finalStr = (existing.translatedByKey && existing.translatedByKey.get(rec.key)) || this.memCache.get(rec.key) || '';
+          for (const idx of rec.indices) {
+            details[idx].protectedCount = rec.tokens.length;
+            if (finalStr) {
+              details[idx].text = finalStr;
+              details[idx].translated = true;
+            } else {
+              details[idx].text = rec.raw;
+              details[idx].translated = false;
+            }
+          }
+        }
+        return {
+          ok: true,
+          items: details.map((d) => d.text),
+          details,
+          engine: shared.engine,
+          fallback: shared.fallback,
+          batch: true,
+        };
+      }
+    }
+
     const abortController = new AbortController();
     let detachExternalAbort = null;
     if (signal && typeof signal.addEventListener === 'function') {
@@ -4086,8 +4149,7 @@ export class ThoughtTranslatorService {
       queueItem: null,
       abortController,
       aborted: false,
-      listeners: new Set(),
-      lastPartial: '',
+      translatedByKey: new Map(),
       promise: null,
     };
 
@@ -4188,6 +4250,7 @@ export class ThoughtTranslatorService {
           const restored = candidate ? restoreToolSummaryIdentifiers(candidate, rec.tokens) : { ok: false, text: '' };
           const finalStr = restored.ok && restored.text.trim() ? restored.text.trim() : '';
           if (finalStr) {
+            entry.translatedByKey.set(rec.key, finalStr);
             this._setCache(rec.key, finalStr);
           }
           for (const idx of rec.indices) {

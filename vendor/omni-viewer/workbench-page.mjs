@@ -275,7 +275,6 @@ export const WORKBENCH_I18N = {
   copyText: ['复制内容', '複製內容', '複製內容', 'Copy', 'コピー', '복사', 'Copiar', 'Copier', 'Kopieren'],
   prevFrame: ['< 1帧', '< 1幀', '< 1格', '-1F', '< 1F', '-1F', '-1F', '-1F', '-1F'],
   nextFrame: ['1帧 >', '1幀 >', '1格 >', '+1F', '1F >', '+1F', '+1F', '+1F', '+1F'],
-  playPause: ['播放 / 暂停', '播放 / 暫停', '播放 / 暫停', 'Play / Pause', '再生 / 一時停止', '재생 / 일시정지', 'Reproducir / Pausa', 'Lire / Pause', 'Wiedergabe / Pause'],
   loopOne: ['循环', '循環', '循環', 'Loop', 'ループ', '반복', 'Bucle', 'Boucle', 'Schleife'],
   setPointA: ['设 A 点', '設 A 點', '設 A 點', 'Set A', 'A点', 'A 지정', 'Fijar A', 'Définir A', 'A setzen'],
   setPointB: ['设 B 点', '設 B 點', '設 B 點', 'Set B', 'B点', 'B 지정', 'Fijar B', 'Définir B', 'B setzen'],
@@ -379,6 +378,7 @@ html[data-wb-corners="sharp"] { --wb-r-sm: 2px; --wb-r-md: 4px; --wb-r-lg: 6px; 
 html[data-wb-corners="soft"] { --wb-r-sm: 6px; --wb-r-md: 10px; --wb-r-lg: 14px; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%; min-height: 100vh; overflow: hidden;
   background: var(--wb-bg); color: var(--wb-fg);
@@ -778,14 +778,17 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     'aria-label', 'aria-hidden', 'role',
   ];
 
+  const SAFE_SVG_TAG_MAP = new Map(SAFE_SVG_TAG_KEYS.map((k, i) => [k, SAFE_SVG_TAG_NAMES[i]]));
+  const SAFE_SVG_PRESENTATION_MAP = new Map(
+    SAFE_SVG_PRESENTATION_KEYS.map((k, i) => [k, SAFE_SVG_PRESENTATION_ATTRS[i]])
+  );
+
   function resolveSafeSvgTag(lowerName) {
-    const idx = SAFE_SVG_TAG_KEYS.indexOf(lowerName);
-    return idx >= 0 ? SAFE_SVG_TAG_NAMES[idx] : null;
+    return SAFE_SVG_TAG_MAP.get(lowerName) || null;
   }
 
   function resolveSafeSvgPresentationAttr(lowerAttr) {
-    const idx = SAFE_SVG_PRESENTATION_KEYS.indexOf(lowerAttr);
-    return idx >= 0 ? SAFE_SVG_PRESENTATION_ATTRS[idx] : null;
+    return SAFE_SVG_PRESENTATION_MAP.get(lowerAttr) || null;
   }
 
   const HTML_VOID_SKIP_TAGS = new Set([
@@ -1055,6 +1058,20 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
 
   const SAFE_FRAGMENT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:-';
   const SAFE_BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  const ALPHABET_INDEX_TABLES = new Map();
+
+  function getAlphabetIndexTable(alphabet) {
+    let tbl = ALPHABET_INDEX_TABLES.get(alphabet);
+    if (!tbl) {
+      tbl = new Int16Array(128).fill(-1);
+      for (let i = 0; i < alphabet.length; i++) {
+        const c = alphabet.charCodeAt(i);
+        if (c < 128) tbl[c] = i;
+      }
+      ALPHABET_INDEX_TABLES.set(alphabet, tbl);
+    }
+    return tbl;
+  }
 
   function resolveSafeRasterDataPrefix(subMime) {
     if (subMime === 'png') return 'data:image/png;base64,';
@@ -1066,13 +1083,16 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
 
   function rebuildSafeChars(str, alphabet) {
     if (!str) return null;
-    let out = '';
-    for (let i = 0; i < str.length; i++) {
-      const idx = alphabet.indexOf(str[i]);
+    const tbl = getAlphabetIndexTable(alphabet);
+    const len = str.length;
+    const parts = new Array(len);
+    for (let i = 0; i < len; i++) {
+      const code = str.charCodeAt(i);
+      const idx = code < 128 ? tbl[code] : -1;
       if (idx < 0) return null;
-      out += alphabet[idx];
+      parts[i] = alphabet[idx];
     }
-    return out;
+    return parts.join('');
   }
 
   function sanitizeSvgHrefConstantPool(rawVal, allowRasterDataUri) {
@@ -1703,8 +1723,9 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     viewport.addEventListener('pointerup', onUp);
     viewport.addEventListener('pointercancel', onUp);
 
-    requestAnimationFrame(fitToViewport);
+    const fitRafId = requestAnimationFrame(fitToViewport);
     return () => {
+      if (fitRafId) cancelAnimationFrame(fitRafId);
       viewport.removeEventListener('wheel', onWheel);
     };
   }
@@ -1896,6 +1917,18 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     wrap.appendChild(deck);
     stageEl.appendChild(wrap);
 
+    let cachedWaveColors = null;
+    function readWaveColors() {
+      if (cachedWaveColors) return cachedWaveColors;
+      const cs = getComputedStyle(htmlEl);
+      cachedWaveColors = {
+        accent: cs.getPropertyValue('--wb-accent').trim() || '#669DF6',
+        muted: cs.getPropertyValue('--wb-muted').trim() || '#8A8A98',
+        accentSoft: cs.getPropertyValue('--wb-accent-soft').trim() || 'rgba(102,157,246,0.15)',
+      };
+      return cachedWaveColors;
+    }
+
     function drawWaveformOnce() {
       if (!isAudio || !waveCanvas) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1912,16 +1945,16 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      const cs = getComputedStyle(htmlEl);
-      const accentCol = cs.getPropertyValue('--wb-accent').trim() || '#669DF6';
-      const mutedCol = cs.getPropertyValue('--wb-muted').trim() || '#8A8A98';
+      const colors = readWaveColors();
+      const accentCol = colors.accent;
+      const mutedCol = colors.muted;
       const dur = Number.isFinite(mediaEl.duration) && mediaEl.duration > 0 ? mediaEl.duration : 0;
       const progress = dur > 0 ? Math.max(0, Math.min(1, (mediaEl.currentTime || 0) / dur)) : 0;
 
       if (dur > 0 && pointA !== null) {
         const xA = (pointA / dur) * cssW;
         const xB = pointB !== null ? (pointB / dur) * cssW : cssW;
-        ctx.fillStyle = cs.getPropertyValue('--wb-accent-soft').trim() || 'rgba(102,157,246,0.15)';
+        ctx.fillStyle = colors.accentSoft;
         ctx.fillRect(xA, 0, Math.max(2, xB - xA), cssH);
       }
 
@@ -1930,11 +1963,19 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
         const step = cssW / bars;
         const barW = Math.max(1.5, step * 0.64);
         const midY = cssH * 0.5;
-        for (let i = 0; i < bars; i++) {
+        const splitIdx = Math.floor(progress * bars);
+        ctx.fillStyle = accentCol;
+        ctx.globalAlpha = 0.95;
+        for (let i = 0; i <= splitIdx && i < bars; i++) {
           const x = i * step + (step - barW) * 0.5;
           const amp = Math.max(0.04, wavePeaks[i]) * (cssH * 0.42);
-          ctx.fillStyle = i / bars <= progress ? accentCol : mutedCol;
-          ctx.globalAlpha = i / bars <= progress ? 0.95 : 0.34;
+          ctx.fillRect(x, midY - amp, barW, amp * 2);
+        }
+        ctx.fillStyle = mutedCol;
+        ctx.globalAlpha = 0.34;
+        for (let i = Math.max(0, splitIdx + 1); i < bars; i++) {
+          const x = i * step + (step - barW) * 0.5;
+          const amp = Math.max(0.04, wavePeaks[i]) * (cssH * 0.42);
           ctx.fillRect(x, midY - amp, barW, amp * 2);
         }
         ctx.globalAlpha = 1;
@@ -2104,7 +2145,12 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       };
     }
 
-    state.onThemeRefresh = isAudio ? drawWaveformOnce : null;
+    state.onThemeRefresh = isAudio
+      ? () => {
+          cachedWaveColors = null;
+          drawWaveformOnce();
+        }
+      : null;
 
     return () => {
       state.onThemeRefresh = null;
@@ -2301,9 +2347,11 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
         const lastNl = srcTxt.lastIndexOf('\n');
         if (lastNl > 0) srcTxt = srcTxt.slice(0, lastNl + 1);
       }
-      return isJsonl
+      const res = isJsonl
         ? parseJsonLinesTable(srcTxt)
         : parseDelimitedTable(srcTxt, ext === 'tsv' || ext === 'tab' ? '\t' : '');
+      res._haystacks = res.rows.map((r) => r.join('\0').toLowerCase());
+      return res;
     };
 
     let parsed = parseCurrentBuffer();
@@ -2342,9 +2390,10 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     function renderGrid() {
       const q = filterQuery.trim().toLowerCase();
       const indexed = [];
+      const haystacks = parsed._haystacks;
       for (let i = 0; i < parsed.rows.length; i++) {
         const r = parsed.rows[i];
-        if (!q || r.some((cell) => String(cell).toLowerCase().includes(q))) {
+        if (!q || (haystacks ? haystacks[i].includes(q) : r.some((cell) => String(cell).toLowerCase().includes(q)))) {
           indexed.push({ origIdx: i + 1, cells: r });
         }
       }
@@ -2420,18 +2469,32 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       tableEl.append(thead, tbody);
     }
 
+    let filterTimer = 0;
+    const mountSeq = loadSeq;
     searchInput.oninput = () => {
       filterQuery = searchInput.value || '';
       page = 0;
-      renderGrid();
+      if (filterTimer) {
+        clearTimeout(filterTimer);
+        filterTimer = 0;
+      }
+      if (parsed.rows.length > 500) {
+        filterTimer = setTimeout(() => {
+          filterTimer = 0;
+          if (loadSeq === mountSeq) renderGrid();
+        }, 60);
+      } else {
+        renderGrid();
+      }
     };
     btnPrev.onclick = () => { if (page > 0) { page -= 1; renderGrid(); } };
     btnNext.onclick = () => { page += 1; renderGrid(); };
     btnMore.onclick = async () => {
-      if (!state.truncated || !state.nextOffset) return;
+      if (!state.truncated || !state.nextOffset || loadSeq !== mountSeq) return;
       btnMore.disabled = true;
       try {
         const nextMeta = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: state.nextOffset })).then((r) => r.json());
+        if (loadSeq !== mountSeq) return;
         if (nextMeta && typeof nextMeta.textSlice === 'string') {
           state.textBuffer += nextMeta.textSlice;
           state.truncated = Boolean(nextMeta.truncated);
@@ -2441,7 +2504,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
           renderGrid();
         }
       } catch {}
-      btnMore.disabled = false;
+      if (loadSeq === mountSeq) btnMore.disabled = false;
     };
 
     const syncMode = () => {
@@ -2459,7 +2522,12 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
 
     syncMode();
     renderGrid();
-    return () => {};
+    return () => {
+      if (filterTimer) {
+        clearTimeout(filterTimer);
+        filterTimer = 0;
+      }
+    };
   }
 
   // ── Engine 4b: Font Waterfall Specimen Stage (TTF / OTF / WOFF2) ──────────
@@ -2735,6 +2803,8 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     } catch {}
   }
 
+  const inlineThemeVarKeys = new Set();
+
   // Live theme / language / payload hot-sync via postMessage (strictly parent-frame only)
   window.addEventListener('message', (ev) => {
     if (!ev || (typeof window.parent !== 'undefined' && ev.source !== window.parent)) return;
@@ -2747,14 +2817,18 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       }
       if (d.payload.cssVariables && typeof d.payload.cssVariables === 'object') {
         const cv = d.payload.cssVariables;
+        const setTrackedVar = (k, v) => {
+          htmlEl.style.setProperty(k, String(v));
+          inlineThemeVarKeys.add(k);
+        };
         for (const [k, v] of Object.entries(cv)) {
-          if (typeof k === 'string' && k.startsWith('--')) htmlEl.style.setProperty(k, String(v));
+          if (typeof k === 'string' && k.startsWith('--')) setTrackedVar(k, v);
         }
-        if (cv['--ag-cs-tonal-0']) htmlEl.style.setProperty('--wb-bg', String(cv['--ag-cs-tonal-0']));
-        if (cv['--ag-cs-tonal-1']) htmlEl.style.setProperty('--wb-surface', String(cv['--ag-cs-tonal-1']));
-        if (cv['--ag-cs-tonal-2']) htmlEl.style.setProperty('--wb-panel', String(cv['--ag-cs-tonal-2']));
-        if (cv['--ag-cs-tonal-3']) htmlEl.style.setProperty('--wb-elevated', String(cv['--ag-cs-tonal-3']));
-        if (cv['--font-sans']) htmlEl.style.setProperty('--wb-font-sans', String(cv['--font-sans']));
+        if (cv['--ag-cs-tonal-0']) setTrackedVar('--wb-bg', cv['--ag-cs-tonal-0']);
+        if (cv['--ag-cs-tonal-1']) setTrackedVar('--wb-surface', cv['--ag-cs-tonal-1']);
+        if (cv['--ag-cs-tonal-2']) setTrackedVar('--wb-panel', cv['--ag-cs-tonal-2']);
+        if (cv['--ag-cs-tonal-3']) setTrackedVar('--wb-elevated', cv['--ag-cs-tonal-3']);
+        if (cv['--font-sans']) setTrackedVar('--wb-font-sans', cv['--font-sans']);
       }
       applyThemeAttrs();
       if (typeof state.onThemeRefresh === 'function') state.onThemeRefresh();
@@ -2775,6 +2849,19 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     if (d.type === 'ag-prism-workbench-sync') {
       let needRemount = false;
       const prevLang = state.lang;
+      const visualSwitched = Boolean(
+        (d.theme === 'light' || d.theme === 'dark') ||
+          d.palette ||
+          d.lightPreset ||
+          d.accent
+      );
+      if (visualSwitched && inlineThemeVarKeys.size > 0 && typeof htmlEl.style?.removeProperty === 'function') {
+        for (const k of inlineThemeVarKeys) {
+          if (k === '--wb-font-sans' || k === '--font-sans') continue;
+          htmlEl.style.removeProperty(k);
+        }
+        inlineThemeVarKeys.clear();
+      }
       if (d.theme === 'light' || d.theme === 'dark') state.theme = d.theme;
       if (d.palette) state.palette = d.palette;
       if (d.lightPreset) state.lightPreset = d.lightPreset;

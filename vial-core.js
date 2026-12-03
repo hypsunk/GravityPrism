@@ -14,7 +14,6 @@
   const LIP_Y = 18.5;
   const TOP_OUT = 18.5;
   const TOP_IN = 20.5;
-  const RC_TOP_OUT = 14.5;
   const RC_TOP_IN = 12.5;
   const HEM_Y = 175.0; // 液位基准（沿用 HEM_Y + 14 作为腔底液位映射参考）
   // 一体封闭式修长圆角高硼硅/暗曜石纯透晶舱（极简 2.0px 薄晶壁 + 顶底对称精密圆角）
@@ -51,8 +50,6 @@
     let wetRight = 0;
 
     // 显式下落光滴与星尘微泡（活动列表 + 对象池，稳态零分配）
-    let pendantProgress = 0;
-    let dropCooldown = 0;
     let streamClock = 0;
     let dustCooldown = 0.42;
     let accumulator = 0;
@@ -166,8 +163,6 @@
 
     const spawnDropletNow = () => {
       if (fallingDrops.length >= 4) return;
-      pendantProgress = 0;
-      dropCooldown = 0.72;
       const d = dropPool.pop() || {};
       d.x = (Math.random() - 0.5) * 1.8;
       d.y = LIP_Y + 5.0;
@@ -251,8 +246,6 @@
       wetRight = Math.max(0, wetRight - dt * 0.14);
 
       // 3. 流式态舱底 3D 星尘微粒缓升
-      pendantProgress = Math.max(0, pendantProgress - dt * 2.0);
-      if (dropCooldown > 0) dropCooldown = Math.max(0, dropCooldown - dt);
       if (streaming && fill > 0.14 && fallingDrops.length === 0) {
         dustCooldown -= dt;
         if (dustCooldown <= 0 && bubbles.length < 4) {
@@ -339,7 +332,7 @@
       out.tiltAngle = tiltAngle;
       out.tiltVel = tiltVel;
       out.waveEnergy = computeEnergy();
-      out.pendantSize = pendantProgress;
+      out.pendantSize = 0;
       out.fallingCount = fallingDrops.length;
       out.bubbleCount = bubbles.length;
       out.wetLeft = wetLeft;
@@ -909,7 +902,9 @@
     gl.deleteShader(vs);
     gl.deleteShader(fs);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(prog) || 'link error');
+      const log = gl.getProgramInfoLog(prog) || 'link error';
+      gl.deleteProgram(prog);
+      throw new Error(log);
     }
     return prog;
   }
@@ -966,7 +961,8 @@
   function mountPhysicalWaterVial(canvas, options = {}) {
     const cssW = 96;
     const cssH = 220;
-    const reduceMotion = Boolean(options.reduceMotion);
+    const hasOptReduceMotion = options.reduceMotion !== undefined;
+    const defaultReduceMotion = Boolean(options.reduceMotion);
     const ctx2d = canvas.getContext('2d');
     let manualFill = clampFillVal(options.fill ?? 0.46);
     let useManualFill = false;
@@ -1021,6 +1017,12 @@
         hoveredSlice: typeof raw.hoveredSlice === 'number' ? raw.hoveredSlice : -1,
         streaming: raw.streaming !== undefined ? Boolean(raw.streaming) : manualStreaming,
         ratios: Array.isArray(raw.ratios) ? raw.ratios : [0.08, 0.27, 0.12],
+        reduceMotion:
+          raw.reduceMotion !== undefined
+            ? Boolean(raw.reduceMotion)
+            : hasOptReduceMotion
+              ? defaultReduceMotion
+              : docEl?.getAttribute?.('data-ag-cs-motion') === 'off',
       };
     };
 
@@ -1041,16 +1043,13 @@
         prog,
         buf,
         u: {
-          res: gl.getUniformLocation(prog, 'u_res'),
           time: gl.getUniformLocation(prog, 'u_time'),
           dark: gl.getUniformLocation(prog, 'u_dark'),
           fill: gl.getUniformLocation(prog, 'u_fill'),
           tilt: gl.getUniformLocation(prog, 'u_tilt'),
-          tint: gl.getUniformLocation(prog, 'u_tint'),
           camp: gl.getUniformLocation(prog, 'u_camp'),
           accent: gl.getUniformLocation(prog, 'u_accent'),
           critical: gl.getUniformLocation(prog, 'u_critical'),
-          pendant: gl.getUniformLocation(prog, 'u_pendant'),
           wetL: gl.getUniformLocation(prog, 'u_wetL'),
           wetR: gl.getUniformLocation(prog, 'u_wetR'),
           hoverSlice: gl.getUniformLocation(prog, 'u_hoverSlice'),
@@ -1058,7 +1057,6 @@
           drops: gl.getUniformLocation(prog, 'u_drops[0]'),
           bubbles: gl.getUniformLocation(prog, 'u_bubbles[0]'),
           bubShape: gl.getUniformLocation(prog, 'u_bubShape[0]'),
-          raySlope: gl.getUniformLocation(prog, 'u_raySlope[0]'),
           ratios: gl.getUniformLocation(prog, 'u_ratios'),
         },
       };
@@ -1115,17 +1113,13 @@
     let dirtyRender = false;
     let renderedSig = '';
 
-    const TINT_HORIZON = new Float32Array([0.192, 0.525, 1.0]);
-    const TINT_ASTRAL = new Float32Array([0.325, 0.515, 0.98]);
-    const TINT_CRITICAL = new Float32Array([0.96, 0.62, 0.07]);
     const dropArr = new Float32Array(16);
     const bubArr = new Float32Array(32);
     const bubShapeArr = new Float32Array(16);
-    const raySlopeArr = new Float32Array(WAVE_NODES);
     const snapBuf = {};
 
     const buildVisualSig = (st) =>
-      `${st.isDark ? 1 : 0}|${st.lightPreset}|${st.camp}|${st.critical ? 1 : 0}|${st.hoveredSlice}|${st.maxTokens}|${st.fill.toFixed(4)}|${st.accentTone}`;
+      `${st.isDark ? 1 : 0}|${st.lightPreset}|${st.camp}|${st.critical ? 1 : 0}|${st.hoveredSlice}|${st.maxTokens}|${st.fill.toFixed(4)}|${st.accentTone}|${st.reduceMotion ? 1 : 0}`;
 
     const notifyWake = () => {
       dirtyRender = true;
@@ -1133,35 +1127,6 @@
         try {
           options.onWake();
         } catch {}
-      }
-    };
-
-    const crWave = (wave, uNorm) => {
-      const t = Math.max(0, Math.min(1, (uNorm + 1) * 0.5)) * (WAVE_NODES - 1);
-      const i1 = Math.max(0, Math.min(WAVE_NODES - 2, Math.floor(t)));
-      const f = t - i1;
-      const p0 = wave[Math.max(i1 - 1, 0)];
-      const p1 = wave[i1];
-      const p2 = wave[i1 + 1];
-      const p3 = wave[Math.min(i1 + 2, WAVE_NODES - 1)];
-      return (
-        0.5 *
-        (2 * p1 +
-          (-p0 + p2) * f +
-          (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f +
-          (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f)
-      );
-    };
-
-    const updateRaySlopes = (tilt, t) => {
-      const tanT = Math.tan(tilt);
-      const du = 0.045;
-      for (let j = 0; j < WAVE_NODES; j++) {
-        const u = -1 + (j + 0.5) / 12;
-        const waveSlope = (crWave(phys.waveH, u + du) - crWave(phys.waveH, u - du)) / (2 * du * TUBE_IN_R);
-        const micro =
-          (0.03 * 9 * Math.cos(u * 9 + t * 2.1) + 0.018 * 15 * Math.cos(u * 15 - t * 2.8 + 1.3)) / TUBE_IN_R;
-        raySlopeArr[j] = waveSlope + tanT * 0.35 + micro;
       }
     };
 
@@ -1336,6 +1301,35 @@
       return g;
     };
 
+    const LIQ_STOPS = {
+      cd: [[0, '92, 37, 9', '0.92'], [0.38, '189, 84, 19', '0.90'], [0.75, '241, 153, 18', '0.90'], [1, '254, 213, 79', '0.90']],
+      cl: [[0, '124, 58, 237', '0.94'], [0.52, '234, 88, 12', '0.93'], [1, '245, 158, 11', '0.94']],
+      md: [[0, '24, 24, 27', '0.92'], [0.45, '82, 82, 91', '0.90'], [1, '212, 212, 216', '0.90']],
+      ml: [[0, '39, 39, 42', '0.94'], [0.52, '82, 82, 91', '0.93'], [1, '113, 113, 122', '0.94']],
+      ad: [[0, '69, 26, 3', '0.92'], [0.45, '180, 83, 9', '0.90'], [1, '251, 191, 36', '0.90']],
+      al: [[0, '146, 64, 14', '0.94'], [0.52, '217, 119, 6', '0.93'], [1, '245, 158, 11', '0.94']],
+      id: [[0, '46, 16, 101', '0.92'], [0.45, '109, 40, 217', '0.90'], [1, '196, 181, 253', '0.90']],
+      il: [[0, '91, 33, 182', '0.94'], [0.52, '124, 58, 237', '0.93'], [1, '168, 85, 247', '0.94']],
+      gd: [[0, '15, 23, 58', '0.92'], [0.36, '27, 73, 178', '0.90'], [0.74, '49, 134, 255', '0.90'], [1, '92, 198, 252', '0.90']],
+      kd: [[0, '15, 23, 58', '0.92'], [0.36, '32, 72, 180', '0.90'], [0.74, '64, 132, 252', '0.90'], [1, '92, 198, 252', '0.90']],
+      hl: [[0, '#1D4ED8'], [0.55, '#4F46E5'], [1, '#7C3AED']],
+      gl: [[0, '29, 78, 216', '0.94'], [0.52, '37, 99, 235', '0.93'], [1, '2, 132, 199', '0.94']],
+      kl: [[0, '29, 78, 216', '0.94'], [0.52, '59, 102, 228', '0.93'], [1, '2, 132, 199', '0.94']],
+    };
+    let liqGradKey = '';
+    let liqGradCached = null;
+    const getLiqGrad2D = (ctx, isDark, tone, isCrit, isClaude, hiFill, surfY) => {
+      const topY = Math.min(FLOOR_IN - 6, Math.round(surfY * 2) * 0.5);
+      const pk = isCrit ? (isDark ? 'cd' : 'cl') : tone === 'mono' ? (isDark ? 'md' : 'ml') : tone === 'amber' ? (isDark ? 'ad' : 'al') : tone === 'iris' ? (isDark ? 'id' : 'il') : isDark ? (isClaude ? 'kd' : 'gd') : hiFill ? 'hl' : (isClaude ? 'kl' : 'gl');
+      const key = `${pk}|${topY}`;
+      if (liqGradCached && liqGradKey === key) return liqGradCached;
+      const g = ctx.createLinearGradient(TUBE_X, FLOOR_IN, TUBE_X, topY);
+      for (const s of LIQ_STOPS[pk]) g.addColorStop(s[0], s[2] ? `rgba(${s[1]}, ${s[2]})` : s[1]);
+      liqGradKey = key;
+      liqGradCached = g;
+      return g;
+    };
+
     const drawFallback2D = (ctx, st) => {
       const isDark = Boolean(st.isDark);
       const tone = st.accentTone || 'cobalt';
@@ -1368,67 +1362,11 @@
 
       // 2. 连续电离能量柱
       if (surfY < FLOOR_IN - 0.5) {
-        const liqGrad = ctx.createLinearGradient(TUBE_X, FLOOR_IN, TUBE_X, Math.min(FLOOR_IN - 6, surfY));
-        if (isCrit) {
-          if (isDark) {
-            liqGrad.addColorStop(0.0, 'rgba(92, 37, 9, 0.92)');
-            liqGrad.addColorStop(0.38, 'rgba(189, 84, 19, 0.90)');
-            liqGrad.addColorStop(0.75, 'rgba(241, 153, 18, 0.90)');
-            liqGrad.addColorStop(1.0, 'rgba(254, 213, 79, 0.90)');
-          } else {
-            liqGrad.addColorStop(0.0, 'rgba(124, 58, 237, 0.94)');
-            liqGrad.addColorStop(0.52, 'rgba(234, 88, 12, 0.93)');
-            liqGrad.addColorStop(1.0, 'rgba(245, 158, 11, 0.94)');
-          }
-        } else if (tone === 'mono') {
-          if (isDark) {
-            liqGrad.addColorStop(0.0, 'rgba(24, 24, 27, 0.92)');
-            liqGrad.addColorStop(0.45, 'rgba(82, 82, 91, 0.90)');
-            liqGrad.addColorStop(1.0, 'rgba(212, 212, 216, 0.90)');
-          } else {
-            liqGrad.addColorStop(0.0, 'rgba(39, 39, 42, 0.94)');
-            liqGrad.addColorStop(0.52, 'rgba(82, 82, 91, 0.93)');
-            liqGrad.addColorStop(1.0, 'rgba(113, 113, 122, 0.94)');
-          }
-        } else if (tone === 'amber') {
-          if (isDark) {
-            liqGrad.addColorStop(0.0, 'rgba(69, 26, 3, 0.92)');
-            liqGrad.addColorStop(0.45, 'rgba(180, 83, 9, 0.90)');
-            liqGrad.addColorStop(1.0, 'rgba(251, 191, 36, 0.90)');
-          } else {
-            liqGrad.addColorStop(0.0, 'rgba(146, 64, 14, 0.94)');
-            liqGrad.addColorStop(0.52, 'rgba(217, 119, 6, 0.93)');
-            liqGrad.addColorStop(1.0, 'rgba(245, 158, 11, 0.94)');
-          }
-        } else if (tone === 'iris') {
-          if (isDark) {
-            liqGrad.addColorStop(0.0, 'rgba(46, 16, 101, 0.92)');
-            liqGrad.addColorStop(0.45, 'rgba(109, 40, 217, 0.90)');
-            liqGrad.addColorStop(1.0, 'rgba(196, 181, 253, 0.90)');
-          } else {
-            liqGrad.addColorStop(0.0, 'rgba(91, 33, 182, 0.94)');
-            liqGrad.addColorStop(0.52, 'rgba(124, 58, 237, 0.93)');
-            liqGrad.addColorStop(1.0, 'rgba(168, 85, 247, 0.94)');
-          }
-        } else if (isDark) {
-          liqGrad.addColorStop(0.0, 'rgba(15, 23, 58, 0.92)');
-          liqGrad.addColorStop(0.36, isClaude ? 'rgba(32, 72, 180, 0.90)' : 'rgba(27, 73, 178, 0.90)');
-          liqGrad.addColorStop(0.74, isClaude ? 'rgba(64, 132, 252, 0.90)' : 'rgba(49, 134, 255, 0.90)');
-          liqGrad.addColorStop(1.0, 'rgba(92, 198, 252, 0.90)');
-        } else if (snap.fill >= 0.72) {
-          liqGrad.addColorStop(0.0, '#1D4ED8');
-          liqGrad.addColorStop(0.55, '#4F46E5');
-          liqGrad.addColorStop(1.0, '#7C3AED');
-        } else {
-          liqGrad.addColorStop(0.0, 'rgba(29, 78, 216, 0.94)');
-          liqGrad.addColorStop(0.52, isClaude ? 'rgba(59, 102, 228, 0.93)' : 'rgba(37, 99, 235, 0.93)');
-          liqGrad.addColorStop(1.0, 'rgba(2, 132, 199, 0.94)');
-        }
+        const liqGrad = getLiqGrad2D(ctx, isDark, tone, isCrit, isClaude, snap.fill >= 0.72, surfY);
         traceCapsuleColumn(ctx, TUBE_X, TUBE_IN_R, surfY - slope, surfY + slope, FLOOR_IN, RC_IN);
         ctx.fillStyle = liqGrad;
         ctx.fill();
 
-        traceCapsuleColumn(ctx, TUBE_X, TUBE_IN_R, surfY - slope, surfY + slope, FLOOR_IN, RC_IN);
         ctx.fillStyle = getIonCylGrad(ctx, isDark, tone);
         ctx.fill();
       }
@@ -1439,15 +1377,17 @@
           ? 'rgba(182, 198, 255, 0.50)'
           : 'rgba(176, 224, 255, 0.50)'
         : 'rgba(255, 255, 255, 0.68)';
+      ctx.beginPath();
+      const half = Math.max(4, TUBE_IN_R - 4);
       for (let sy = surfY + 7; sy < FLOOR_IN - 6; sy += 7.5) {
-        const half = Math.max(4, Math.min(TUBE_IN_R - 4, TUBE_IN_R - 3));
         for (let sx = -half + 3; sx <= half - 3; sx += 6.2) {
           if (((Math.round(sx + sy) * 37) & 3) === 0) continue;
-          ctx.beginPath();
-          ctx.ellipse(TUBE_X + sx, sy, 0.7, 0.7, 0, 0, Math.PI * 2);
-          ctx.fill();
+          const dx = TUBE_X + sx;
+          ctx.moveTo(dx + 0.7, sy);
+          ctx.ellipse(dx, sy, 0.7, 0.7, 0, 0, Math.PI * 2);
         }
       }
+      ctx.fill();
 
       for (let i = 0; i < Math.min(8, phys.bubbles.length); i++) {
         const b = phys.bubbles[i];
@@ -1585,7 +1525,7 @@
       const dt = Math.max(0.001, Math.min(MAX_FRAME_DT, Number(dtSec || 0.016)));
       const st = resolveEffectiveState();
       phys.setStreaming(Boolean(st.streaming));
-      if (reduceMotion) {
+      if (st.reduceMotion) {
         phys.snapFillNow(st.fill);
       } else {
         phys.setTargetFill(st.fill);
@@ -1628,8 +1568,6 @@
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.useProgram(prog);
 
-        const tintVec = st.critical ? TINT_CRITICAL : st.camp === 'claude' ? TINT_ASTRAL : TINT_HORIZON;
-
         dropArr.fill(0);
         for (let i = 0; i < Math.min(4, phys.fallingDrops.length); i++) {
           const d = phys.fallingDrops[i];
@@ -1648,19 +1586,15 @@
           bubShapeArr[i * 2 + 0] = b.aspect || 1.0;
           bubShapeArr[i * 2 + 1] = snap.tiltAngle;
         }
-        updateRaySlopes(snap.tiltAngle, elapsedTime);
 
-        gl.uniform2f(u.res, targetW, targetH);
         gl.uniform1f(u.time, elapsedTime);
         gl.uniform1f(u.dark, st.isDark ? 1.0 : 0.0);
         gl.uniform1f(u.fill, snap.fill);
         gl.uniform1f(u.tilt, snap.tiltAngle);
-        gl.uniform3fv(u.tint, tintVec);
         gl.uniform1f(u.camp, st.camp === 'claude' ? 1.0 : 0.0);
         const accentNum = st.accentTone === 'mono' ? 3.0 : st.accentTone === 'amber' ? 2.0 : st.accentTone === 'iris' ? 1.0 : 0.0;
         if (u.accent !== null && u.accent !== undefined) gl.uniform1f(u.accent, accentNum);
         gl.uniform1f(u.critical, st.critical ? 1.0 : 0.0);
-        gl.uniform1f(u.pendant, snap.streaming ? snap.pendantSize : 0.0);
         const rt = st.ratios;
         gl.uniform3f(u.ratios, Number(rt[0]) || 0, Number(rt[1]) || 0, Number(rt[2]) || 0);
         gl.uniform1f(u.wetL, snap.wetLeft);
@@ -1670,7 +1604,6 @@
         gl.uniform4fv(u.drops, dropArr);
         gl.uniform4fv(u.bubbles, bubArr);
         gl.uniform2fv(u.bubShape, bubShapeArr);
-        gl.uniform1fv(u.raySlope, raySlopeArr);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         ctx2d.drawImage(glCanvas, 0, 0, cssW, cssH);
@@ -1689,7 +1622,7 @@
       if (dirtyRender) return false;
       const st = resolveEffectiveState();
       if (buildVisualSig(st) !== renderedSig) return false;
-      if (reduceMotion) return true;
+      if (st.reduceMotion) return true;
       if (st.streaming) return false;
       if (settleClock < SETTLE_MIN_AGE_SEC) return false;
       const snap = phys.readSnapshotInto(snapBuf);

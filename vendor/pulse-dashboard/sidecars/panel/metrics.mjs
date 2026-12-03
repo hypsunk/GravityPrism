@@ -30,11 +30,13 @@ export function tokenCount(value) {
 }
 
 export function requestCacheMetrics(usage) {
-  const input = tokenCount(usage.inputTokens);
   if ((usage.cacheReadTokens !== undefined && tokenCount(usage.cacheReadTokens) === null) ||
       (usage.cacheWriteTokens !== undefined && tokenCount(usage.cacheWriteTokens) === null)) return null;
-  const read = tokenCount(usage.cacheReadTokens) ?? 0;
-  const write = tokenCount(usage.cacheWriteTokens) ?? 0;
+  const rawRead = tokenCount(usage.cacheReadTokens);
+  const rawWrite = tokenCount(usage.cacheWriteTokens);
+  const input = usage.inputTokens === undefined && (rawRead !== null || rawWrite !== null) ? 0 : tokenCount(usage.inputTokens);
+  const read = rawRead ?? 0;
+  const write = rawWrite ?? 0;
   const provider = String(usage.apiProvider || '');
   if (input === null) return null;
   // Antigravity ModelUsageStats normalizes inputTokens to uncached input,
@@ -47,7 +49,7 @@ export function requestCacheMetrics(usage) {
   if (!Number.isSafeInteger(total) || total < 0 || read + write > total) return null;
   // A provider label is unnecessary for a validated zero denominator: it
   // contributes neither numerator nor denominator and never invents a ratio.
-  if (total > 0 && !/GOOGLE_GEMINI|OPENAI|ANTHROPIC/.test(provider)) return null;
+  if (total > 0 && !/GOOGLE_GEMINI|GOOGLE_VERTEX|GOOGLE_EVERGREEN|OPENAI|ANTHROPIC/i.test(provider)) return null;
   return { inputTokens:total, cachedTokens:read, cacheWriteTokens:write, uncachedTokens:total-read-write };
 }
 
@@ -414,9 +416,11 @@ export function trajectoryMetrics(response, storage = null) {
     // These fields come from the local normalized ModelUsageStats contract,
     // not upstream prompt_tokens. Account for each readable component even
     // when another component (or the cache-ratio provider) is unavailable.
-    const input = tokenCount(usage.inputTokens);
-    const read = usage.cacheReadTokens === undefined && input !== null ? 0 : tokenCount(usage.cacheReadTokens);
-    const write = usage.cacheWriteTokens === undefined && input !== null ? 0 : tokenCount(usage.cacheWriteTokens);
+    const rawRead = tokenCount(usage.cacheReadTokens);
+    const rawWrite = tokenCount(usage.cacheWriteTokens);
+    const input = usage.inputTokens === undefined && (rawRead !== null || rawWrite !== null) ? 0 : tokenCount(usage.inputTokens);
+    const read = usage.cacheReadTokens === undefined && input !== null ? 0 : rawRead;
+    const write = usage.cacheWriteTokens === undefined && input !== null ? 0 : rawWrite;
     const parts = [['uncachedTokens','uncachedRequests',input],['cachedTokens','cachedRequests',read],['cacheWriteTokens','cacheWriteRequests',write]];
     for (const [field,coverage,value] of parts) if (value !== null) {
       tokens[field] = tokens[field] === null ? null : tokenCount(tokens[field]+value);
@@ -464,27 +468,52 @@ export function trajectoryMetrics(response, storage = null) {
     ids.set(id,{signature,sample});
   }
   (storage?.classify || classifyRates)(samples);
-  const accepted = samples.filter(sample=>sample.status === 'ok');
-  missingTiming = samples.filter(sample=>sample.status === 'missing' && sample.responseTokens > 0).length;
-  const excludedTiming = samples.filter(sample=>sample.status === 'unreliable').length;
-  const rateWarnings = samples.filter(sample=>sample.status === 'ok' && (sample.duration < 1 || sample.outlier)).length;
-  const timingReasons = Object.fromEntries(RATE_REASONS.map(reason=>[reason,samples.filter(sample=>sample.reasons.includes(reason)).length]));
-  let acceptedCount = 0, streamingSeconds = 0, sampledTokens = 0, peakTps = null;
+  const timingReasons = Object.fromEntries(RATE_REASONS.map(reason => [reason, 0]));
+  let acceptedCount = 0, excludedTiming = 0, rateWarnings = 0, streamingSeconds = 0, sampledTokens = 0, peakTps = null;
+  let totalSamples = 0, allResponseBasis = true, acceptedResponseBasis = true, latest = null;
   const recentTps = [];
-  for (const s of accepted) {
-    acceptedCount++;
-    streamingSeconds += s.duration;
-    sampledTokens += s.responseTokens;
-    if (typeof s.tps === 'number' && Number.isFinite(s.tps)) {
-      if (peakTps === null || s.tps > peakTps) peakTps = s.tps;
-      if (recentTps.length === 16) recentTps.shift();
-      recentTps.push(Math.round(s.tps * 10) / 10);
+  for (const s of samples) {
+    totalSamples++;
+    latest = s;
+    if (s.basis !== 'response') allResponseBasis = false;
+    if (s.status === 'ok') {
+      acceptedCount++;
+      if (s.basis !== 'response') acceptedResponseBasis = false;
+      if (s.duration < 1 || s.outlier) rateWarnings++;
+      streamingSeconds += s.duration;
+      sampledTokens += s.responseTokens;
+      if (typeof s.tps === 'number' && Number.isFinite(s.tps)) {
+        if (peakTps === null || s.tps > peakTps) peakTps = s.tps;
+        if (recentTps.length === 16) recentTps.shift();
+        recentTps.push(Math.round(s.tps * 10) / 10);
+      }
+    } else if (s.status === 'missing') {
+      if (s.responseTokens > 0) missingTiming++;
+    } else if (s.status === 'unreliable') {
+      excludedTiming++;
+    }
+    if (Array.isArray(s.reasons) && s.reasons.length) {
+      let seen = null;
+      for (let i = 0; i < s.reasons.length; i++) {
+        const r = s.reasons[i];
+        if (!Object.hasOwn(timingReasons, r)) continue;
+        if (s.reasons.length > 1) {
+          seen ||= new Set();
+          if (seen.has(r)) continue;
+          seen.add(r);
+        }
+        timingReasons[r]++;
+      }
     }
   }
-  const basisSamples = acceptedCount ? accepted : samples;
-  const tools = steps.filter(s => /SEARCH_WEB|BROWSE|RUN_COMMAND|COMMAND|READ|WRITE|EDIT|CODE_ACTION|TOOL|MCP|LIST|GREP|VIEW|FIND|TERMINAL/i.test(String(s.type || '')) || s.metadata?.toolCall);
-  const toolSeconds = storage ? storage.toolSeconds() : unionSeconds(tools.map(s => [Date.parse(s.metadata.startedAt || s.metadata.createdAt), Date.parse(s.metadata.completedAt)]));
-  const latest = samples.at(-1) || null;
+  const rateBasis = (acceptedCount ? acceptedResponseBasis : totalSamples > 0 && allResponseBasis) ? 'response' : 'all-output';
+  const toolSeconds = storage
+    ? storage.toolSeconds()
+    : unionSeconds(
+        steps
+          .filter(s => /SEARCH_WEB|BROWSE|RUN_COMMAND|COMMAND|READ|WRITE|EDIT|CODE_ACTION|TOOL|MCP|LIST|GREP|VIEW|FIND|TERMINAL/i.test(String(s?.type || '')) || s?.metadata?.toolCall)
+          .map(s => [Date.parse(s?.metadata?.startedAt || s?.metadata?.createdAt), Date.parse(s?.metadata?.completedAt)])
+      );
   const lastChat = lastChatInfo?.chat || (storage ? storage.lastChat() : null);
   if (!lastChatInfo && lastChat && typeof lastChat === 'object') {
     const startStepIndex = safeNonNegInt(lastChat.chatStartMetadata?.startStepIndex);
@@ -529,7 +558,7 @@ export function trajectoryMetrics(response, storage = null) {
     tps: streamingSeconds > 0 ? sampledTokens / streamingSeconds : null, latestTps: latest?.status === 'ok' ? latest.tps : null,
     peakTps, recentTps, lastActiveAt,
     latestRateStatus: latest?.status ?? 'missing',
-    rateBasis: basisSamples.length && basisSamples.every(s => s.basis === 'response') ? 'response' : 'all-output',
+    rateBasis,
     streamingSeconds, modelSeconds, toolSeconds, ttftSeconds: ttftSamples ? ttftSeconds / ttftSamples : null,
     latestShortSample: latest?.status === 'ok' && latest.duration < 1, model: latest?.model || null,
     context: resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastChatWithCw, lastActiveAt),

@@ -72,7 +72,6 @@
 
   const CSS_VARS = [
     '--ag-prism-wp-opacity',
-    '--ag-prism-wp-blur',
     '--ag-prism-wp-filter',
     '--ag-prism-wp-blur-pad',
     '--ag-prism-wp-dim',
@@ -119,9 +118,7 @@
     } catch {}
     try {
       if (typeof videoEl.removeAttribute === 'function') videoEl.removeAttribute('src');
-    } catch {}
-    try {
-      videoEl.src = '';
+      else videoEl.src = '';
     } catch {}
     try {
       if (typeof videoEl.load === 'function') videoEl.load();
@@ -377,7 +374,6 @@
       const fit = state.fit === 'contain' ? 'contain' : 'cover';
       const blurPad = blurPx > 0 ? Math.min(48, Math.ceil(blurPx * 2)) : 0;
       html.style.setProperty('--ag-prism-wp-opacity', String(opacity));
-      html.style.setProperty('--ag-prism-wp-blur', `${blurPx}px`);
       html.style.setProperty('--ag-prism-wp-filter', blurPx > 0 ? `blur(${blurPx}px)` : 'none');
       html.style.setProperty('--ag-prism-wp-blur-pad', `${blurPad}px`);
       html.style.setProperty('--ag-prism-wp-dim', String(dimOverlay));
@@ -639,7 +635,7 @@
           try {
             htmlObserver.observe(doc.documentElement, {
               attributes: true,
-              attributeFilter: ['data-ag-cs-win-blur', 'data-ag-prism-mode', 'data-ag-cs-motion', 'data-ag-cs-theme', 'data-ag-pp-open'],
+              attributeFilter: ['data-ag-cs-win-blur', 'data-ag-prism-mode', 'data-ag-cs-motion', 'data-ag-pp-open'],
             });
           } catch {}
         }

@@ -1996,7 +1996,11 @@
     }
   }
 
+  const stageStyleCache = new WeakMap();
+  let stageStyleEpoch = 0;
+
   function applyTokenStylesToStages() {
+    stageStyleEpoch += 1;
     const t = state.tokens;
     const lp = t.lightPreset || 'crystal';
     document.documentElement.setAttribute('data-ag-cs-motion', state.motionLevel);
@@ -2137,39 +2141,45 @@
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const { x, y } = lastPointerPos;
 
-    if (!reduceMotion) {
-      const rims = document.querySelectorAll('.ag-prism-rim');
-      rims.forEach((el) => {
-        if (x < -1000) {
-          el.style.setProperty('--px', '-9999px');
-          el.style.setProperty('--py', '-9999px');
-          return;
-        }
-        const rect = el.getBoundingClientRect();
-        const maxRange = 280;
-        if (
-          x < rect.left - maxRange ||
-          x > rect.right + maxRange ||
-          y < rect.top - maxRange ||
-          y > rect.bottom + maxRange
-        ) {
-          el.style.setProperty('--px', '-9999px');
-          el.style.setProperty('--py', '-9999px');
-          return;
-        }
-        el.style.setProperty('--px', `${Math.round(x - rect.left)}px`);
-        el.style.setProperty('--py', `${Math.round(y - rect.top)}px`);
-      });
+    const rims = !reduceMotion ? Array.from(document.querySelectorAll('.ag-prism-rim')) : [];
+    const tracks = Array.from(document.querySelectorAll('.ag-v2-orch-track'));
+
+    // Batch all layout reads before any style writes (zero interleaved forced layouts)
+    const rimRects = x >= -1000 ? rims.map((el) => el.getBoundingClientRect()) : null;
+    const trackRects = !reduceMotion && x >= -1000 ? tracks.map((el) => el.getBoundingClientRect()) : null;
+
+    for (let i = 0; i < rims.length; i++) {
+      const el = rims[i];
+      if (!rimRects) {
+        el.style.setProperty('--px', '-9999px');
+        el.style.setProperty('--py', '-9999px');
+        continue;
+      }
+      const rect = rimRects[i];
+      const maxRange = 280;
+      if (
+        x < rect.left - maxRange ||
+        x > rect.right + maxRange ||
+        y < rect.top - maxRange ||
+        y > rect.bottom + maxRange
+      ) {
+        el.style.setProperty('--px', '-9999px');
+        el.style.setProperty('--py', '-9999px');
+        continue;
+      }
+      el.style.setProperty('--px', `${Math.round(x - rect.left)}px`);
+      el.style.setProperty('--py', `${Math.round(y - rect.top)}px`);
     }
 
     // 小半径检测同步到 Orchestrator 切割水晶外沿光边与 WebGL2 着色器
-    document.querySelectorAll('.ag-v2-orch-track').forEach((trackEl) => {
-      if (reduceMotion || x < -1000) {
+    for (let i = 0; i < tracks.length; i++) {
+      const trackEl = tracks[i];
+      if (!trackRects) {
         trackEl.style.setProperty('--orch-px', '-9999px');
         trackEl.style.setProperty('--orch-py', '-9999px');
-        return;
+        continue;
       }
-      const rect = trackEl.getBoundingClientRect();
+      const rect = trackRects[i];
       const maxRange = 120;
       if (
         rect.width < 10 ||
@@ -2180,11 +2190,11 @@
       ) {
         trackEl.style.setProperty('--orch-px', '-9999px');
         trackEl.style.setProperty('--orch-py', '-9999px');
-        return;
+        continue;
       }
       trackEl.style.setProperty('--orch-px', `${Math.round(x - rect.left)}px`);
       trackEl.style.setProperty('--orch-py', `${Math.round(y - rect.top)}px`);
-    });
+    }
 
     for (const c of crystalControllers) {
       c.setPointerClient(x, y);
@@ -2216,6 +2226,8 @@
     document.querySelectorAll('[data-composer-model-name="true"]').forEach((el) => {
       el.textContent = model.name;
     });
+    const pulseTargets = [];
+    const canPulse = !prefersReducedMotion();
     document.querySelectorAll('[data-composer-model-glyph="true"]').forEach((glyphEl) => {
       const prevBrand = glyphEl.getAttribute('data-brand');
       const prevTier = glyphEl.getAttribute('data-tier');
@@ -2223,13 +2235,18 @@
       glyphEl.setAttribute('data-tier', tier);
       if (prevBrand !== brand || prevTier !== tier) {
         glyphEl.innerHTML = buildTriggerGlyphInnerSvg(brand, tier);
-        if (!prefersReducedMotion()) {
+        if (canPulse) {
           glyphEl.classList.remove('is-pulsing');
-          void glyphEl.offsetWidth;
-          glyphEl.classList.add('is-pulsing');
+          pulseTargets.push(glyphEl);
         }
       }
     });
+    if (pulseTargets.length > 0) {
+      void pulseTargets[0].offsetWidth;
+      for (let i = 0; i < pulseTargets.length; i++) {
+        pulseTargets[i].classList.add('is-pulsing');
+      }
+    }
     document.querySelectorAll('[data-composer-effort-tag="true"]').forEach((el) => {
       el.textContent = isOrch ? 'AUTO' : locked ? 'FIXED' : effort.short;
       el.setAttribute('data-tier', tier);
@@ -2328,23 +2345,39 @@
     lastOrchState = isOrchNow;
   }
 
+  function getCachedStageStyles(stageEl) {
+    const theme = stageEl.getAttribute('data-theme') || 'dark';
+    const paletteAttr = stageEl.getAttribute('data-palette') || 'obsidian';
+    const lightPreset = stageEl.getAttribute('data-light-preset') || 'crystal';
+    const key = `${stageStyleEpoch}|${theme}|${paletteAttr}|${lightPreset}`;
+    let entry = stageStyleCache.get(stageEl);
+    if (!entry || entry.key !== key) {
+      const rippleCore = globalThis.__agCsRippleCore;
+      const cs = getComputedStyle(stageEl);
+      const isDark = theme !== 'light';
+      const ink =
+        (rippleCore && rippleCore.parseCssColorToRgb(cs.getPropertyValue('--ag-v2-ripple-ink'))) ||
+        (isDark ? [146, 148, 156] : [120, 122, 132]);
+      const wave =
+        (rippleCore && rippleCore.parseCssColorToRgb(cs.getPropertyValue('--ag-v2-ripple-wave'))) ||
+        (isDark ? [214, 218, 228] : [74, 80, 96]);
+      const fontFamily = cs.getPropertyValue('--ag-v2-font-mono').trim() || 'monospace';
+      const rawStrength = Number.parseFloat(cs.getPropertyValue('--ag-prism-strength'));
+      const prismStrength = Number.isFinite(rawStrength) ? rawStrength : (state.tokens.prismStrength ?? 1);
+      entry = { key, isDark, ink, wave, fontFamily, prismStrength };
+      stageStyleCache.set(stageEl, entry);
+    }
+    return entry;
+  }
+
   function getRipplePalette(stageEl, auraState) {
-    const rippleCore = globalThis.__agCsRippleCore;
-    const cs = getComputedStyle(stageEl);
-    const isDark = stageEl.getAttribute('data-theme') !== 'light';
-    const ink =
-      (rippleCore && rippleCore.parseCssColorToRgb(cs.getPropertyValue('--ag-v2-ripple-ink'))) ||
-      (isDark ? [146, 148, 156] : [120, 122, 132]);
-    const wave =
-      (rippleCore && rippleCore.parseCssColorToRgb(cs.getPropertyValue('--ag-v2-ripple-wave'))) ||
-      (isDark ? [214, 218, 228] : [74, 80, 96]);
-    const fontFamily = cs.getPropertyValue('--ag-v2-font-mono').trim() || 'monospace';
+    const styles = getCachedStageStyles(stageEl);
     const strength = state.tokens.prismStrength ?? 1;
     const aura =
       auraState && auraState.active && strength > 0
         ? { x: auraState.x, y: auraState.y, radius: 230, strength, active: true }
         : { x: 0, y: 0, radius: 230, strength: 0, active: false };
-    return { dark: isDark, ink, wave, fontFamily, aura };
+    return { dark: styles.isDark, ink: styles.ink, wave: styles.wave, fontFamily: styles.fontFamily, aura };
   }
 
   function mountRipples() {
@@ -2374,9 +2407,23 @@
       let lastSkimAt = 0;
       let skimCarryDist = 0;
       const auraState = { x: 0, y: 0, active: false };
+      let cachedCanvasRect = null;
+      let canvasRectDirty = true;
+      const markCanvasRectDirty = () => {
+        canvasRectDirty = true;
+      };
+      const getCanvasRect = () => {
+        if (canvasRectDirty || !cachedCanvasRect) {
+          cachedCanvasRect = canvas.getBoundingClientRect();
+          canvasRectDirty = false;
+        }
+        return cachedCanvasRect;
+      };
 
       const setup = () => {
         const rect = canvas.getBoundingClientRect();
+        cachedCanvasRect = rect;
+        canvasRectDirty = false;
         if (!rect.width || !rect.height) return;
         columns = Math.max(16, Math.floor(rect.width / RIPPLE.cellWidth));
         rows = Math.max(8, Math.floor(rect.height / RIPPLE.cellHeight));
@@ -2400,9 +2447,9 @@
           field.setCalmZones([]);
           return;
         }
-        const c = canvas.getBoundingClientRect();
+        const c = getCanvasRect();
         const g = greet.getBoundingClientRect();
-        if (!c.width || !g.width) return;
+        if (!c || !c.width || !g.width) return;
         field.setCalmZones([
           { x: g.left - c.left - 28, y: g.top - c.top - 14, w: g.width + 56, h: g.height + 28 },
         ]);
@@ -2412,10 +2459,13 @@
       requestAnimationFrame(updateCalmZones);
       const ro = new ResizeObserver(setup);
       ro.observe(canvas);
+      window.addEventListener('resize', markCanvasRectDirty, { passive: true });
+      window.addEventListener('scroll', markCanvasRectDirty, { passive: true, capture: true });
 
       const onMove = (evt) => {
         if (!field || (backdropEl && backdropEl.getAttribute('data-dormant') === 'true')) return;
-        const rect = canvas.getBoundingClientRect();
+        const rect = getCanvasRect();
+        if (!rect || !rect.width || !rect.height) return;
         const x = evt.clientX - rect.left;
         const y = evt.clientY - rect.top;
         if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
@@ -2473,7 +2523,8 @@
       const onDown = (evt) => {
         if (!waves || columns <= 0 || rows <= 0) return;
         if (backdropEl && backdropEl.getAttribute('data-dormant') === 'true') return;
-        const rect = canvas.getBoundingClientRect();
+        const rect = getCanvasRect();
+        if (!rect || !rect.width || !rect.height) return;
         const x = evt.clientX - rect.left;
         const y = evt.clientY - rect.top;
         if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
@@ -2558,6 +2609,8 @@
         },
         dispose() {
           ro.disconnect();
+          window.removeEventListener('resize', markCanvasRectDirty);
+          window.removeEventListener('scroll', markCanvasRectDirty, true);
           listenTarget.removeEventListener('pointermove', onMove);
           listenTarget.removeEventListener('pointerleave', onLeave);
           listenTarget.removeEventListener('pointerdown', onDown);
@@ -3011,12 +3064,10 @@
       canvas.dataset.mounted = '1';
 
       const getState = () => {
-        const isDark = stageEl.getAttribute('data-theme') !== 'light';
-        const rawStrength = Number.parseFloat(getComputedStyle(stageEl).getPropertyValue('--ag-prism-strength'));
-        const prismStrength = Number.isFinite(rawStrength) ? rawStrength : (state.tokens.prismStrength ?? 1);
+        const styles = getCachedStageStyles(stageEl);
         return {
-          isDark,
-          prismStrength,
+          isDark: styles.isDark,
+          prismStrength: styles.prismStrength,
         };
       };
 
@@ -3086,27 +3137,77 @@
     };
   }
 
+  let perfUiRefs = null;
+  const perfUiLast = {
+    auraText: null,
+    auraState: null,
+    rippleText: null,
+    rippleState: null,
+    vialText: null,
+    vialState: null,
+    masterText: null,
+    masterSleep: null,
+  };
+
+  function getPerfUiRefs() {
+    if (!perfUiRefs || (perfUiRefs.masterEl && !perfUiRefs.masterEl.isConnected)) {
+      perfUiRefs = {
+        auraEl: document.getElementById('val-aura-sleep'),
+        rippleEl: document.getElementById('val-ripple-sleep'),
+        vialEl: document.getElementById('val-vial-sleep'),
+        masterEl: document.getElementById('val-master-fps'),
+      };
+    }
+    return perfUiRefs;
+  }
+
   function updatePerfSleepIndicators(now = performance.now()) {
     const snap = computePerfSleepSnapshot(now);
-    const auraEl = document.getElementById('val-aura-sleep');
-    if (auraEl) {
-      auraEl.textContent = snap.auraText;
-      auraEl.setAttribute('data-state', snap.auraSleeping ? 'sleep' : 'active');
+    const refs = getPerfUiRefs();
+    const auraState = snap.auraSleeping ? 'sleep' : 'active';
+    if (refs.auraEl) {
+      if (perfUiLast.auraText !== snap.auraText) {
+        refs.auraEl.textContent = snap.auraText;
+        perfUiLast.auraText = snap.auraText;
+      }
+      if (perfUiLast.auraState !== auraState) {
+        refs.auraEl.setAttribute('data-state', auraState);
+        perfUiLast.auraState = auraState;
+      }
     }
-    const rippleEl = document.getElementById('val-ripple-sleep');
-    if (rippleEl) {
-      rippleEl.textContent = snap.rippleText;
-      rippleEl.setAttribute('data-state', snap.rippleSleeping ? 'sleep' : 'active');
+    const rippleState = snap.rippleSleeping ? 'sleep' : 'active';
+    if (refs.rippleEl) {
+      if (perfUiLast.rippleText !== snap.rippleText) {
+        refs.rippleEl.textContent = snap.rippleText;
+        perfUiLast.rippleText = snap.rippleText;
+      }
+      if (perfUiLast.rippleState !== rippleState) {
+        refs.rippleEl.setAttribute('data-state', rippleState);
+        perfUiLast.rippleState = rippleState;
+      }
     }
-    const vialEl = document.getElementById('val-vial-sleep');
-    if (vialEl) {
-      vialEl.textContent = snap.vialText;
-      vialEl.setAttribute('data-state', snap.vialSleeping ? 'sleep' : 'active');
+    const vialState = snap.vialSleeping ? 'sleep' : 'active';
+    if (refs.vialEl) {
+      if (perfUiLast.vialText !== snap.vialText) {
+        refs.vialEl.textContent = snap.vialText;
+        perfUiLast.vialText = snap.vialText;
+      }
+      if (perfUiLast.vialState !== vialState) {
+        refs.vialEl.setAttribute('data-state', vialState);
+        perfUiLast.vialState = vialState;
+      }
     }
-    const masterEl = document.getElementById('val-master-fps');
-    if (masterEl) {
-      masterEl.textContent = snap.allSleep ? '0fps Idle' : '60fps Active';
-      masterEl.setAttribute('data-sleep', String(snap.allSleep));
+    const masterText = snap.allSleep ? '0fps Idle' : '60fps Active';
+    const masterSleep = String(snap.allSleep);
+    if (refs.masterEl) {
+      if (perfUiLast.masterText !== masterText) {
+        refs.masterEl.textContent = masterText;
+        perfUiLast.masterText = masterText;
+      }
+      if (perfUiLast.masterSleep !== masterSleep) {
+        refs.masterEl.setAttribute('data-sleep', masterSleep);
+        perfUiLast.masterSleep = masterSleep;
+      }
     }
     return snap;
   }
@@ -3240,11 +3341,9 @@
       host.innerHTML = `
         <div class="wb-split-grid">
           <div class="wb-split-pane">
-            <span class="wb-split-badge">DARK · ${state.tokens.palette.toUpperCase()}</span>
             ${buildSingleStageHtml('dark')}
           </div>
           <div class="wb-split-pane">
-            <span class="wb-split-badge">LIGHT · ${(state.tokens.lightPreset || 'crystal').toUpperCase()}</span>
             ${buildSingleStageHtml('light')}
           </div>
         </div>`;
@@ -3954,6 +4053,7 @@
     window.addEventListener('focus', () => {
       clearTimeout(blurTimeoutId);
       windowBlurredLong = false;
+      wakeMasterLoop();
     });
 
     // Hover laser spotlight sync between right layer rows / minimal bar and left sapphire tube

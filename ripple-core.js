@@ -121,6 +121,12 @@
     const noise = fractalNoise(x / RIPPLE.patchScale + 31, y / RIPPLE.patchScale + 17);
     return RIPPLE.patchFloor + (1 - RIPPLE.patchFloor) * smooth((noise - 0.35) / 0.3);
   }
+  const HORIZON_NEON_STOPS = [
+    [86, 196, 248],
+    [142, 108, 235],
+    [220, 92, 224],
+    [67, 130, 246],
+  ];
   const GLYPH_SPECTRA_DARK = {
     0: SPECTRUM,
     1: [
@@ -153,6 +159,7 @@
       [203, 213, 225],
       [241, 245, 249],
     ],
+    6: HORIZON_NEON_STOPS,
   };
   const GLYPH_SPECTRA_LIGHT = {
     0: SPECTRUM_LIGHT,
@@ -263,6 +270,11 @@
     let actC1 = -1;
     let actR0 = rows;
     let actR1 = -1;
+    const setCell = (cell, col, row, noise) => {
+      speedFactor[cell] = M.min(1.4, M.max(0.3, 1 + RIPPLE.turbulence * (noise - 0.5) * 3.2));
+      const edge = M.min(col, row, columns - 1 - col, rows - 1 - row);
+      damping[cell] = RIPPLE.damping + M.max(0, 1 - edge / RIPPLE.borderCells) ** 2 * 12;
+    };
     if (columns >= 32 && rows >= 16) {
       const gCols = M.ceil(columns / 2) + 1;
       const gRows = M.ceil(rows / 2) + 1;
@@ -276,33 +288,18 @@
         }
       }
       for (let row = 0; row < rows; row++) {
-        const gr = row >> 1;
-        const ty = (row & 1) * 0.5;
-        const rowOff0 = gr * gCols;
-        const rowOff1 = M.min(gRows - 1, gr + 1) * gCols;
-        for (let column = 0; column < columns; column++) {
-          const cell = row * columns + column;
-          const gc = column >> 1;
-          const gc1 = M.min(gCols - 1, gc + 1);
-          const tx = (column & 1) * 0.5;
+        const gr = row >> 1, ty = (row & 1) * 0.5, rowOff0 = gr * gCols, rowOff1 = M.min(gRows - 1, gr + 1) * gCols;
+        for (let col = 0; col < columns; col++) {
+          const gc = col >> 1, gc1 = M.min(gCols - 1, gc + 1), tx = (col & 1) * 0.5;
           const n0 = coarse[rowOff0 + gc] + (coarse[rowOff0 + gc1] - coarse[rowOff0 + gc]) * tx;
           const n1 = coarse[rowOff1 + gc] + (coarse[rowOff1 + gc1] - coarse[rowOff1 + gc]) * tx;
-          const noise = n0 + (n1 - n0) * ty;
-          speedFactor[cell] = M.min(1.4, M.max(0.3, 1 + RIPPLE.turbulence * (noise - 0.5) * 3.2));
-          const edge = M.min(column, row, columns - 1 - column, rows - 1 - row);
-          const border = M.max(0, 1 - edge / RIPPLE.borderCells) ** 2;
-          damping[cell] = RIPPLE.damping + border * 12;
+          setCell(row * columns + col, col, row, n0 + (n1 - n0) * ty);
         }
       }
     } else {
       for (let row = 0; row < rows; row++) {
-        for (let column = 0; column < columns; column++) {
-          const cell = row * columns + column;
-          const noise = fractalNoise((column * cellWidth) / RIPPLE.turbulenceScale + seed, (row * cellHeight) / RIPPLE.turbulenceScale + seed);
-          speedFactor[cell] = M.min(1.4, M.max(0.3, 1 + RIPPLE.turbulence * (noise - 0.5) * 3.2));
-          const edge = M.min(column, row, columns - 1 - column, rows - 1 - row);
-          const border = M.max(0, 1 - edge / RIPPLE.borderCells) ** 2;
-          damping[cell] = RIPPLE.damping + border * 12;
+        for (let col = 0; col < columns; col++) {
+          setCell(row * columns + col, col, row, fractalNoise((col * cellWidth) / RIPPLE.turbulenceScale + seed, (row * cellHeight) / RIPPLE.turbulenceScale + seed));
         }
       }
     }
@@ -588,10 +585,19 @@
         moving = true;
       },
       advance(seconds) {
+        if (!moving) {
+          behind = 0;
+          return;
+        }
+        if (!(seconds > 0)) return;
         behind += M.min(seconds, MAX_ADVANCE);
         while (behind >= WAVE_STEP) {
           step();
           behind -= WAVE_STEP;
+          if (!moving) {
+            behind = 0;
+            break;
+          }
         }
       },
     };
@@ -653,7 +659,9 @@ vec3 spectrum(float t, float light, float mode) {
 float f = fract(t) * 4.0;
 vec3 c0 = COBALT; vec3 c1 = IRIS; vec3 c2 = CORAL; vec3 c3 = AMBER;
 vec3 l0 = COBALT_L; vec3 l1 = IRIS_L; vec3 l2 = CORAL_L; vec3 l3 = AMBER_L;
-if (mode > 4.5) {
+if (mode > 5.5) {
+c0 = vec3(0.337, 0.769, 0.973); c1 = vec3(0.557, 0.424, 0.922); c2 = vec3(0.863, 0.361, 0.878); c3 = vec3(0.263, 0.510, 0.965);
+} else if (mode > 4.5) {
 c0 = vec3(0.392, 0.455, 0.545); c1 = vec3(0.580, 0.639, 0.722); c2 = vec3(0.796, 0.835, 0.882); c3 = vec3(0.945, 0.961, 0.976);
 l0 = vec3(0.118, 0.161, 0.231); l1 = vec3(0.200, 0.255, 0.333); l2 = vec3(0.278, 0.333, 0.412); l3 = vec3(0.392, 0.455, 0.545);
 } else if (mode > 3.5) {
@@ -682,9 +690,11 @@ vec2 position = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
 vec2 cell = min(floor(position / cellPixels), grid - 1.0);
 vec4 data = texelFetch(cells, ivec2(cell), 0);
 if (data.g <= 0.0) { color = vec4(0.0); return; }
-vec2 local = position - cell * cellPixels;
+vec2 local = clamp(position - cell * cellPixels, vec2(0.0), cellPixels);
 float glyph = floor(data.r * 255.0 + 0.5);
-vec2 inAtlas = vec2(glyph * atlasCell.x + local.x * atlasCell.x / cellPixels.x, local.y * atlasCell.y / cellPixels.y);
+float ax = clamp(local.x * atlasCell.x / cellPixels.x, 0.5, max(0.5, atlasCell.x - 0.5));
+float ay = clamp(local.y * atlasCell.y / cellPixels.y, 0.5, max(0.5, atlasCell.y - 0.5));
+vec2 inAtlas = vec2(glyph * atlasCell.x + ax, ay);
 float coverage = texture(atlas, inAtlas / vec2(glyphCount * atlasCell.x, atlasCell.y)).a;
 if (coverage <= 0.001) { color = vec4(0.0); return; }
 vec3 rgb = mix(ink, wave, data.b);
@@ -752,14 +762,31 @@ rgb = mix(rgb, tintRgb, mixAmt);
 float a = alpha * coverage;
 color = vec4(rgb * a, a);
 }`;
-  function readAura(palette) {
+  const _auraScratch = { x: 0, y: 0, radius: 230, strength: 0 };
+  function readAura(palette, out = _auraScratch) {
     const cfg = palette.aura && palette.aura.active ? palette.aura : null;
-    return {
-      x: cfg ? Number(cfg.x || 0) : 0,
-      y: cfg ? Number(cfg.y || 0) : 0,
-      radius: cfg ? M.max(1, Number(cfg.radius || 230)) : 230,
-      strength: cfg ? M.max(0, M.min(1, Number(cfg.strength ?? 1))) : 0,
+    out.x = cfg ? Number(cfg.x || 0) : 0;
+    out.y = cfg ? Number(cfg.y || 0) : 0;
+    out.radius = cfg ? M.max(1, Number(cfg.radius || 230)) : 230;
+    out.strength = cfg ? M.max(0, M.min(1, Number(cfg.strength ?? 1))) : 0;
+    return out;
+  }
+  function linkGlProgram(gl, vsSrc, fsSrc) {
+    const mk = (t, s) => {
+      const sh = gl.createShader(t);
+      gl.shaderSource(sh, s);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { const l = gl.getShaderInfoLog(sh) || 'shader error'; gl.deleteShader?.(sh); throw new Error(l); }
+      return sh;
     };
+    const vs = mk(gl.VERTEX_SHADER, vsSrc);
+    let fs = null;
+    try { fs = mk(gl.FRAGMENT_SHADER, fsSrc); } catch (e) { gl.deleteShader?.(vs); throw e; }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+    gl.deleteShader?.(vs); gl.deleteShader?.(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { const l = gl.getProgramInfoLog(prog) || 'link error'; gl.deleteProgram?.(prog); throw new Error(l); }
+    return prog;
   }
   function createWebGL2Renderer(canvas, columns, rows) {
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false });
@@ -769,13 +796,6 @@ color = vec4(rgb * a, a);
     if (!atlasContext) return null;
     const data = new Uint8Array(columns * rows * 4);
     let program, cellTexture, atlasTexture, uniforms, atlasKey = '';
-    function compile(type, source) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, source);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader compile error');
-      return sh;
-    }
     function createTex(unit, filter) {
       const tex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -791,20 +811,12 @@ color = vec4(rgb * a, a);
       if (cellTexture) gl.deleteTexture(cellTexture);
       if (atlasTexture) gl.deleteTexture(atlasTexture);
       program = cellTexture = atlasTexture = null;
+      atlasCanvas.width = atlasCanvas.height = 0;
+      atlasKey = '';
     }
     function build() {
       free();
-      program = gl.createProgram();
-      const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER);
-      const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.linkProgram(program);
-      if (typeof gl.deleteShader === 'function') {
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-      }
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'program link error');
+      program = linkGlProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
       gl.useProgram(program);
       uniforms = {};
       for (const name of ['cells', 'atlas', 'size', 'grid', 'cellPixels', 'atlasCell', 'glyphCount', 'ink', 'wave', 'aura', 'optics', 'auraLift', 'auraPhase', 'lightMode', 'neb0', 'neb1', 'neb2', 'nebOpt', 'nebulaLift', 'spectrumMode']) {
@@ -1111,7 +1123,11 @@ color = vec4(rgb * a, a);
         }
         ctx.putImageData(image, 0, 0);
       },
-      dispose() {},
+      dispose() {
+        atlas.width = atlas.height = 0;
+        image = pixels = mask = null;
+        atlasKey = '';
+      },
     };
   }
   function normalizeZones(zones) {
@@ -1243,7 +1259,7 @@ color = vec4(rgb * a, a);
       return lastZonesNormalized;
     }
     const onContextLost = (e) => { e?.preventDefault?.(); try { options?.onContextLost?.(e); } catch {} };
-    const onContextRestored = () => { try { renderer?.build?.(); } catch {} stale = true; };
+    const onContextRestored = () => { try { renderer?.build?.(); } catch {} stale = true; try { options?.onContextRestored?.(); } catch {} };
     if (canvas && canvas.addEventListener) {
       canvas.addEventListener('webglcontextlost', onContextLost);
       canvas.addEventListener('webglcontextrestored', onContextRestored);
@@ -1618,12 +1634,6 @@ color = vec4(rgb * a, a);
     [251, 188, 4],
     [92, 198, 252],
   ];
-  const HORIZON_NEON_STOPS = [
-    [86, 196, 248],
-    [142, 108, 235],
-    [220, 92, 224],
-    [67, 130, 246],
-  ];
   // 白昼高透水彩棱镜折射五阶闭合光谱（Royal Cobalt #2563EB / Iris #7C3AED / Coral #EA4335 / Amber #D97706 / Cerulean #0284C7）
   const HORIZON_DAYLIGHT_STOPS = [
     [37, 99, 235],
@@ -1759,7 +1769,7 @@ return spec>5.5?neonLoop(ph):spec>4.5?mix(MONO_DARK_LO,MONO_DARK_HI,w):spec>3.5?
 }
 vec3 spectrumInkLight(float spec,float ph,float washPhase){
 float w=.5+.5*sin(ph*6.2831853),sw=.5+.5*sin(washPhase);
-return abs(spec-5.)<.5?mix(MONO_LIGHT_LO,MONO_LIGHT_HI,.5*(w+sw)):spec>3.5?mix(DAY_AMBER,vec3(.706,.325,.035),w):spec>2.5?mix(DAY_IRIS,vec3(.31,.275,.898),w):spec>1.5?mix(DAY_COBALT,DAY_CERULEAN,sw):spec>.5?mix(DAY_TERRACOTTA,mix(DAY_AMBER,DAY_SIENNA,sw),.45+.45*w):daylightInkLoop(ph);
+return spec>5.5?daylightInkLoop(ph):abs(spec-5.)<.5?mix(MONO_LIGHT_LO,MONO_LIGHT_HI,.5*(w+sw)):spec>3.5?mix(DAY_AMBER,vec3(.706,.325,.035),w):spec>2.5?mix(DAY_IRIS,vec3(.31,.275,.898),w):spec>1.5?mix(DAY_COBALT,DAY_CERULEAN,sw):spec>.5?mix(DAY_TERRACOTTA,mix(DAY_AMBER,DAY_SIENNA,sw),.45+.45*w):daylightInkLoop(ph);
 }
 vec3 semanticColor(float sem,float dark,float ph){
 float w=.5+.5*sin(ph*6.2831853);
@@ -1876,9 +1886,9 @@ float tpdf = ign(dp) - ign(dp.yx + vec2(11.3, 27.1));
 premulRgb += (tpdf / 255.0) * min(1.0, outAlpha * 2.5);
 outAlpha = clamp(outAlpha + tpdf * (0.5 / 255.0), 0.0, 1.0);
 }
-outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
+premulRgb = clamp(premulRgb, vec3(0.0), vec3(outAlpha));
+outColor = vec4(premulRgb, outAlpha);
 }`;
-  const GLOW_FRAG_SHADER = HORIZON_FRAGMENT_SHADER;
   function createBrandHorizonGLRenderer(canvas) {
     const gl = canvas && canvas.getContext
       ? canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false })
@@ -1886,34 +1896,13 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
     if (!gl || gl.isContextLost?.()) return null;
     let program = null;
     const u = {};
-    function compile(type, source) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, source);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        const log = gl.getShaderInfoLog(sh) || 'glow shader compile error';
-        gl.deleteShader(sh);
-        throw new Error(log);
-      }
-      return sh;
-    }
     function free() {
       if (program) gl.deleteProgram(program);
       program = null;
     }
     function build() {
       free();
-      const vs = compile(gl.VERTEX_SHADER, GLOW_VERT_SHADER);
-      const fs = compile(gl.FRAGMENT_SHADER, HORIZON_FRAGMENT_SHADER);
-      program = gl.createProgram();
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.linkProgram(program);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        throw new Error(gl.getProgramInfoLog(program) || 'glow program link error');
-      }
+      program = linkGlProgram(gl, GLOW_VERT_SHADER, HORIZON_FRAGMENT_SHADER);
       gl.useProgram(program);
       for (const name of ['uRes', 'uDpr', 'uTime', 'uDark', 'uReach', 'uIntensity', 'uStretch', 'uPresence', 'uPrism', 'uSurge', 'uSpeed', 'uSpectrum', 'uSemantic']) {
         u[name] = gl.getUniformLocation(program, name);
@@ -1962,19 +1951,33 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
       },
     };
   }
+  const TONE_2D = {
+    s1: [168, 64, 86, 72, 58, 35, 194, -28, 89, 16, 52, -22],
+    s2: [49, 43, 134, 64, 255, -3, 37, -35, 99, 33, 235, -36],
+    s3: [112, 69, 92, 51, 209, 36, 124, -45, 58, 12, 237, -8],
+    s4: [209, 33, 139, 45, 51, 24, 217, -37, 119, -36, 6, 3],
+    s5: [158, 58, 168, 56, 185, 52, 68, 38, 81, 40, 102, 43],
+    m1: [242, 8, 184, 28, 75, 47, 217, -37, 119, -36, 6, 3],
+    m2: [217, -41, 88, -28, 93, -25, 220, -62, 38, -10, 38, -8],
+    m3: [80, 12, 190, 8, 147, 105, 5, -3, 150, -18, 105, 94],
+  };
   function sampleHorizonTone2D(spectrumCode, semanticCode, dark, phase, out) {
-    const w = 0.5 + 0.5 * M.sin(phase * TAU);
-    const s = (r, g, b) => { out[0] = r; out[1] = g; out[2] = b; return out; };
-    if (semanticCode === 1) return dark ? s(242 + 8 * w, 184 + 28 * w, 75 + 47 * w) : s(217 - 37 * w, 119 - 36 * w, 6 + 3 * w);
-    if (semanticCode === 2) return dark ? s(217 - 41 * w, 88 - 28 * w, 93 - 25 * w) : s(220 - 62 * w, 38 - 10 * w, 38 - 8 * w);
-    if (semanticCode >= 3) return dark ? s(80 + 12 * w, 190 + 8 * w, 147 + 105 * w) : s(5 - 3 * w, 150 - 18 * w, 105 + 94 * w);
-    if (spectrumCode === 6) return horizonPrismRgb(phase, out, 2);
-    if (spectrumCode === 5) return dark ? s(158 + 58 * w, 168 + 56 * w, 185 + 52 * w) : s(68 + 38 * w, 81 + 40 * w, 102 + 43 * w);
-    if (spectrumCode === 4) return dark ? s(209 + 33 * w, 139 + 45 * w, 51 + 24 * w) : s(217 - 37 * w, 119 - 36 * w, 6 + 3 * w);
-    if (spectrumCode === 3) return dark ? s(112 + 69 * w, 92 + 51 * w, 209 + 36 * w) : s(124 - 45 * w, 58 + 12 * w, 237 - 8 * w);
-    if (spectrumCode === 2) return dark ? s(49 + 43 * w, 134 + 64 * w, 255 - 3 * w) : s(37 - 35 * w, 99 + 33 * w, 235 - 36 * w);
-    if (spectrumCode === 1) return dark ? s(168 + 64 * w, 86 + 72 * w, 58 + 35 * w) : s(194 - 28 * w, 89 + 16 * w, 52 - 22 * w);
-    return horizonPrismRgb(phase, out, dark);
+    const w = 0.5 + 0.5 * M.sin(phase * TAU), off = dark ? 0 : 6;
+    const semId = semanticCode > 0.5 ? M.floor(semanticCode + 0.001) : 0;
+    const semW = semId > 0 ? M.max(0, M.min(1, 1 - (semanticCode - semId) / 0.98)) : 0;
+    const evalT = (t) => { out[0] = t[off] + t[off + 1] * w; out[1] = t[off + 2] + t[off + 3] * w; out[2] = t[off + 4] + t[off + 5] * w; return out; };
+    if (semW < 0.999) {
+      if (spectrumCode === 6) horizonPrismRgb(phase, out, 2);
+      else if (TONE_2D['s' + spectrumCode]) evalT(TONE_2D['s' + spectrumCode]);
+      else horizonPrismRgb(phase, out, dark);
+    }
+    if (semW <= 0.001) return out;
+    const t = TONE_2D['m' + M.min(3, semId)];
+    if (semW >= 0.999) return evalT(t);
+    out[0] += (t[off] + t[off + 1] * w - out[0]) * semW;
+    out[1] += (t[off + 2] + t[off + 3] * w - out[1]) * semW;
+    out[2] += (t[off + 4] + t[off + 5] * w - out[2]) * semW;
+    return out;
   }
   function createBrandHorizon2DRenderer(canvas) {
     const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
@@ -2178,7 +2181,12 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
         }
         ctx.putImageData(image, 0, 0);
       },
-      dispose() {},
+      releaseBackingStore() {
+        image = pixels = null;
+      },
+      dispose() {
+        image = pixels = null;
+      },
     };
   }
   function expClamp(v) {
@@ -2197,6 +2205,7 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
       return {
         mode: 'none',
         resize() {},
+        releaseBackingStore() {},
         invalidate() {},
         clear() {},
         setAuraParams() { return { ...DEFAULT_HORIZON_AURA }; },
@@ -2216,11 +2225,12 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
     let cssW = M.max(0, Number(options.width ?? canvas.clientWidth ?? 0));
     let cssH = M.max(0, Number(options.height ?? canvas.clientHeight ?? 0));
     let dpr = M.max(0.5, M.min(1.75, Number(options.dpr || 1)));
+    const clOpt = (o, k, fb, lo, hi) => (o && o[k] !== undefined ? clampFinite(o[k], fb, lo, hi) : fb);
     const baseAura = {
-      reach: clampFinite(options.reach, DEFAULT_HORIZON_AURA.reach, 0.05, 1),
-      prism: clampFinite(options.prism, DEFAULT_HORIZON_AURA.prism, 0, 1),
-      surge: clampFinite(options.surge, DEFAULT_HORIZON_AURA.surge, -1, 1),
-      speed: clampFinite(options.speed, DEFAULT_HORIZON_AURA.speed, 0, 3),
+      reach: clOpt(options, 'reach', DEFAULT_HORIZON_AURA.reach, 0.05, 1),
+      prism: clOpt(options, 'prism', DEFAULT_HORIZON_AURA.prism, 0, 1),
+      surge: clOpt(options, 'surge', DEFAULT_HORIZON_AURA.surge, -1, 1),
+      speed: clOpt(options, 'speed', DEFAULT_HORIZON_AURA.speed, 0, 3),
     };
     const activeAura = { ...baseAura };
     let baseSpectrum = options.spectrum !== undefined ? String(options.spectrum) : (options.accent !== undefined ? String(options.accent) : null);
@@ -2249,7 +2259,7 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
     let stale = true;
     let sleeping = false;
     const onContextLost = (e) => { e?.preventDefault?.(); try { options?.onContextLost?.(e); } catch {} };
-    const onContextRestored = () => { try { renderer?.build?.(); } catch {} stale = true; };
+    const onContextRestored = () => { try { renderer?.build?.(); } catch {} stale = true; try { options?.onContextRestored?.(); } catch {} };
     if (canvas.addEventListener) {
       canvas.addEventListener('webglcontextlost', onContextLost);
       canvas.addEventListener('webglcontextrestored', onContextRestored);
@@ -2289,22 +2299,13 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
         activeAmbient = 1;
         hasCustom = false;
       } else {
-        if (extra.reach !== undefined) baseAura.reach = clampFinite(extra.reach, baseAura.reach, 0.05, 1);
-        if (extra.prism !== undefined) baseAura.prism = clampFinite(extra.prism, baseAura.prism, 0, 1);
-        if (extra.surge !== undefined) baseAura.surge = clampFinite(extra.surge, baseAura.surge, -1, 1);
-        if (extra.speed !== undefined) baseAura.speed = clampFinite(extra.speed, baseAura.speed, 0, 3);
-        if (extra.spectrum !== undefined || extra.accent !== undefined) {
-          baseSpectrum = String(extra.spectrum ?? extra.accent);
-          activeSpectrum = baseSpectrum;
-        }
-        if (extra.semantic !== undefined) {
-          baseSemantic = String(extra.semantic);
-          activeSemantic = baseSemantic;
-        }
-        if (extra.ambientIntensity !== undefined) {
-          baseAmbient = clampFinite(extra.ambientIntensity, baseAmbient, 0, 1);
-          activeAmbient = baseAmbient;
-        }
+        baseAura.reach = clOpt(extra, 'reach', baseAura.reach, 0.05, 1);
+        baseAura.prism = clOpt(extra, 'prism', baseAura.prism, 0, 1);
+        baseAura.surge = clOpt(extra, 'surge', baseAura.surge, -1, 1);
+        baseAura.speed = clOpt(extra, 'speed', baseAura.speed, 0, 3);
+        if (extra.spectrum !== undefined || extra.accent !== undefined) baseSpectrum = activeSpectrum = String(extra.spectrum ?? extra.accent);
+        if (extra.semantic !== undefined) baseSemantic = activeSemantic = String(extra.semantic);
+        if (extra.ambientIntensity !== undefined) baseAmbient = activeAmbient = clOpt(extra, 'ambientIntensity', baseAmbient, 0, 1);
         hasCustom = true;
       }
       Object.assign(activeAura, baseAura);
@@ -2358,20 +2359,17 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
         extra = extraArg && typeof extraArg === 'object' ? extraArg : null;
         still = forceStatic || Boolean(extra && (extra.still || extra.staticSnapshot));
       }
-      const ambient = extra && extra.ambientIntensity !== undefined
-        ? clampFinite(extra.ambientIntensity, baseAmbient, 0, 1)
-        : baseAmbient;
-      activeAmbient = ambient;
+      const ambient = activeAmbient = clOpt(extra, 'ambientIntensity', baseAmbient, 0, 1);
       const strength = clampFinite(rawStrength, 1, 0, 1) * ambient;
       if (ambient <= 0 || (forceStatic && strength <= 0)) {
         if (!clearedZero) clearCanvas();
         else sleeping = true;
         return false;
       }
-      const reach = extra && extra.reach !== undefined ? clampFinite(extra.reach, baseAura.reach, 0.05, 1) : baseAura.reach;
-      const prism = extra && extra.prism !== undefined ? clampFinite(extra.prism, baseAura.prism, 0, 1) : baseAura.prism;
-      const surge = extra && extra.surge !== undefined ? clampFinite(extra.surge, baseAura.surge, -1, 1) : baseAura.surge;
-      const speed = extra && extra.speed !== undefined ? clampFinite(extra.speed, baseAura.speed, 0, 3) : baseAura.speed;
+      const reach = clOpt(extra, 'reach', baseAura.reach, 0.05, 1);
+      const prism = clOpt(extra, 'prism', baseAura.prism, 0, 1);
+      const surge = clOpt(extra, 'surge', baseAura.surge, -1, 1);
+      const speed = clOpt(extra, 'speed', baseAura.speed, 0, 3);
       const rawSpec = extra && (extra.spectrum !== undefined || extra.accent !== undefined)
         ? (extra.spectrum ?? extra.accent)
         : baseSpectrum;
@@ -2468,6 +2466,16 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
       resize(w, h, nextDpr) {
         syncSize(w, h, nextDpr);
       },
+      releaseBackingStore() {
+        try { renderer?.releaseBackingStore?.(); } catch {}
+        if (canvas.width || canvas.height) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        sleeping = true;
+        stale = true;
+        clearedZero = false;
+      },
       invalidate() {
         stale = true;
       },
@@ -2515,7 +2523,6 @@ outColor = clamp(vec4(premulRgb, outAlpha), 0.0, 1.0);
     HORIZON_SPECTRUM_MODES,
     HORIZON_SEMANTIC_MODES,
     HORIZON_FRAGMENT_SHADER,
-    GLOW_FRAG_SHADER,
     DEFAULT_HORIZON_AURA,
     GLYPHS,
     hash,

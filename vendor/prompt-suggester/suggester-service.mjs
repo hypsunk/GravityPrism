@@ -544,9 +544,13 @@ export class PromptSuggesterService {
         model: this._resolveSuggesterModelForProfile(p, cfg),
       }));
 
+      const credsMemo = new Map();
       const checkCreds = (profileObj = null) => {
         if (!profileObj) {
           return { ok: false, creds: { baseUrl: '', apiKey: '' }, model: '', profile: null };
+        }
+        if (credsMemo.has(profileObj.id)) {
+          return credsMemo.get(profileObj.id);
         }
         const effectiveModel = this._resolveSuggesterModelForProfile(profileObj, cfg);
         const c = tr._resolveEffectiveCredentials({
@@ -559,7 +563,9 @@ export class PromptSuggesterService {
             effectiveModel &&
             (c.apiKey || isKeylessAllowedEndpoint(c.baseUrl))
         );
-        return { ok, creds: c, model: effectiveModel, profile: profileObj };
+        const res = { ok, creds: c, model: effectiveModel, profile: profileObj };
+        credsMemo.set(profileObj.id, res);
+        return res;
       };
 
       let targetProfile = cfg.activeProfileId

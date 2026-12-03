@@ -289,30 +289,40 @@
     ).filter((el) => !isExcludedPaneNode(el));
     if (rawNodes.length === 0) return [];
 
-    const filtered = rawNodes.filter((node) => {
-      for (let i = 0; i < rawNodes.length; i++) {
-        const other = rawNodes[i];
-        if (other !== node && typeof node.contains === 'function' && node.contains(other)) {
-          return false;
-        }
+    // querySelectorAll returns elements in pre-order document order: an element contains
+    // another matched element iff it contains the immediately following element (O(N)).
+    const filtered = [];
+    for (let i = 0; i < rawNodes.length; i++) {
+      const node = rawNodes[i];
+      const next = i + 1 < rawNodes.length ? rawNodes[i + 1] : null;
+      if (next && typeof node.contains === 'function' && node.contains(next)) {
+        continue;
       }
-      return true;
-    });
+      filtered.push(node);
+    }
 
-    const turns = [];
-    for (const el of filtered) {
+    // Walk backwards and stop once 6 distinct merged turns are collected, avoiding
+    // full-conversation DOM text walks on long histories.
+    const turnsRev = [];
+    for (let i = filtered.length - 1; i >= 0; i--) {
+      const el = filtered[i];
       const tid = String(el.getAttribute('data-testid') || '');
       const role = tid.startsWith('user-') ? 'user' : 'assistant';
+      const last = turnsRev.length > 0 ? turnsRev[turnsRev.length - 1] : null;
+      if (turnsRev.length >= 6 && last && last.role !== role) {
+        break;
+      }
       const text = extractCleanNodeText(el);
       if (!text) continue;
-      const prev = turns[turns.length - 1];
-      if (prev && prev.role === role) {
-        prev.text = `${prev.text}\n\n${text}`.slice(-2400);
+      if (last && last.role === role) {
+        last.text = `${text}\n\n${last.text}`.slice(-2400);
       } else {
-        turns.push({ role, text });
+        if (turnsRev.length >= 6) break;
+        turnsRev.push({ role, text });
       }
     }
-    return turns.slice(-6);
+    turnsRev.reverse();
+    return turnsRev;
   }
 
   function hasScopedIndicator(scopeEl, selector) {
@@ -476,15 +486,28 @@
       return false;
     };
 
+    const MAX_TRACKED_CASCADES = 64;
+    const setRunningForCascade = (cid, running) => {
+      if (!cid) return;
+      runningByCascade.delete(cid);
+      runningByCascade.set(cid, Boolean(running));
+      while (runningByCascade.size > MAX_TRACKED_CASCADES) {
+        const oldest = runningByCascade.keys().next().value;
+        runningByCascade.delete(oldest);
+      }
+    };
+
     const scanSidebarBackgroundCompletions = (activeCid) => {
       if (!doc || typeof doc.querySelectorAll !== 'function') return;
       const rows = doc.querySelectorAll('[data-testid="conversation-row-sidebar"]');
       const now = nowMs();
       const ttlMs = getTtlMs();
+      const seenCids = new Set();
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         const rawCid = String(row.getAttribute?.('data-cascade-id') || '').trim();
         if (!rawCid) continue;
+        seenCids.add(rawCid);
         const rowRunning = isSidebarRowRunning(row);
         const wasRowRunning = Boolean(sidebarRunningByCascade.get(rawCid));
         sidebarRunningByCascade.set(rawCid, rowRunning);
@@ -492,6 +515,13 @@
           bgCompletedAtByCascade.delete(rawCid);
         } else if (wasRowRunning && rawCid !== activeCid) {
           bgCompletedAtByCascade.set(rawCid, now);
+        }
+      }
+      if (sidebarRunningByCascade.size > MAX_TRACKED_CASCADES) {
+        for (const k of sidebarRunningByCascade.keys()) {
+          if (!seenCids.has(k) && k !== activeCid) {
+            sidebarRunningByCascade.delete(k);
+          }
         }
       }
       for (const [k, ts] of bgCompletedAtByCascade.entries()) {
@@ -714,15 +744,33 @@
       });
 
       ensureStyle();
+      const ariaAccept = getAria().accept;
       let overlay = host.querySelector?.(`[data-testid="${OVERLAY_TESTID}"]`);
+      const isSameRendered = Boolean(
+        overlay &&
+          overlay.getAttribute('data-cascade-owner') === offered.cascadeId &&
+          overlay.getAttribute('data-suggestion-text') === offered.suggestion &&
+          overlay.getAttribute('data-aria-label') === ariaAccept &&
+          host.getAttribute(GHOST_ACTIVE_ATTR) === '1' &&
+          overlay.firstChild
+      );
+      if (isSameRendered) {
+        return true;
+      }
+
       if (!overlay) {
         overlay = doc.createElement('div');
         overlay.className = 'ag-prism-ghost-overlay';
         overlay.setAttribute('data-testid', OVERLAY_TESTID);
+        overlay.setAttribute('data-ag-prism-suggester-owned', '1');
         markNoTrOwned(overlay);
         host.appendChild(overlay);
+      } else if (!overlay.hasAttribute?.('data-ag-prism-suggester-owned')) {
+        overlay.setAttribute('data-ag-prism-suggester-owned', '1');
       }
       overlay.setAttribute('data-cascade-owner', offered.cascadeId);
+      overlay.setAttribute('data-suggestion-text', offered.suggestion);
+      overlay.setAttribute('data-aria-label', ariaAccept);
 
       while (overlay.firstChild) overlay.removeChild(overlay.firstChild);
 
@@ -737,7 +785,7 @@
       tabBtn.tabIndex = -1;
       tabBtn.className = 'ag-prism-ghost-tab-btn';
       tabBtn.setAttribute('data-testid', ACCEPT_BTN_TESTID);
-      tabBtn.setAttribute('aria-label', getAria().accept);
+      tabBtn.setAttribute('aria-label', ariaAccept);
       tabBtn.addEventListener('pointerdown', (ev) => ev.preventDefault());
       tabBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
       tabBtn.addEventListener('click', (ev) => {
@@ -1052,7 +1100,7 @@
       if (cid !== currentCascadeId) {
         currentCascadeId = cid;
         clearSettleTimer();
-        runningByCascade.set(cid, runningNow);
+        setRunningForCascade(cid, runningNow);
 
         // 检查该会话是否在后台刚完成且仍处于 ttlMinutes 有效窗口内
         const bgDoneAt = bgCompletedAtByCascade.get(cid) || 0;
@@ -1088,7 +1136,7 @@
       }
 
       const wasRunning = Boolean(runningByCascade.get(cid));
-      runningByCascade.set(cid, runningNow);
+      setRunningForCascade(cid, runningNow);
 
       if (runningNow) {
         bgCompletedAtByCascade.delete(cid);
@@ -1169,7 +1217,7 @@
       currentCascadeId = initSnap.cascadeId;
       if (currentCascadeId) {
         const initRunning = isSnapRunning(initSnap);
-        runningByCascade.set(currentCascadeId, initRunning);
+        setRunningForCascade(currentCascadeId, initRunning);
         if (!initRunning && initSnap.view) {
           const initSig = computeTurnSig(extractTurnsFromView(initSnap.view));
           if (initSig) {
@@ -1201,17 +1249,46 @@
           if (n.hasAttribute?.('data-hover-card-popup') || f?.hasAttribute?.('data-hover-card-popup') || f?.firstElementChild?.hasAttribute?.('data-hover-card-popup')) return true;
           return Boolean(n.hasAttribute?.('data-base-ui-portal') && n.querySelector?.('[data-hover-card-popup]'));
         };
+        const isOwnOverlayNode = (n) => {
+          if (!n || n.nodeType !== 1) return false;
+          return Boolean(
+            n.id === 'ag-prism-prompt-suggester-root' ||
+              n.hasAttribute?.('data-ag-prism-suggester-owned') ||
+              n.getAttribute?.('data-testid') === OVERLAY_TESTID
+          );
+        };
         const isSuggesterNoise = (m) => {
           const t = m?.target;
           const el = t && (t.nodeType === 1 ? t : t.parentElement);
           if (!el) return true;
-          if (el.id === 'ag-prism-prompt-suggester-root' || el.hasAttribute?.('data-ag-prism-suggester-owned') || isHcPortal(el)) return true;
-          if (m.type === 'childList' && el === doc.body) {
-            const nodes = [...(m.addedNodes || []), ...(m.removedNodes || [])];
-            if (nodes.length > 0 && nodes.every(isHcPortal)) return true;
+          if (isOwnOverlayNode(el) || isHcPortal(el)) return true;
+          if (m.type === 'childList') {
+            const added = m.addedNodes || [];
+            const removed = m.removedNodes || [];
+            const total = added.length + removed.length;
+            if (total > 0) {
+              let allOwnOrPortal = true;
+              for (let i = 0; i < added.length; i++) {
+                const n = added[i];
+                if (!isOwnOverlayNode(n) && !(el === doc.body && isHcPortal(n))) {
+                  allOwnOrPortal = false;
+                  break;
+                }
+              }
+              if (allOwnOrPortal) {
+                for (let i = 0; i < removed.length; i++) {
+                  const n = removed[i];
+                  if (!isOwnOverlayNode(n) && !(el === doc.body && isHcPortal(n))) {
+                    allOwnOrPortal = false;
+                    break;
+                  }
+                }
+              }
+              if (allOwnOrPortal) return true;
+            }
           }
           if (typeof el.closest === 'function') {
-            if (el.closest('[data-ag-prism-suggester-owned],[data-hover-card-popup],.toast-viewport')) return true;
+            if (el.closest('[data-ag-prism-suggester-owned],[data-testid="prism-ghost-overlay"],[data-hover-card-popup],.toast-viewport')) return true;
             if (m.type === 'attributes' && m.attributeName === 'class') {
               const tid = el.getAttribute?.('data-testid') || '';
               if (tid !== 'conversation-view' && tid !== 'agent-input-box' && tid !== 'conversation-row-sidebar' && !el.hasAttribute?.('data-cascade-id') && !el.classList?.contains?.('agy-home')) {
@@ -1243,16 +1320,23 @@
         };
         mutObserver = new win.MutationObserver((muts) => {
           if (destroyed || !config.enabled) return;
+          let needRootOverlaySync = false;
+          let needMountCheck = false;
           for (let i = 0; i < muts.length; i++) {
             const m = muts[i];
             if (m.type === 'attributes' && m.target === doc.documentElement) {
-              syncOverlayForActiveCascade();
+              needRootOverlaySync = true;
               continue;
             }
-            if ((m.type === 'childList' || m.type === 'attributes') && !isSuggesterNoise(m)) {
-              scheduleMountCheck();
-              break;
+            if (!needMountCheck && (m.type === 'childList' || m.type === 'attributes') && !isSuggesterNoise(m)) {
+              needMountCheck = true;
             }
+          }
+          if (needRootOverlaySync) {
+            syncOverlayForActiveCascade();
+          }
+          if (needMountCheck) {
+            scheduleMountCheck();
           }
         });
         mutObserver.observe(doc.documentElement, {

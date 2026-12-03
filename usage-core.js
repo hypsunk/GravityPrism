@@ -20,9 +20,10 @@
 
   const L8 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
   function resolveLang(langOrZh) {
+    const core = typeof globalThis !== 'undefined' ? globalThis.__agCsI18nCore : null;
+    if (core && typeof core.normalizeLanguage === 'function') return core.normalizeLanguage(langOrZh, 'en');
     if (langOrZh === true) return 'zh-CN';
-    if (!langOrZh) return 'en';
-    const lo = String(langOrZh).trim().toLowerCase();
+    const lo = langOrZh ? String(langOrZh).trim().toLowerCase() : '';
     if (!lo) return 'en';
     if (/^yue(?:$|[-_])/.test(lo)) return 'zh-CN';
     if (/^zh(?:$|[-_])/.test(lo)) return /tw|hk|mo|hant/.test(lo) ? 'zh-TW' : 'zh-CN';

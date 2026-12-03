@@ -26,6 +26,7 @@ namespace AgyClaudeStyle.Watcher
         public string Title;
         public string MainFrameId;
         public bool HasFrameTree;
+        public volatile bool SkippedNonHost;
         public readonly ConcurrentDictionary<long, FrameContextMeta> ContextFrames = new ConcurrentDictionary<long, FrameContextMeta>();
 
         public bool IsTrustedMainFrameBinding(Dictionary<string, object> p)
@@ -310,8 +311,9 @@ namespace AgyClaudeStyle.Watcher
             }
 
             Dictionary<string, object> onceCfg = CdpHelper.ReadConfig(_baseDir, manifest);
-            string expr = CdpHelper.BuildInjectExpression(_baseDir, manifest);
-            string omniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest);
+            string ignoredOnceHash;
+            string expr = CdpHelper.BuildInjectExpression(_baseDir, manifest, onceCfg, out ignoredOnceHash);
+            string omniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest, onceCfg);
             string thoughtExpr = CdpHelper.ShouldEnableThought(onceCfg)
                 ? CdpHelper.BuildThoughtExpression(_baseDir, onceCfg)
                 : "";
@@ -322,7 +324,14 @@ namespace AgyClaudeStyle.Watcher
                 CdpPageInfo page = pages[i];
                 using (CdpSession session = await CdpSession.ConnectAsync(page.WebSocketDebuggerUrl, 4000).ConfigureAwait(false))
                 {
-                    await session.EvaluateAsync(expr, false).ConfigureAwait(false);
+                    object evalVal = await session.EvaluateAsync(expr, false).ConfigureAwait(false);
+                    Dictionary<string, object> evalDict = evalVal as Dictionary<string, object>;
+                    object statusVal;
+                    if (evalDict != null && evalDict.TryGetValue("status", out statusVal) &&
+                        string.Equals(statusVal as string, "skipped-non-host", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
                     if (!string.IsNullOrEmpty(omniExpr))
                     {
                         try { await session.EvaluateAsync(omniExpr, false).ConfigureAwait(false); } catch { }
@@ -486,8 +495,9 @@ namespace AgyClaudeStyle.Watcher
                 ));
 
                 Dictionary<string, object> initialCfg = CdpHelper.ReadConfig(_baseDir, manifest);
-                string currentExpr = CdpHelper.BuildInjectExpression(_baseDir, manifest);
-                string currentOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest);
+                string ignoredInitHash;
+                string currentExpr = CdpHelper.BuildInjectExpression(_baseDir, manifest, initialCfg, out ignoredInitHash);
+                string currentOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest, initialCfg);
                 string currentThoughtExpr = CdpHelper.ShouldEnableThought(initialCfg)
                     ? CdpHelper.BuildThoughtExpression(_baseDir, initialCfg)
                     : "";
@@ -495,18 +505,25 @@ namespace AgyClaudeStyle.Watcher
                 object exprLock = new object();
                 ConcurrentDictionary<string, AttachedEntry> attached = new ConcurrentDictionary<string, AttachedEntry>(StringComparer.Ordinal);
                 ManualResetEventSlim exitEvent = new ManualResetEventSlim(false);
+                int exitEventDisposed = 0;
+                Action signalExitSafe = () =>
+                {
+                    if (Interlocked.CompareExchange(ref exitEventDisposed, 0, 0) != 0) return;
+                    try { exitEvent.Set(); } catch (ObjectDisposedException) { }
+                };
                 EventWaitHandle stopSignal = new EventWaitHandle(false, EventResetMode.ManualReset, "Local\\ObsidianPrismStop_" + dirHash);
 
-                ThreadPool.RegisterWaitForSingleObject(stopSignal, (state, timedOut) =>
+                RegisteredWaitHandle stopWaitHandle = ThreadPool.RegisterWaitForSingleObject(stopSignal, (state, timedOut) =>
                 {
-                    exitEvent.Set();
+                    signalExitSafe();
                 }, null, -1, true);
 
-                AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+                EventHandler onProcessExit = (s, e) =>
                 {
-                    exitEvent.Set();
+                    signalExitSafe();
                     ReleasePidFile(selfPid);
                 };
+                AppDomain.CurrentDomain.ProcessExit += onProcessExit;
 
                 Func<AttachedEntry, string, string, string, string, Task<Dictionary<string, object>>> applyAsync = async (entry, exprToUse, omniExprToUse, thoughtExprToUse, inlineDiffExprToUse) =>
                 {
@@ -531,6 +548,7 @@ namespace AgyClaudeStyle.Watcher
                     if (evalDict != null && evalDict.TryGetValue("status", out statusVal) &&
                         string.Equals(statusVal as string, "skipped-non-host", StringComparison.Ordinal))
                     {
+                        entry.SkippedNonHost = true;
                         if (!string.IsNullOrEmpty(entry.ScriptId))
                         {
                             try
@@ -578,6 +596,7 @@ namespace AgyClaudeStyle.Watcher
                         return evalDict;
                     }
 
+                    entry.SkippedNonHost = false;
                     if (!string.IsNullOrEmpty(entry.OmniScriptId))
                     {
                         try
@@ -686,10 +705,12 @@ namespace AgyClaudeStyle.Watcher
                         entry.Title = CdpHelper.ShortTitle(page);
                         attached[page.Id] = entry;
 
+                        CdpSession capturedSession = session;
                         session.OnClose = () =>
                         {
                             AttachedEntry ignored;
                             attached.TryRemove(page.Id, out ignored);
+                            try { capturedSession.Dispose(); } catch { }
                             Log(InstallerI18n.TrFormat(
                                 "[-] 窗口已关闭: {0}",
                                 "[-] Window closed: {0}",
@@ -879,11 +900,11 @@ namespace AgyClaudeStyle.Watcher
                         AttachedEntry removed;
                         if (attached.TryRemove(page.Id, out removed) && removed != null && removed.Session != null)
                         {
-                            try { removed.Session.Close(); } catch { }
+                            try { removed.Session.Dispose(); } catch { }
                         }
                         if (session != null)
                         {
-                            try { session.Close(); } catch { }
+                            try { session.Dispose(); } catch { }
                         }
                         Log(InstallerI18n.TrFormat(
                             "[!] 注入失败，稍后重试: {0} — {1}",
@@ -897,6 +918,291 @@ namespace AgyClaudeStyle.Watcher
                 Timer reloadTimer = null;
                 string pendingFilename = null;
                 object timerLock = new object();
+                bool fswDisposed = false;
+                int reloadRunning = 0;
+                int reloadDirty = 0;
+
+                Func<Task> runReloadLoopAsync = null;
+                Action kickReload = () =>
+                {
+                    if (Interlocked.CompareExchange(ref exitEventDisposed, 0, 0) != 0) return;
+                    if (Interlocked.CompareExchange(ref reloadRunning, 1, 0) == 0)
+                    {
+                        Task.Run(runReloadLoopAsync);
+                    }
+                    else
+                    {
+                        Interlocked.Exchange(ref reloadDirty, 1);
+                    }
+                };
+                runReloadLoopAsync = async () =>
+                {
+                    try
+                    {
+                        while (Interlocked.CompareExchange(ref exitEventDisposed, 0, 0) == 0 && !exitEvent.IsSet)
+                        {
+                            Interlocked.Exchange(ref reloadDirty, 0);
+                            string changedName;
+                            lock (timerLock) { changedName = pendingFilename; }
+                            try
+                            {
+                                manifest = PluginManifest.Load(_baseDir);
+                                Dictionary<string, object> nextCfg = CdpHelper.ReadConfig(_baseDir, manifest);
+                                string nextCodeHash;
+                                string nextExpr = CdpHelper.BuildInjectExpression(_baseDir, manifest, nextCfg, out nextCodeHash);
+                                string nextOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest, nextCfg);
+                                string nextThoughtExpr = CdpHelper.ShouldEnableThought(nextCfg)
+                                    ? CdpHelper.BuildThoughtExpression(_baseDir, nextCfg)
+                                    : "";
+                                string nextInlineDiffExpr = CdpHelper.BuildInlineDiffExpression(_baseDir, nextCfg);
+                                string fastCfgExpr = string.Equals(Path.GetFileName(changedName ?? ""), "config.json", StringComparison.OrdinalIgnoreCase)
+                                    ? CdpHelper.BuildConfigRefreshExpression(_baseDir, manifest, nextCfg, nextCodeHash)
+                                    : null;
+                                string prevExpr;
+                                string prevOmniExpr;
+                                string prevThoughtExpr;
+                                string prevInlineDiffExpr;
+                                lock (exprLock)
+                                {
+                                    prevExpr = currentExpr;
+                                    prevOmniExpr = currentOmniExpr;
+                                    prevThoughtExpr = currentThoughtExpr;
+                                    prevInlineDiffExpr = currentInlineDiffExpr;
+                                    currentExpr = nextExpr;
+                                    currentOmniExpr = nextOmniExpr;
+                                    currentThoughtExpr = nextThoughtExpr;
+                                    currentInlineDiffExpr = nextInlineDiffExpr;
+                                }
+
+                                bool mainChanged = !string.Equals(nextExpr, prevExpr, StringComparison.Ordinal);
+                                bool omniChanged = !string.Equals(nextOmniExpr, prevOmniExpr, StringComparison.Ordinal);
+                                bool thoughtChanged = !string.Equals(nextThoughtExpr, prevThoughtExpr, StringComparison.Ordinal);
+                                bool inlineDiffChanged = !string.Equals(nextInlineDiffExpr, prevInlineDiffExpr, StringComparison.Ordinal);
+
+                                int n = 0;
+                                foreach (KeyValuePair<string, AttachedEntry> kv in attached)
+                                {
+                                    AttachedEntry entry = kv.Value;
+                                    if (entry == null) continue;
+                                    try
+                                    {
+                                        if (!string.IsNullOrEmpty(fastCfgExpr))
+                                        {
+                                            if (entry.SkippedNonHost) continue;
+
+                                            if (mainChanged || string.IsNullOrEmpty(entry.ScriptId))
+                                            {
+                                                if (!string.IsNullOrEmpty(entry.ScriptId))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> rmP = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        rmP["identifier"] = entry.ScriptId;
+                                                        await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmP, 5000).ConfigureAwait(false);
+                                                    }
+                                                    catch { }
+                                                }
+                                                Dictionary<string, object> addP = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                addP["source"] = nextExpr;
+                                                Dictionary<string, object> addR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addP, 15000).ConfigureAwait(false);
+                                                object idV;
+                                                if (addR.TryGetValue("identifier", out idV)) entry.ScriptId = idV as string;
+                                            }
+
+                                            bool hadOmni = !string.IsNullOrEmpty(entry.OmniScriptId);
+                                            if (omniChanged || (string.IsNullOrEmpty(nextOmniExpr) && hadOmni) || (!string.IsNullOrEmpty(nextOmniExpr) && !hadOmni))
+                                            {
+                                                if (!string.IsNullOrEmpty(entry.OmniScriptId))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> rmO = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        rmO["identifier"] = entry.OmniScriptId;
+                                                        await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmO, 5000).ConfigureAwait(false);
+                                                    }
+                                                    catch { }
+                                                    entry.OmniScriptId = null;
+                                                }
+                                                if (!string.IsNullOrEmpty(nextOmniExpr))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> addO = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        addO["source"] = nextOmniExpr;
+                                                        Dictionary<string, object> omniR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addO, 15000).ConfigureAwait(false);
+                                                        object oIdV;
+                                                        if (omniR.TryGetValue("identifier", out oIdV)) entry.OmniScriptId = oIdV as string;
+                                                    }
+                                                    catch { }
+                                                }
+                                            }
+
+                                            bool hadThought = !string.IsNullOrEmpty(entry.ThoughtScriptId) || !string.IsNullOrEmpty(prevThoughtExpr);
+                                            if (thoughtChanged || (string.IsNullOrEmpty(nextThoughtExpr) && !string.IsNullOrEmpty(entry.ThoughtScriptId)) || (!string.IsNullOrEmpty(nextThoughtExpr) && string.IsNullOrEmpty(entry.ThoughtScriptId)))
+                                            {
+                                                if (!string.IsNullOrEmpty(entry.ThoughtScriptId))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> rmT = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        rmT["identifier"] = entry.ThoughtScriptId;
+                                                        await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmT, 5000).ConfigureAwait(false);
+                                                    }
+                                                    catch { }
+                                                    entry.ThoughtScriptId = null;
+                                                }
+                                                if (!string.IsNullOrEmpty(nextThoughtExpr))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> addT = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        addT["source"] = nextThoughtExpr;
+                                                        Dictionary<string, object> thoughtR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addT, 15000).ConfigureAwait(false);
+                                                        object tIdV;
+                                                        if (thoughtR.TryGetValue("identifier", out tIdV)) entry.ThoughtScriptId = tIdV as string;
+                                                    }
+                                                    catch { }
+                                                }
+                                            }
+
+                                            bool hadInlineDiff = !string.IsNullOrEmpty(entry.InlineDiffScriptId) || !string.IsNullOrEmpty(prevInlineDiffExpr);
+                                            if (inlineDiffChanged || (string.IsNullOrEmpty(nextInlineDiffExpr) && !string.IsNullOrEmpty(entry.InlineDiffScriptId)) || (!string.IsNullOrEmpty(nextInlineDiffExpr) && string.IsNullOrEmpty(entry.InlineDiffScriptId)))
+                                            {
+                                                if (!string.IsNullOrEmpty(entry.InlineDiffScriptId))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> rmI = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        rmI["identifier"] = entry.InlineDiffScriptId;
+                                                        await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmI, 5000).ConfigureAwait(false);
+                                                    }
+                                                    catch { }
+                                                    entry.InlineDiffScriptId = null;
+                                                }
+                                                if (!string.IsNullOrEmpty(nextInlineDiffExpr))
+                                                {
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> addI = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        addI["source"] = nextInlineDiffExpr;
+                                                        Dictionary<string, object> inlineR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addI, 15000).ConfigureAwait(false);
+                                                        object iIdV;
+                                                        if (inlineR.TryGetValue("identifier", out iIdV)) entry.InlineDiffScriptId = iIdV as string;
+                                                    }
+                                                    catch { }
+                                                }
+                                            }
+
+                                            Dictionary<string, object> fastRes = await entry.Session.EvaluateAsync(fastCfgExpr, false).ConfigureAwait(false) as Dictionary<string, object>;
+                                            object refVal;
+                                            if (fastRes != null && fastRes.TryGetValue("refreshed", out refVal) && refVal is bool && (bool)refVal)
+                                            {
+                                                if (!string.IsNullOrEmpty(nextOmniExpr) && !hadOmni)
+                                                {
+                                                    try { await entry.Session.EvaluateAsync(nextOmniExpr, false).ConfigureAwait(false); } catch { }
+                                                }
+                                                if (!string.IsNullOrEmpty(nextThoughtExpr) && !hadThought)
+                                                {
+                                                    try { await entry.Session.EvaluateAsync(nextThoughtExpr, false).ConfigureAwait(false); } catch { }
+                                                }
+                                                else if (string.IsNullOrEmpty(nextThoughtExpr) && hadThought)
+                                                {
+                                                    try { await entry.Session.EvaluateAsync(CdpHelper.ThoughtRemoveExpression, false).ConfigureAwait(false); } catch { }
+                                                }
+                                                if (!string.IsNullOrEmpty(nextInlineDiffExpr) && !hadInlineDiff)
+                                                {
+                                                    try { await entry.Session.EvaluateAsync(nextInlineDiffExpr, false).ConfigureAwait(false); } catch { }
+                                                }
+                                                else if (string.IsNullOrEmpty(nextInlineDiffExpr) && hadInlineDiff)
+                                                {
+                                                    try { await entry.Session.EvaluateAsync(CdpHelper.InlineDiffRemoveExpression, false).ConfigureAwait(false); } catch { }
+                                                }
+                                                n++;
+                                                continue;
+                                            }
+                                            Dictionary<string, object> fallbackEval = await entry.Session.EvaluateAsync(nextExpr, false).ConfigureAwait(false) as Dictionary<string, object>;
+                                            object fbStatusVal;
+                                            if (fallbackEval != null && fallbackEval.TryGetValue("status", out fbStatusVal) &&
+                                                string.Equals(fbStatusVal as string, "skipped-non-host", StringComparison.Ordinal))
+                                            {
+                                                entry.SkippedNonHost = true;
+                                                string[] idsToRemove = new string[] { entry.ScriptId, entry.OmniScriptId, entry.ThoughtScriptId, entry.InlineDiffScriptId };
+                                                for (int rIdx = 0; rIdx < idsToRemove.Length; rIdx++)
+                                                {
+                                                    if (string.IsNullOrEmpty(idsToRemove[rIdx])) continue;
+                                                    try
+                                                    {
+                                                        Dictionary<string, object> rmSkip = new Dictionary<string, object>(StringComparer.Ordinal);
+                                                        rmSkip["identifier"] = idsToRemove[rIdx];
+                                                        await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmSkip, 5000).ConfigureAwait(false);
+                                                    }
+                                                    catch { }
+                                                }
+                                                entry.ScriptId = null;
+                                                entry.OmniScriptId = null;
+                                                entry.ThoughtScriptId = null;
+                                                entry.InlineDiffScriptId = null;
+                                                continue;
+                                            }
+                                            if (!string.IsNullOrEmpty(nextOmniExpr))
+                                            {
+                                                try { await entry.Session.EvaluateAsync(nextOmniExpr, false).ConfigureAwait(false); } catch { }
+                                            }
+                                            if (!string.IsNullOrEmpty(nextThoughtExpr))
+                                            {
+                                                try { await entry.Session.EvaluateAsync(nextThoughtExpr, false).ConfigureAwait(false); } catch { }
+                                            }
+                                            else if (hadThought)
+                                            {
+                                                try { await entry.Session.EvaluateAsync(CdpHelper.ThoughtRemoveExpression, false).ConfigureAwait(false); } catch { }
+                                            }
+                                            if (!string.IsNullOrEmpty(nextInlineDiffExpr))
+                                            {
+                                                try { await entry.Session.EvaluateAsync(nextInlineDiffExpr, false).ConfigureAwait(false); } catch { }
+                                            }
+                                            else if (hadInlineDiff)
+                                            {
+                                                try { await entry.Session.EvaluateAsync(CdpHelper.InlineDiffRemoveExpression, false).ConfigureAwait(false); } catch { }
+                                            }
+                                            n++;
+                                        }
+                                        else
+                                        {
+                                            await applyAsync(entry, nextExpr, nextOmniExpr, nextThoughtExpr, nextInlineDiffExpr).ConfigureAwait(false);
+                                            n++;
+                                        }
+                                    }
+                                    catch { }
+                                }
+                                Log(InstallerI18n.TrFormat(
+                                    "[↻] {0} 已变更，已热更新 {1} 个窗口",
+                                    "[↻] {0} changed; hot-reloaded {1} window(s)",
+                                    changedName,
+                                    n
+                                ));
+                            }
+                            catch (Exception ex)
+                            {
+                                Log(InstallerI18n.TrFormat(
+                                    "[!] 读取文件失败: {0}",
+                                    "[!] Failed to read file: {0}",
+                                    ex.Message
+                                ));
+                            }
+                            if (Interlocked.CompareExchange(ref reloadDirty, 0, 0) == 0) break;
+                        }
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref reloadRunning, 0);
+                        if (Interlocked.Exchange(ref reloadDirty, 0) != 0 &&
+                            Interlocked.CompareExchange(ref exitEventDisposed, 0, 0) == 0 &&
+                            !exitEvent.IsSet)
+                        {
+                            kickReload();
+                        }
+                    }
+                };
 
                 FileSystemWatcher fsw = null;
                 try
@@ -913,215 +1219,15 @@ namespace AgyClaudeStyle.Watcher
                         }
                         lock (timerLock)
                         {
+                            if (fswDisposed) return;
                             pendingFilename = name;
                             if (reloadTimer == null)
                             {
-                                reloadTimer = new Timer(async (_) =>
-                                {
-                                    string changedName;
-                                    lock (timerLock) { changedName = pendingFilename; }
-                                    try
-                                    {
-                                        manifest = PluginManifest.Load(_baseDir);
-                                        Dictionary<string, object> nextCfg = CdpHelper.ReadConfig(_baseDir, manifest);
-                                        string nextExpr = CdpHelper.BuildInjectExpression(_baseDir, manifest);
-                                        string nextOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest);
-                                        string nextThoughtExpr = CdpHelper.ShouldEnableThought(nextCfg)
-                                            ? CdpHelper.BuildThoughtExpression(_baseDir, nextCfg)
-                                            : "";
-                                        string nextInlineDiffExpr = CdpHelper.BuildInlineDiffExpression(_baseDir, nextCfg);
-                                        string fastCfgExpr = string.Equals(Path.GetFileName(changedName ?? ""), "config.json", StringComparison.OrdinalIgnoreCase)
-                                            ? CdpHelper.BuildConfigRefreshExpression(_baseDir, manifest)
-                                            : null;
-                                        string prevThoughtExpr;
-                                        string prevInlineDiffExpr;
-                                        lock (exprLock)
-                                        {
-                                            prevThoughtExpr = currentThoughtExpr;
-                                            prevInlineDiffExpr = currentInlineDiffExpr;
-                                            currentExpr = nextExpr;
-                                            currentOmniExpr = nextOmniExpr;
-                                            currentThoughtExpr = nextThoughtExpr;
-                                            currentInlineDiffExpr = nextInlineDiffExpr;
-                                        }
-
-                                        int n = 0;
-                                        foreach (KeyValuePair<string, AttachedEntry> kv in attached)
-                                        {
-                                            AttachedEntry entry = kv.Value;
-                                            if (entry == null) continue;
-                                            try
-                                            {
-                                                if (!string.IsNullOrEmpty(fastCfgExpr))
-                                                {
-                                                    if (!string.IsNullOrEmpty(entry.ScriptId))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> rmP = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            rmP["identifier"] = entry.ScriptId;
-                                                            await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmP, 5000).ConfigureAwait(false);
-                                                        }
-                                                        catch { }
-                                                    }
-                                                    Dictionary<string, object> addP = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                    addP["source"] = nextExpr;
-                                                    Dictionary<string, object> addR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addP, 15000).ConfigureAwait(false);
-                                                    object idV;
-                                                    if (addR.TryGetValue("identifier", out idV)) entry.ScriptId = idV as string;
-
-                                                    if (!string.IsNullOrEmpty(entry.OmniScriptId))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> rmO = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            rmO["identifier"] = entry.OmniScriptId;
-                                                            await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmO, 5000).ConfigureAwait(false);
-                                                        }
-                                                        catch { }
-                                                        entry.OmniScriptId = null;
-                                                    }
-                                                    if (!string.IsNullOrEmpty(nextOmniExpr))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> addO = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            addO["source"] = nextOmniExpr;
-                                                            Dictionary<string, object> omniR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addO, 15000).ConfigureAwait(false);
-                                                            object oIdV;
-                                                            if (omniR.TryGetValue("identifier", out oIdV)) entry.OmniScriptId = oIdV as string;
-                                                        }
-                                                        catch { }
-                                                    }
-
-                                                    bool hadThought = !string.IsNullOrEmpty(entry.ThoughtScriptId) || !string.IsNullOrEmpty(prevThoughtExpr);
-                                                    if (!string.IsNullOrEmpty(entry.ThoughtScriptId))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> rmT = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            rmT["identifier"] = entry.ThoughtScriptId;
-                                                            await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmT, 5000).ConfigureAwait(false);
-                                                        }
-                                                        catch { }
-                                                        entry.ThoughtScriptId = null;
-                                                    }
-                                                    if (!string.IsNullOrEmpty(nextThoughtExpr))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> addT = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            addT["source"] = nextThoughtExpr;
-                                                            Dictionary<string, object> thoughtR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addT, 15000).ConfigureAwait(false);
-                                                            object tIdV;
-                                                            if (thoughtR.TryGetValue("identifier", out tIdV)) entry.ThoughtScriptId = tIdV as string;
-                                                        }
-                                                        catch { }
-                                                    }
-
-                                                    bool hadInlineDiff = !string.IsNullOrEmpty(entry.InlineDiffScriptId) || !string.IsNullOrEmpty(prevInlineDiffExpr);
-                                                    if (!string.IsNullOrEmpty(entry.InlineDiffScriptId))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> rmI = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            rmI["identifier"] = entry.InlineDiffScriptId;
-                                                            await entry.Session.SendAsync("Page.removeScriptToEvaluateOnNewDocument", rmI, 5000).ConfigureAwait(false);
-                                                        }
-                                                        catch { }
-                                                        entry.InlineDiffScriptId = null;
-                                                    }
-                                                    if (!string.IsNullOrEmpty(nextInlineDiffExpr))
-                                                    {
-                                                        try
-                                                        {
-                                                            Dictionary<string, object> addI = new Dictionary<string, object>(StringComparer.Ordinal);
-                                                            addI["source"] = nextInlineDiffExpr;
-                                                            Dictionary<string, object> inlineR = await entry.Session.SendAsync("Page.addScriptToEvaluateOnNewDocument", addI, 15000).ConfigureAwait(false);
-                                                            object iIdV;
-                                                            if (inlineR.TryGetValue("identifier", out iIdV)) entry.InlineDiffScriptId = iIdV as string;
-                                                        }
-                                                        catch { }
-                                                    }
-
-                                                    Dictionary<string, object> fastRes = await entry.Session.EvaluateAsync(fastCfgExpr, false).ConfigureAwait(false) as Dictionary<string, object>;
-                                                    object refVal;
-                                                    if (fastRes != null && fastRes.TryGetValue("refreshed", out refVal) && refVal is bool && (bool)refVal)
-                                                    {
-                                                        if (!string.IsNullOrEmpty(nextOmniExpr))
-                                                        {
-                                                            try { await entry.Session.EvaluateAsync(nextOmniExpr, false).ConfigureAwait(false); } catch { }
-                                                        }
-                                                        if (!string.IsNullOrEmpty(nextThoughtExpr))
-                                                        {
-                                                            try { await entry.Session.EvaluateAsync(nextThoughtExpr, false).ConfigureAwait(false); } catch { }
-                                                        }
-                                                        else if (hadThought)
-                                                        {
-                                                            try { await entry.Session.EvaluateAsync(CdpHelper.ThoughtRemoveExpression, false).ConfigureAwait(false); } catch { }
-                                                        }
-                                                        if (!string.IsNullOrEmpty(nextInlineDiffExpr))
-                                                        {
-                                                            try { await entry.Session.EvaluateAsync(nextInlineDiffExpr, false).ConfigureAwait(false); } catch { }
-                                                        }
-                                                        else if (hadInlineDiff)
-                                                        {
-                                                            try { await entry.Session.EvaluateAsync(CdpHelper.InlineDiffRemoveExpression, false).ConfigureAwait(false); } catch { }
-                                                        }
-                                                        n++;
-                                                        continue;
-                                                    }
-                                                    await entry.Session.EvaluateAsync(nextExpr, false).ConfigureAwait(false);
-                                                    if (!string.IsNullOrEmpty(nextOmniExpr))
-                                                    {
-                                                        try { await entry.Session.EvaluateAsync(nextOmniExpr, false).ConfigureAwait(false); } catch { }
-                                                    }
-                                                    if (!string.IsNullOrEmpty(nextThoughtExpr))
-                                                    {
-                                                        try { await entry.Session.EvaluateAsync(nextThoughtExpr, false).ConfigureAwait(false); } catch { }
-                                                    }
-                                                    else if (hadThought)
-                                                    {
-                                                        try { await entry.Session.EvaluateAsync(CdpHelper.ThoughtRemoveExpression, false).ConfigureAwait(false); } catch { }
-                                                    }
-                                                    if (!string.IsNullOrEmpty(nextInlineDiffExpr))
-                                                    {
-                                                        try { await entry.Session.EvaluateAsync(nextInlineDiffExpr, false).ConfigureAwait(false); } catch { }
-                                                    }
-                                                    else if (hadInlineDiff)
-                                                    {
-                                                        try { await entry.Session.EvaluateAsync(CdpHelper.InlineDiffRemoveExpression, false).ConfigureAwait(false); } catch { }
-                                                    }
-                                                    n++;
-                                                }
-                                                else
-                                                {
-                                                    await applyAsync(entry, nextExpr, nextOmniExpr, nextThoughtExpr, nextInlineDiffExpr).ConfigureAwait(false);
-                                                    n++;
-                                                }
-                                            }
-                                            catch { }
-                                        }
-                                        Log(InstallerI18n.TrFormat(
-                                            "[↻] {0} 已变更，已热更新 {1} 个窗口",
-                                            "[↻] {0} changed; hot-reloaded {1} window(s)",
-                                            changedName,
-                                            n
-                                        ));
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Log(InstallerI18n.TrFormat(
-                                            "[!] 读取文件失败: {0}",
-                                            "[!] Failed to read file: {0}",
-                                            ex.Message
-                                        ));
-                                    }
-                                }, null, 180, Timeout.Infinite);
+                                reloadTimer = new Timer((_) => { kickReload(); }, null, 180, Timeout.Infinite);
                             }
                             else
                             {
-                                reloadTimer.Change(180, Timeout.Infinite);
+                                try { reloadTimer.Change(180, Timeout.Infinite); } catch (ObjectDisposedException) { }
                             }
                         }
                     };
@@ -1142,6 +1248,7 @@ namespace AgyClaudeStyle.Watcher
                 int exitArchiveInFlight = 0;
                 long lastDaemonBootTick = 0L;
                 long lastShortcutCheckTick = 0L;
+                int lastBareShortcutPid = 0;
                 string defaultWatcherDir = GetDefaultWatcherInstallDir();
                 string shortcutStateDir = !string.IsNullOrEmpty(_pluginDir) ? _pluginDir : _baseDir;
                 try
@@ -1231,7 +1338,7 @@ namespace AgyClaudeStyle.Watcher
                                         AttachedEntry oldEntry;
                                         if (attached.TryRemove(kv.Key, out oldEntry) && oldEntry != null && oldEntry.Session != null)
                                         {
-                                            try { oldEntry.Session.Close(); } catch { }
+                                            try { oldEntry.Session.Dispose(); } catch { }
                                         }
                                     }
                                     lastPort = null;
@@ -1298,7 +1405,7 @@ namespace AgyClaudeStyle.Watcher
                                         AttachedEntry oldEntry;
                                         if (attached.TryRemove(kv.Key, out oldEntry) && oldEntry != null && oldEntry.Session != null)
                                         {
-                                            try { oldEntry.Session.Close(); } catch { }
+                                            try { oldEntry.Session.Dispose(); } catch { }
                                         }
                                     }
                                     lastPort = null;
@@ -1363,16 +1470,24 @@ namespace AgyClaudeStyle.Watcher
                                 if (allowPrompt)
                                 {
                                     BareHostProcessInfo bare = CdpHelper.FindBareAntigravityMainProcess();
-                                    if (bare != null)
+                                    if (bare == null)
                                     {
-                                        // 发现裸启主进程时立即复检并自愈补齐快捷方式参数（无需干等 45 秒周期）
-                                        lastShortcutCheckTick = Environment.TickCount & int.MaxValue;
-                                        CdpHelper.EnsureAntigravityShortcutsOptIn(
-                                            _baseDir,
-                                            defaultWatcherDir,
-                                            shortcutStateDir,
-                                            Log
-                                        );
+                                        lastBareShortcutPid = 0;
+                                    }
+                                    else
+                                    {
+                                        // 首次发现该裸启主进程时立即复检并自愈补齐快捷方式参数（避免每 2s 重复全盘扫描，后续由 45s 周期接管）
+                                        if (bare.Pid != lastBareShortcutPid)
+                                        {
+                                            lastBareShortcutPid = bare.Pid;
+                                            lastShortcutCheckTick = Environment.TickCount & int.MaxValue;
+                                            CdpHelper.EnsureAntigravityShortcutsOptIn(
+                                                _baseDir,
+                                                defaultWatcherDir,
+                                                shortcutStateDir,
+                                                Log
+                                            );
+                                        }
                                         string bareHostKey = bare.Pid + ":" + bare.StartTimeMs;
                                         if (bare.UptimeMs >= 8000L &&
                                             !promptedHostKeysInProcess.Contains(bareHostKey) &&
@@ -1402,6 +1517,7 @@ namespace AgyClaudeStyle.Watcher
                             if (livePort.HasValue && portProbe.Pages != null)
                             {
                                 hadLiveHost = true;
+                                lastBareShortcutPid = 0;
                                 List<CdpPageInfo> pages = portProbe.Pages;
                                 if (!lastPort.HasValue || lastPort.Value != livePort.Value)
                                 {
@@ -1411,7 +1527,7 @@ namespace AgyClaudeStyle.Watcher
                                         AttachedEntry oldEntry;
                                         if (attached.TryRemove(kv.Key, out oldEntry) && oldEntry != null && oldEntry.Session != null)
                                         {
-                                            try { oldEntry.Session.Close(); } catch { }
+                                            try { oldEntry.Session.Dispose(); } catch { }
                                         }
                                     }
                                     Log(InstallerI18n.TrFormat(
@@ -1452,14 +1568,25 @@ namespace AgyClaudeStyle.Watcher
                 finally
                 {
                     if (fsw != null) { try { fsw.Dispose(); } catch { } }
-                    if (reloadTimer != null) { try { reloadTimer.Dispose(); } catch { } }
+                    lock (timerLock)
+                    {
+                        fswDisposed = true;
+                        if (reloadTimer != null)
+                        {
+                            try { reloadTimer.Dispose(); } catch { }
+                            reloadTimer = null;
+                        }
+                    }
                     foreach (KeyValuePair<string, AttachedEntry> kv in attached)
                     {
                         if (kv.Value != null && kv.Value.Session != null)
                         {
-                            try { kv.Value.Session.Close(); } catch { }
+                            try { kv.Value.Session.Dispose(); } catch { }
                         }
                     }
+                    try { AppDomain.CurrentDomain.ProcessExit -= onProcessExit; } catch { }
+                    try { if (stopWaitHandle != null) stopWaitHandle.Unregister(null); } catch { }
+                    Interlocked.Exchange(ref exitEventDisposed, 1);
                     try { stopSignal.Dispose(); } catch { }
                     try { exitEvent.Dispose(); } catch { }
                     ReleasePidFile(selfPid);

@@ -14,6 +14,7 @@
 
   function createSmoothCaretController({ isDestroyed, isEnabled, setAttrIfChanged, runGuardedMut }) {
     let caretTypingTimer = null;
+    let caretTypingEl = null;
     let caretRaf = 0;
     let pendingCaretTyping = false;
     let pendingCaretRefreshMetrics = false;
@@ -25,22 +26,25 @@
     let emptyCaretProbeCache = new WeakMap();
     const caretPrevState = new WeakMap();
     const caretNodeCache = new WeakMap();
+    const caretSnapRafs = new WeakMap();
+    const pendingSnapRafs = new Set();
     const selectionSigCache = new WeakMap();
-
+    const cancelSnapRaf = (c) => {
+      const r = caretSnapRafs.get(c);
+      if (r) { caretSnapRafs.delete(c); pendingSnapRafs.delete(r); if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(r); }
+    };
+    const clearTypingAttr = (c) => {
+      if (c && c.isConnected !== false && c.hasAttribute?.('data-ag-cs-caret-typing')) c.removeAttribute('data-ag-cs-caret-typing');
+      if (caretTypingEl === c) { if (caretTypingTimer) { clearTimeout(caretTypingTimer); caretTypingTimer = null; } caretTypingEl = null; }
+    };
     function teardown() {
-      if (caretTypingTimer) {
-        clearTimeout(caretTypingTimer);
-        caretTypingTimer = null;
-      }
-      if (caretRaf && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(caretRaf);
-        caretRaf = 0;
-      }
-      pendingCaretTyping = false;
-      pendingCaretRefreshMetrics = false;
-      pendingCaretScroll = false;
-      cachedEditors = [];
-      lastEditorScanAt = 0;
+      if (caretTypingTimer) { clearTimeout(caretTypingTimer); caretTypingTimer = null; }
+      caretTypingEl = null;
+      if (caretRaf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(caretRaf); caretRaf = 0; }
+      if (pendingSnapRafs.size && typeof cancelAnimationFrame === 'function') for (const r of pendingSnapRafs) cancelAnimationFrame(r);
+      pendingSnapRafs.clear();
+      pendingCaretTyping = pendingCaretRefreshMetrics = pendingCaretScroll = false;
+      cachedEditors = []; lastEditorScanAt = 0;
       if (typeof document === 'undefined') return;
       document.querySelectorAll('.ag-cs-smooth-caret').forEach((n) => n.remove());
       document.querySelectorAll('[data-ag-cs-smooth-caret]').forEach((n) => n.removeAttribute('data-ag-cs-smooth-caret'));
@@ -182,15 +186,17 @@
 
     function resolveComposerEditors(activeEl, refreshMetrics) {
       const now = Date.now();
-      const activeIsEditable = Boolean(
-        activeEl && (activeEl.isContentEditable || activeEl.getAttribute?.('contenteditable') === 'true')
+      const activeInComposer = Boolean(
+        activeEl &&
+          (activeEl.isContentEditable || activeEl.getAttribute?.('contenteditable') === 'true') &&
+          (typeof activeEl.closest !== 'function' || activeEl.closest('[data-testid="agent-input-box"]'))
       );
       const cacheValid =
         !refreshMetrics &&
         cachedEditors.length > 0 &&
         now - lastEditorScanAt < 1200 &&
         cachedEditors.every((e) => e && e.isConnected !== false) &&
-        (!activeIsEditable || cachedEditors.includes(activeEl));
+        (!activeInComposer || cachedEditors.includes(activeEl));
       if (cacheValid) return cachedEditors;
       cachedEditors = Array.from(document.querySelectorAll('[data-testid="agent-input-box"] [contenteditable="true"]'));
       lastEditorScanAt = now;
@@ -276,8 +282,12 @@
         });
         const clientLeft = host.clientLeft || 0;
         const clientTop = host.clientTop || 0;
-        const cleanText = (ed.textContent || '').replace(/\u200b/g, '');
-        const isNowEmpty = cleanText.length === 0 && ed.querySelectorAll('p, div').length <= 1;
+        const focusVal = fNode && typeof fNode.nodeValue === 'string' ? fNode.nodeValue : '';
+        let isNowEmpty = false;
+        if (!(focusVal.length > 0 && /[^\u200b]/.test(focusVal))) {
+          const cleanText = (ed.textContent || '').replace(/\u200b/g, '');
+          isNowEmpty = cleanText.length === 0 && ed.querySelectorAll('p, div').length <= 1;
+        }
         list.push({
           ed,
           host,
@@ -317,6 +327,8 @@
           caretNodeCache.set(host, caret);
 
           if (!measured || !measured.collapsed || !hostRect) {
+            cancelSnapRaf(caret);
+            clearTypingAttr(caret);
             if (caret.hasAttribute('data-ag-cs-caret-visible')) caret.removeAttribute('data-ag-cs-caret-visible');
             if (ed.hasAttribute('data-ag-cs-smooth-caret')) ed.removeAttribute('data-ag-cs-smooth-caret');
             continue;
@@ -331,17 +343,28 @@
           const clearedToEmpty = Boolean(prev && prev.empty === false && isNowEmpty);
 
           if ((isFocused && !wasVisible) || clearedToEmpty || scrolledOnly) {
+            cancelSnapRaf(caret);
             caret.style.transition = 'none';
             caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             caret.style.height = `${h}px`;
             if (typeof requestAnimationFrame === 'function') {
-              requestAnimationFrame(() => {
-                if (caret.isConnected) caret.style.transition = '';
+              const snapRid = requestAnimationFrame(() => {
+                pendingSnapRafs.delete(snapRid);
+                if (caretSnapRafs.get(caret) === snapRid) {
+                  caretSnapRafs.delete(caret);
+                  if (caret.isConnected) caret.style.transition = '';
+                }
               });
+              caretSnapRafs.set(caret, snapRid);
+              pendingSnapRafs.add(snapRid);
             } else {
               caret.style.transition = '';
             }
           } else {
+            if (caretSnapRafs.has(caret)) {
+              cancelSnapRaf(caret);
+              caret.style.transition = '';
+            }
             if (!prev || prev.x !== x || prev.y !== y) {
               caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             }
@@ -355,10 +378,13 @@
             setAttrIfChanged(caret, 'data-ag-cs-caret-visible', '1');
             setAttrIfChanged(ed, 'data-ag-cs-smooth-caret', '1');
             if (isTypingEvent) {
+              if (caretTypingEl && caretTypingEl !== caret) clearTypingAttr(caretTypingEl);
               setAttrIfChanged(caret, 'data-ag-cs-caret-typing', '1');
+              caretTypingEl = caret;
               if (caretTypingTimer) clearTimeout(caretTypingTimer);
               caretTypingTimer = setTimeout(() => {
                 caretTypingTimer = null;
+                if (caretTypingEl === caret) caretTypingEl = null;
                 if (caret.isConnected) caret.removeAttribute('data-ag-cs-caret-typing');
               }, 420);
             } else if (prev && (prev.x !== x || prev.y !== y) && typeof caret.getAnimations === 'function') {
@@ -367,6 +393,8 @@
               }
             }
           } else {
+            cancelSnapRaf(caret);
+            clearTypingAttr(caret);
             if (caret.hasAttribute('data-ag-cs-caret-visible')) caret.removeAttribute('data-ag-cs-caret-visible');
             if (ed.hasAttribute('data-ag-cs-smooth-caret')) ed.removeAttribute('data-ag-cs-smooth-caret');
           }

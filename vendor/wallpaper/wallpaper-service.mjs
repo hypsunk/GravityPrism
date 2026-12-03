@@ -184,6 +184,11 @@ function realpathNativeCleanSync(targetPath) {
   return stripExtendedWinPrefix(fn(targetPath));
 }
 
+async function realpathNativeCleanAsync(targetPath, fsPromisesImpl = fs.promises) {
+  const fn = typeof fsPromisesImpl.realpath === 'function' ? fsPromisesImpl.realpath : fs.promises.realpath;
+  return stripExtendedWinPrefix(await fn(targetPath));
+}
+
 function isWindowsShortNameSegment(seg) {
   const idx = seg.lastIndexOf('~');
   if (idx < 0 || idx === seg.length - 1) return false;
@@ -1002,7 +1007,7 @@ export function createWallpaperService(opts = {}) {
     });
   }
 
-  function handleHttpRequest(req, res) {
+  async function handleHttpRequest(req, res) {
     const method = String(req.method || '').toUpperCase();
     const baseHeaders = {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
@@ -1056,7 +1061,7 @@ export function createWallpaperService(opts = {}) {
       return;
     }
 
-    // 读时 TOCTOU 防护：按 fd 打开并复核 native realpath、非敏感路径、fstat 大小与文件头魔数，再复用该 fd 流式输出
+    // 读时 TOCTOU 防护（全异步无阻塞）：按 FileHandle 打开并复核 realpath、非敏感路径、fstat 大小与文件头魔数，再复用同一句柄流式输出
     const targetRealPath = activeMedia.realPath;
     const targetExt = activeMedia.ext || path.extname(targetRealPath).toLowerCase();
     const targetMime = activeMedia.mimeType;
@@ -1064,28 +1069,32 @@ export function createWallpaperService(opts = {}) {
       activeMedia.mediaType === 'video'
         ? validateOpts.maxVideoBytes || MAX_VIDEO_FILE_BYTES
         : validateOpts.maxImageBytes || MAX_IMAGE_FILE_BYTES;
+    const lstatAsync = typeof fsPromisesImpl.lstat === 'function' ? fsPromisesImpl.lstat : fs.promises.lstat;
+    const openAsync = typeof fsPromisesImpl.open === 'function' ? fsPromisesImpl.open : fs.promises.open;
 
-    let fd = null;
-    let streamOwnsFd = false;
-    const closeFdQuietly = () => {
-      if (fd !== null && !streamOwnsFd) {
-        const toClose = fd;
-        fd = null;
+    let fh = null;
+    let streamOwnsFh = false;
+    const closeFhQuietly = async () => {
+      if (fh !== null && !streamOwnsFh) {
+        const toClose = fh;
+        fh = null;
         try {
-          fs.closeSync(toClose);
+          await toClose.close();
         } catch {}
       }
     };
 
     try {
-      const lst = fs.lstatSync(targetRealPath);
+      const lst = await lstatAsync(targetRealPath);
+      if (res.destroyed || res.writableEnded) return;
       if (lst.isSymbolicLink() || !lst.isFile()) {
         res.writeHead(403, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Invalid target');
         return;
       }
 
-      const preOpenRealPath = realpathNativeCleanSync(targetRealPath);
+      const preOpenRealPath = await realpathNativeCleanAsync(targetRealPath, fsPromisesImpl);
+      if (res.destroyed || res.writableEnded) return;
       if (
         preOpenRealPath !== targetRealPath ||
         isUncOrDevicePath(preOpenRealPath) ||
@@ -1097,9 +1106,11 @@ export function createWallpaperService(opts = {}) {
         return;
       }
 
-      fd = fs.openSync(targetRealPath, 'r');
+      fh = await openAsync(targetRealPath, 'r');
+      if (res.destroyed || res.writableEnded) return;
 
-      const postOpenRealPath = realpathNativeCleanSync(targetRealPath);
+      const postOpenRealPath = await realpathNativeCleanAsync(targetRealPath, fsPromisesImpl);
+      if (res.destroyed || res.writableEnded) return;
       if (
         postOpenRealPath !== targetRealPath ||
         isUncOrDevicePath(postOpenRealPath) ||
@@ -1111,7 +1122,8 @@ export function createWallpaperService(opts = {}) {
         return;
       }
 
-      const stat = fs.fstatSync(fd);
+      const stat = await fh.stat();
+      if (res.destroyed || res.writableEnded) return;
       if (!stat.isFile()) {
         res.writeHead(403, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Invalid target');
@@ -1136,12 +1148,18 @@ export function createWallpaperService(opts = {}) {
       }
 
       const hdr = Buffer.alloc(64);
-      const bytesRead = fs.readSync(fd, hdr, 0, hdr.length, 0);
+      const { bytesRead } = await fh.read(hdr, 0, hdr.length, 0);
+      if (res.destroyed || res.writableEnded) return;
       if (!verifyMediaMagicBytes(targetExt, hdr, bytesRead)) {
         res.writeHead(403, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Invalid media signature');
         return;
       }
+
+      const createHandleStream = (start, end) =>
+        typeof fh.createReadStream === 'function'
+          ? fh.createReadStream({ start, end, autoClose: true })
+          : fs.createReadStream('', { fd: fh.fd, autoClose: true, start, end });
 
       const rangeHeader = req.headers?.range;
       if (typeof rangeHeader === 'string' && rangeHeader.trim()) {
@@ -1167,8 +1185,8 @@ export function createWallpaperService(opts = {}) {
           res.end();
           return;
         }
-        const stream = fs.createReadStream('', { fd, autoClose: true, start, end });
-        streamOwnsFd = true;
+        const stream = createHandleStream(start, end);
+        streamOwnsFh = true;
         stream.on('error', () => {
           if (!res.headersSent) {
             res.writeHead(500, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1193,8 +1211,8 @@ export function createWallpaperService(opts = {}) {
         res.end();
         return;
       }
-      const stream = fs.createReadStream('', { fd, autoClose: true, start: 0, end: fileSize - 1 });
-      streamOwnsFd = true;
+      const stream = createHandleStream(0, fileSize - 1);
+      streamOwnsFh = true;
       stream.on('error', () => {
         if (!res.headersSent) {
           res.writeHead(500, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1208,13 +1226,15 @@ export function createWallpaperService(opts = {}) {
       });
       stream.pipe(res);
     } catch (err) {
-      if (!res.headersSent) {
-        const statusCode = err && err.code === 'ENOENT' ? 404 : 403;
-        res.writeHead(statusCode, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
+      if (!res.destroyed && !res.writableEnded) {
+        if (!res.headersSent) {
+          const statusCode = err && err.code === 'ENOENT' ? 404 : 403;
+          res.writeHead(statusCode, { ...baseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
+        }
+        res.end(err && err.code === 'ENOENT' ? 'Not Found' : 'Invalid target');
       }
-      res.end(err && err.code === 'ENOENT' ? 'Not Found' : 'Invalid target');
     } finally {
-      closeFdQuietly();
+      await closeFhQuietly();
     }
   }
 
@@ -1239,7 +1259,9 @@ export function createWallpaperService(opts = {}) {
     }
 
     serverStartingPromise = new Promise((resolve, reject) => {
-      const srv = http.createServer(handleHttpRequest);
+      const srv = http.createServer((req, res) => {
+        void handleHttpRequest(req, res);
+      });
       srv.on('connection', (sock) => {
         activeSockets.add(sock);
         sock.on('close', () => activeSockets.delete(sock));
@@ -1537,7 +1559,7 @@ export function createWallpaperService(opts = {}) {
   async function readBlobFileAsync(checked, reqRev) {
     let fh = null;
     try {
-      const preReal = realpathNativeCleanSync(checked.realPath);
+      const preReal = await realpathNativeCleanAsync(checked.realPath, fsPromisesImpl);
       if (
         preReal !== checked.realPath ||
         isUncOrDevicePath(preReal) ||
@@ -1548,7 +1570,7 @@ export function createWallpaperService(opts = {}) {
       }
 
       fh = await fsPromisesImpl.open(checked.realPath, 'r');
-      const postReal = realpathNativeCleanSync(checked.realPath);
+      const postReal = await realpathNativeCleanAsync(checked.realPath, fsPromisesImpl);
       if (
         postReal !== checked.realPath ||
         isUncOrDevicePath(postReal) ||

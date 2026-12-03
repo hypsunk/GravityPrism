@@ -154,6 +154,7 @@
   const panelActiveEntry = new WeakMap();
   const panelStreamStates = new WeakMap();
   const panelSettleTimers = new WeakMap();
+  const triggerBadgeRetryCtx = new WeakMap();
 
   const K_TC = 'textContent';
   const K_NV = 'nodeValue';
@@ -449,15 +450,6 @@
       if (!isTriggerStreaming(btn)) {
         untrackStreamingTrigger(btn);
         wokeAny = true;
-      } else {
-        const panel = nextSib(btn);
-        if (panel) {
-          const stp = quickPanelStamp(panel);
-          if (stp !== rec.stp) {
-            rec.stp = stp;
-            rec.lastMut = now;
-          }
-        }
       }
     }
     if (wokeAny) scheduleScan(25);
@@ -467,15 +459,10 @@
     }
   }
 
-  function trackStreamingTrigger(btn, panel) {
+  function trackStreamingTrigger(btn) {
     if (!btn || currentMode === 'off') return;
-    const now = nowMs();
-    const stp = panel ? quickPanelStamp(panel) : '';
-    const existing = trackedStreamingTriggers.get(btn);
-    if (existing) {
-      existing.stp = stp;
-    } else {
-      trackedStreamingTriggers.set(btn, { at: now, lastMut: now, stp });
+    if (!trackedStreamingTriggers.has(btn)) {
+      trackedStreamingTriggers.set(btn, { at: nowMs() });
     }
     const MO = W.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
     if (MO && !streamingObservers.has(btn)) {
@@ -640,14 +627,29 @@
     return `_v3_${(h >>> 0).toString(36)}_${skel.length}`;
   }
 
-  function countScripts(str) {
-    return {
-      lw: (str.match(/[A-Za-z]{3,}/g) || []).length,
-      lc: (str.match(/[A-Za-z]/g) || []).length,
-      cjk: (str.match(/[\u4e00-\u9fa5]/g) || []).length,
-      kana: (str.match(/[\u3040-\u30ff]/g) || []).length,
-      han: (str.match(/[\uac00-\ud7af]/g) || []).length,
-    };
+  function countScripts(str, minWordLen = 3) {
+    let lw = 0;
+    let lc = 0;
+    let cjk = 0;
+    let kana = 0;
+    let han = 0;
+    let latinRun = 0;
+    const len = str.length;
+    for (let i = 0; i < len; i++) {
+      const ch = str.charCodeAt(i);
+      if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122)) {
+        lc++;
+        latinRun++;
+      } else {
+        if (latinRun >= minWordLen) lw++;
+        latinRun = 0;
+        if (ch >= 0x4e00 && ch <= 0x9fa5) cjk++;
+        else if (ch >= 0x3040 && ch <= 0x30ff) kana++;
+        else if (ch >= 0xac00 && ch <= 0xd7af) han++;
+      }
+    }
+    if (latinRun >= minWordLen) lw++;
+    return { lw, lc, cjk, kana, han };
   }
 
   function hasForeignProseParagraph(prose, tl) {
@@ -660,8 +662,6 @@
         if ((c.lw >= 6 && c.kana < c.lw * 1.5) || (c.cjk >= 12 && c.kana === 0)) return true;
       } else if (tl === 'ko') {
         if ((c.lw >= 6 && c.han < c.lw * 1.5) || (c.cjk >= 12 && c.han === 0) || c.kana >= 6) return true;
-      } else if (tl === 'en') {
-        if (c.cjk + c.kana + c.han >= 4) return true;
       } else if ((c.lw >= 6 && c.cjk < c.lw * 1.5) || c.kana >= 6 || c.han >= 6) {
         return true;
       }
@@ -685,8 +685,6 @@
     const totalAlpha = c.lc + c.cjk + c.kana + c.han;
 
     if (tl === 'en') {
-      if (c.cjk + c.kana + c.han >= 4) return false;
-      if (totalAlpha < 4) return true;
       return c.cjk + c.kana + c.han < 4;
     }
 
@@ -766,10 +764,7 @@
     const { masked, tokens } = protectToolSummaryTokens(norm);
     const prose = masked.replace(/__OPID_\d+__/g, ' ').replace(/\s+/g, ' ').trim();
     if (!prose) return false;
-    const latinWords = (prose.match(/[A-Za-z]{2,}/g) || []).length;
-    const cjk = (prose.match(/[\u4e00-\u9fa5]/g) || []).length;
-    const kana = (prose.match(/[\u3040-\u30ff]/g) || []).length;
-    const han = (prose.match(/[\uac00-\ud7af]/g) || []).length;
+    const { lw: latinWords, cjk, kana, han } = countScripts(prose, 2);
     if (tl === 'en') return cjk + kana + han >= 2;
     if (tl === 'ja') return latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && TOOL_VERB_RE.test(prose)) || (cjk >= 4 && kana === 0);
     if (tl === 'ko') return latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && TOOL_VERB_RE.test(prose)) || cjk >= 4 || kana >= 3;
@@ -802,10 +797,7 @@
     const { masked, tokens } = protectToolSummaryTokens(norm);
     const prose = masked.replace(/__OPID_\d+__/g, ' ').replace(/\s+/g, ' ').trim();
     if (!prose) return false;
-    const latinWords = (prose.match(/[A-Za-z]{2,}/g) || []).length;
-    const cjk = (prose.match(/[\u4e00-\u9fa5]/g) || []).length;
-    const kana = (prose.match(/[\u3040-\u30ff]/g) || []).length;
-    const han = (prose.match(/[\uac00-\ud7af]/g) || []).length;
+    const { lw: latinWords, cjk, kana, han } = countScripts(prose, 2);
     if (tl === 'en') return cjk + kana + han >= 2;
     if (tl === 'ja') return latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && TOOL_VERB_RE.test(prose)) || (cjk >= 4 && kana === 0);
     if (tl === 'ko') return latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && TOOL_VERB_RE.test(prose)) || cjk >= 4 || kana >= 3;
@@ -1076,7 +1068,8 @@
       }
       const doRetry = (ev) => {
         stopEv(ev);
-        retryPanelNow(panel, rawText, mode, sig);
+        const ctx = triggerBadgeRetryCtx.get(badge);
+        if (ctx) retryPanelNow(ctx.p, ctx.r, ctx.m, ctx.s);
       };
       onClk(badge, doRetry);
       if (typeof badge.addEventListener === 'function') {
@@ -1086,7 +1079,10 @@
       }
       ap(btn, badge);
     }
+    triggerBadgeRetryCtx.set(badge, { p: panel, r: rawText, m: mode, s: sig });
     sa(badge, 'data-fail-reason', r);
+    if (detail) sa(badge, 'data-fail-detail', detail);
+    else ra(badge, 'data-fail-detail');
     const label = getTriggerBadgeText(r, t);
     stc(badge, label);
     badge.title = detail ? `${getFailureErrorText(r, t)}: ${detail}` : getFailureErrorText(r, t);
@@ -1117,7 +1113,12 @@
     if (currentMode === 'off' || scrollTimer || (!hasOffscreenLazyPanels && !hasOffscreenTitles)) return;
     scrollTimer = setTimeout(() => {
       scrollTimer = null;
-      if (currentMode !== 'off' && (hasOffscreenLazyPanels || hasOffscreenTitles)) scheduleScan(20);
+      if (currentMode === 'off') return;
+      if (hasOffscreenLazyPanels) {
+        scheduleScan(20);
+      } else if (hasOffscreenTitles && translateTitles) {
+        scheduleTitleScan(20);
+      }
     }, 100);
     scrollTimer?.unref?.();
   };
@@ -1287,10 +1288,33 @@
     }
   }
 
+  function reenableRetranslateBtn(panel) {
+    if (!panel || !isConn(panel)) return;
+    const ov = findDirectOverlay(panel);
+    const rb = ov && findChildByClass(ov, C_RB);
+    if (rb) rb.disabled = false;
+  }
+
+  function hideFallbackBadge(panel) {
+    if (!panel) return;
+    const ov = findDirectOverlay(panel);
+    const fb = ov && findChildByClass(ov, C_FB);
+    if (fb) {
+      fb.hidden = true;
+      if (fb[K_ST]) fb[K_ST].display = 'none';
+    }
+  }
+
   function cancelTranslateRequest(entry) {
     if (!entry || entry.x) return;
     entry.x = true;
     cancelFlushHandle(entry);
+    if (Array.isArray(entry.ps)) {
+      for (let i = 0; i < entry.ps.length; i++) {
+        const p = entry.ps[i];
+        if (p && ga(p, A_RDY) === '1') reenableRetranslateBtn(p);
+      }
+    }
     if (entry.id) {
       void callDaemonRpc({ action: 'cancel-translate', requestId: entry.id }).catch(() => {});
     }
@@ -1334,7 +1358,9 @@
       if (trc && !trc.hidden) {
         const sK = ga(trc, 'data-sent-k') || '46';
         const tK = ga(trc, 'data-total-k') || '48';
-        stc(trc, (t[22] || '').replace('{0}', sK).replace('{1}', tK));
+        const msg = (t[22] || '').replace('{0}', sK).replace('{1}', tK);
+        stc(trc, msg);
+        trc.title = msg;
       }
       const rb = findChildByClass(ov, C_RB);
       if (rb) {
@@ -1348,7 +1374,10 @@
         const errBar = findChildByClass(body, C_EB);
         if (errBar) {
           const r = ga(errBar, 'data-fail-reason') || 'generic';
-          stc(findChildByClass(errBar, C_ET), getFailureErrorText(r, t));
+          const d = ga(errBar, 'data-fail-detail') || '';
+          const rTxt = getFailureErrorText(r, t);
+          stc(findChildByClass(errBar, C_ET), rTxt);
+          errBar.title = d ? `${rTxt}: ${d}` : rTxt;
           stc(findChildByClass(errBar, C_RT), t[6]);
         }
         const ph = findChildByClass(body, C_PH);
@@ -1358,7 +1387,10 @@
     });
     qsa(`.${C_TRG}`).forEach((badge) => {
       const r = ga(badge, 'data-fail-reason') || 'generic';
+      const d = ga(badge, 'data-fail-detail') || '';
+      const rTxt = getFailureErrorText(r, t);
       stc(badge, getTriggerBadgeText(r, t));
+      badge.title = d ? `${rTxt}: ${d}` : rTxt;
     });
   }
 
@@ -1606,11 +1638,11 @@
     if (isBlock) chunks.push('\n');
   }
 
-  function extractPanelInfo(panel) {
+  function extractPanelInfo(panel, preStamp = null) {
     const chs = panel && panel[K_CN];
     if (!chs) return { s: '', t: '', k: '', z: true };
     const activeLang = resolveActiveLang();
-    const stp = quickPanelStamp(panel);
+    const stp = preStamp !== null ? preStamp : quickPanelStamp(panel);
     const hit = rawCacheMap.get(panel);
     if (hit && hit.s === stp && panelFileMaps.has(panel)) {
       if (hit.l !== activeLang) {
@@ -1781,10 +1813,18 @@
     return pill;
   }
 
+  const PLAIN_FILE_REF_RE =
+    /(file:\/\/[^\s"'<>()`\uff0c\u3002\uff1b\uff01\uff1f\u3001\uff08\uff09\u3010\u3011\]]+|(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?)?)/g;
+  const INLINE_TOKEN_RES = [
+    /(\[([^\[\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)/g,
+    /(\[([^\[\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)/g,
+    /(\[([^\[\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)/g,
+  ];
+
   function appendPlainTextWithFileRefs(parent, plainSlice, doc, fm, panel) {
     if (!plainSlice) return;
-    const refRe =
-      /(file:\/\/[^\s"'<>()`\uff0c\u3002\uff1b\uff01\uff1f\u3001\uff08\uff09\u3010\u3011\]]+|(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?)?)/g;
+    const refRe = PLAIN_FILE_REF_RE;
+    refRe.lastIndex = 0;
     let last = 0;
     let m;
     while ((m = refRe.exec(plainSlice)) !== null) {
@@ -1812,7 +1852,8 @@
   }
 
   function appendInlineFormatted(parent, lineText, doc, fm, panel, depth = 0) {
-    const tokenRe = /(\[([^\[\]\n]+)\]\(((?:\([^()\s]*\)|[^()\s])+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*)/g;
+    const tokenRe = INLINE_TOKEN_RES[depth] || INLINE_TOKEN_RES[2];
+    tokenRe.lastIndex = 0;
     let lastIdx = 0;
     let m;
     while ((m = tokenRe.exec(lineText)) !== null) {
@@ -2031,14 +2072,14 @@
     appendInlineFormatted(el, blk.x, doc, ensurePanelFileMap(panel), panel, 0);
   }
 
-  function renderIncrementalStreamDom(panel, body, visibleText, now, animateChunks) {
+  function renderIncrementalStreamDom(panel, body, visibleText, now, animateChunks, monoPrefix = false) {
     const doc = docOf(panel);
     const hlBks = animateChunks ? getCssHlBuckets() : null;
     sa(body, 'data-streaming-live', '1');
     ra(body, 'data-raw-zh');
 
     let st = panelStreamStates.get(panel);
-    const splitMeta = { se: 0, sc: 0, cr: false };
+    const splitMeta = { se: 0, sc: 0 };
     let baseCount = 0;
     let baseEnd = 0;
     let tailBlocks = null;
@@ -2048,9 +2089,9 @@
         st.lEnd > 0 &&
         st.lCnt > 0 &&
         st.lCnt < st.bs.length &&
-        typeof st.lSrc === 'string' &&
         visibleText.length >= st.lEnd &&
-        visibleText.startsWith(st.lSrc)
+        ((monoPrefix && st.lastLen >= st.lEnd && visibleText.length >= st.lastLen) ||
+          (typeof st.lSrc === 'string' && visibleText.startsWith(st.lSrc)))
     );
     if (canFastTail) {
       baseCount = st.lCnt;
@@ -2084,7 +2125,7 @@
       }
       clearPanelHlItems(panel);
       clearEl(body);
-      st = { bd: body, bs: [], el: null, tn: null, raw: '', tp: '', le: null, lt: '', cks: [], lEnd: 0, lCnt: 0, lSrc: '' };
+      st = { bd: body, bs: [], el: null, tn: null, raw: '', tp: '', le: null, lt: '', cks: [], lEnd: 0, lCnt: 0, lSrc: '', lastLen: 0 };
       panelStreamStates.set(panel, st);
     }
 
@@ -2182,6 +2223,7 @@
     }
 
     // Advance O(1) incremental checkpoint past fully closed pre-tail blocks (works identically for LF and CRLF)
+    st.lastLen = visibleText.length;
     if (splitMeta.se > 0 && splitMeta.sc > 0) {
       const nextSafeCnt = baseCount + splitMeta.sc;
       const nextSafeEnd = baseEnd + splitMeta.se;
@@ -2261,8 +2303,9 @@
     const nextSig = sigFromBody(kb, activeMode, activeLang);
     failedSigs.delete(nextSig);
     const pm = panelMeta.get(panel);
-    if (pm && pm.skippedSig) {
+    if (pm && (pm.skippedSig || pm.pFb)) {
       delete pm.skippedSig;
+      delete pm.pFb;
       panelMeta.set(panel, pm);
     }
     const existing = inflightBySig.get(nextSig);
@@ -2290,8 +2333,9 @@
     memCache.delete(`${withLangSuffix('mt', activeLang)}${inf.k}`);
     memCache.delete(`${withLangSuffix(activeStyleTag || 'ai_technical', activeLang)}${inf.k}`);
     const pm = panelMeta.get(panel);
-    if (pm && pm.skippedSig) {
+    if (pm && (pm.skippedSig || pm.pFb)) {
       delete pm.skippedSig;
+      delete pm.pFb;
       panelMeta.set(panel, pm);
     }
     persistLocalStorageCache();
@@ -2454,7 +2498,11 @@
   }
 
   function clearPendingKeepRaw(panel) {
-    if (!panel || ga(panel, A_RDY) === '1') return;
+    if (!panel) return;
+    if (ga(panel, A_RDY) === '1') {
+      reenableRetranslateBtn(panel);
+      return;
+    }
     unlockHeight(panel);
     ra(panel, A_PND);
     const ov = findDirectOverlay(panel);
@@ -2497,8 +2545,9 @@
       clearEl(body);
       const errBar = markNoTr(ce(doc, 'span', C_EB));
       sa(errBar, 'data-fail-reason', reason);
+      if (detail) sa(errBar, 'data-fail-detail', detail);
       const reasonText = getFailureErrorText(reason, t);
-      if (detail) errBar.title = `${reasonText}: ${detail}`;
+      errBar.title = detail ? `${reasonText}: ${detail}` : reasonText;
       const errTxt = ce(doc, 'span', C_ET);
       stc(errTxt, reasonText);
       ap(errBar, errTxt);
@@ -2520,6 +2569,16 @@
 
   function renderTranslatedText(panel, text, isPartial, sig, engine = '', streamOpts = null) {
     if (!panel || typeof text !== 'string' || !text) return;
+    // Pre-read layout metrics BEFORE any DOM mutation to avoid forced synchronous reflows
+    const needLockH = isPartial && !lockedHeights.has(panel);
+    const preH = needLockH ? panel.offsetHeight || 0 : 0;
+    const preScrollTop =
+      !isPartial && streamOpts && typeof streamOpts.scrollTop === 'number'
+        ? streamOpts.scrollTop
+        : !isPartial && typeof panel.scrollTop === 'number'
+        ? panel.scrollTop
+        : 0;
+
     clearTriggerStatusBadge(panel);
     const ov = ensureOverlayShell(panel);
     ra(ov, 'data-pending');
@@ -2536,22 +2595,28 @@
       (ga(panel, A_FBK) === '1') === isFallback;
 
     if (isPartial) {
-      if (!lockedHeights.has(panel)) {
-        const curH = panel.offsetHeight || 0;
-        lockedHeights.set(panel, curH);
-        if (curH > 0 && panel[K_ST]) panel[K_ST].minHeight = `${curH}px`;
+      if (needLockH) {
+        lockedHeights.set(panel, preH);
+        if (preH > 0 && panel[K_ST]) panel[K_ST].minHeight = `${preH}px`;
       }
-      renderIncrementalStreamDom(panel, body, text, streamOpts?.now || nowMs(), Boolean(streamOpts?.anim && !isMotionOff()));
+      renderIncrementalStreamDom(
+        panel,
+        body,
+        text,
+        streamOpts?.now || nowMs(),
+        Boolean(streamOpts?.anim && !isMotionOff()),
+        Boolean(streamOpts?.mono)
+      );
       if (steadyPartial) return;
       syncOverlayBadges(ov, panel, isFallback, false);
     } else {
-      const commitFinalDom = () => {
+      const commitFinalDom = (usePreScroll) => {
         panelSettleTimers.delete(panel);
         const prevSt = panelStreamStates.get(panel) || null;
         panelStreamStates.delete(panel);
         clearPanelHlItems(panel);
         if (!isConn(panel) || currentMode === 'off') return;
-        const prevScrollTop = typeof panel.scrollTop === 'number' ? panel.scrollTop : 0;
+        const prevScrollTop = usePreScroll ? preScrollTop : typeof panel.scrollTop === 'number' ? panel.scrollTop : 0;
         renderSafeMarkdownDom(body, text, ensurePanelFileMap(panel), panel, prevSt);
         unlockHeight(panel);
         if (prevScrollTop > 0 && typeof panel.scrollTop === 'number') panel.scrollTop = prevScrollTop;
@@ -2574,7 +2639,7 @@
       if (remFadeMs > 16) {
         const prevT = panelSettleTimers.get(panel);
         if (prevT) clearTimeout(prevT);
-        const timer = setTimeout(commitFinalDom, remFadeMs + 12);
+        const timer = setTimeout(() => commitFinalDom(false), remFadeMs + 12);
         if (timer && typeof timer.unref === 'function') timer.unref();
         panelSettleTimers.set(panel, timer);
       } else {
@@ -2583,7 +2648,7 @@
           clearTimeout(prevT);
           panelSettleTimers.delete(panel);
         }
-        commitFinalDom();
+        commitFinalDom(true);
       }
 
       syncOverlayBadges(ov, panel, isFallback, true, streamOpts?.truncInfo || null);
@@ -2592,7 +2657,7 @@
         sa(panel, A_SIG, effectiveSig);
         const meta = panelMeta.get(panel) || {};
         meta.ds = effectiveSig;
-        meta.rs = quickPanelStamp(panel);
+        meta.rs = (streamOpts && streamOpts.rs) || quickPanelStamp(panel);
         panelMeta.set(panel, meta);
       }
     }
@@ -2640,7 +2705,7 @@
     if (panel && expanded) {
       const shown = entry.sh || entry.lp;
       if (shown) {
-        renderTranslatedText(panel, shown, true, null, '', { inc: Boolean(entry.sh), anim: false, now: nowMs() });
+        renderTranslatedText(panel, shown, true, null, '', { anim: false, now: nowMs() });
       } else {
         const t = getClientPack();
         renderPendingState(panel, entry.m === 'machine' ? t[7] : t[8], entry.m === 'machine' ? 'machine' : 'ai');
@@ -2695,12 +2760,14 @@
     const entry = {
       id: requestId,
       sk: srcSkelHash,
+      pSk: 0,
       sc: panel ? quickStructureSig(panel) : null,
       m: mode,
       at: nowMs(),
       x: false,
       lp: '',
       tg: '',
+      tgRef: '',
       sh: '',
       cy: 0,
       pa: 0,
@@ -2756,11 +2823,12 @@
         const inf = extractPanelInfo(p);
         if (inf.t && `sig${inf.k}` !== entry.sk) continue;
         if (isPanelCurrentlyExpanded(p) && !isHiddenByAncestor(null, p)) {
-          renderTranslatedText(p, pl.z, false, pl.s, pl.e, { truncInfo: pl.tr || entry.tr || null });
+          renderTranslatedText(p, pl.z, false, pl.s, pl.e, { truncInfo: pl.tr || entry.tr || null, rs: inf.s });
         } else {
           clearTriggerStatusBadge(p);
           const m = panelMeta.get(p) || {};
           m.ps = pl.s;
+          m.pFb = pl.e === 'machine-fallback';
           m.rs = inf.s;
           panelMeta.set(p, m);
         }
@@ -2782,18 +2850,23 @@
             commitFinalPayloadToPanels(entry.fn);
           } else if (entry.tg) {
             entry.sh = entry.tg;
-            flushPartialToPanels(entry.sh, { inc: true, anim: false, now });
+            flushPartialToPanels(entry.sh, { anim: false, now });
           }
           return;
         }
 
         const target = entry.tg;
         if (!target) return;
-        if (!target.startsWith(entry.sh)) {
-          let common = 0;
-          const lim = Math.min(target.length, entry.sh.length);
-          while (common < lim && target.charCodeAt(common) === entry.sh.charCodeAt(common)) common++;
-          entry.sh = target.slice(0, common);
+        let isMono = true;
+        if (target !== entry.tgRef) {
+          if (entry.sh.length > 0 && !target.startsWith(entry.sh)) {
+            let common = 0;
+            const lim = Math.min(target.length, entry.sh.length);
+            while (common < lim && target.charCodeAt(common) === entry.sh.charCodeAt(common)) common++;
+            entry.sh = target.slice(0, common);
+            isMono = false;
+          }
+          entry.tgRef = target;
         }
 
         const backlog = target.length - entry.sh.length;
@@ -2804,9 +2877,9 @@
 
         const rem = 30 - (now - entry.pa);
         if (entry.pa > 0 && !entry.dn && rem > 0) {
-          entry.sk = (entry.sk || 0) + 1;
-          if (entry.sk >= 2 && typeof setTimeout === 'function' && rem > 6) {
-            entry.sk = 0;
+          entry.pSk = (entry.pSk || 0) + 1;
+          if (entry.pSk >= 2 && typeof setTimeout === 'function' && rem > 6) {
+            entry.pSk = 0;
             entry.pTm = setTimeout(() => {
               entry.pTm = null;
               if (!entry.x && currentMode !== 'off') ensurePacerLoop();
@@ -2817,7 +2890,7 @@
           }
           return;
         }
-        entry.sk = 0;
+        entry.pSk = 0;
 
         const dt = entry.pa > 0 ? Math.min(80, Math.max(8, now - entry.pa)) : 16.67;
         const basePerFrame = entry.dn
@@ -2838,7 +2911,7 @@
         entry.pa = now;
         entry.sh = target.slice(0, nextIdx);
 
-        flushPartialToPanels(entry.sh, { inc: true, anim: true, now });
+        flushPartialToPanels(entry.sh, { anim: true, now, mono: isMono });
 
         if (entry.sh.length < entry.tg.length) entry.pRaf = raf(stepPacer);
         else if (entry.dn && entry.fn) commitFinalPayloadToPanels(entry.fn);
@@ -2906,7 +2979,10 @@
           cancelFlushHandle(entry);
           if (inflightBySig.get(sig) === entry) inflightBySig.delete(sig);
           for (const p of entry.ps) {
-            if (isConn(p) && ga(p, A_RDY) !== '1') clearPendingKeepRaw(p);
+            if (panelActiveEntry.get(p) === entry) panelActiveEntry.delete(p);
+            if (!isConn(p)) continue;
+            if (ga(p, A_RDY) !== '1') clearPendingKeepRaw(p);
+            else reenableRetranslateBtn(p);
           }
           return;
         }
@@ -2931,6 +3007,11 @@
           const isFb = res.engine === 'machine-fallback' || Boolean(res.fallback);
           const eng = isFb ? 'machine-fallback' : res.engine || (mode === 'machine' ? 'machine' : 'ai');
           failedSigs.delete(sig);
+          if (!isFb && mode === 'ai' && !activeStyleTag && typeof res.key === 'string') {
+            const mTag = /^(ai_(?:technical|concise|custom_[a-z0-9]+))/.exec(res.key);
+            if (mTag) setActiveStyleTag(mTag[1]);
+          }
+          const commitSig = !isFb && mode === 'ai' ? sigFromBody(skelBody, mode, reqLang) : sig;
           const fallbackBase = isFb || mode === 'machine' ? 'mt' : activeStyleTag || 'ai_technical';
           putMemCache(res.key || `${withLangSuffix(fallbackBase, reqLang)}${skelBody}`, finalZh, true);
 
@@ -2960,12 +3041,12 @@
           ) {
             entry.tg = finalZh;
             entry.dn = true;
-            entry.fn = { z: finalZh, s: sig, e: eng, tr: finalTrunc };
+            entry.fn = { z: finalZh, s: commitSig, e: eng, tr: finalTrunc };
             ensurePacerLoop();
             return;
           }
           cancelFlushHandle(entry);
-          commitFinalPayloadToPanels({ z: finalZh, s: sig, e: eng, tr: finalTrunc });
+          commitFinalPayloadToPanels({ z: finalZh, s: commitSig, e: eng, tr: finalTrunc });
         } else {
           failEntry(res);
         }
@@ -2995,31 +3076,31 @@
     }
   }
 
-  function enqueueHydrate(panel, cached, sig, engine) {
+  function enqueueHydrate(panel, cached, sig, engine, truncInfo = null, rs = '') {
     if (!panel || hydrateQueue.some((x) => x.p === panel)) return;
-    hydrateQueue.push({ p: panel, z: cached, s: sig, e: engine });
+    hydrateQueue.push({ p: panel, z: cached, s: sig, e: engine, tr: truncInfo, rs });
     if (hydrateHandle) return;
     const step = () => {
       hydrateHandle = null;
       if (currentMode === 'off') return clearHydrateQueue();
-      // 两阶段读写分离：先批量读取可见性/视口位置，再统一写入 DOM，消除多帧 Layout Thrashing
+      // 两阶段读写分离：先批量读取可见性/视口位置/scrollTop，再统一写入 DOM，消除多帧 Layout Thrashing
       const ready = [];
       while (hydrateQueue.length && ready.length < 3) {
         const it = hydrateQueue.shift();
         if (isConn(it.p) && isPanelCurrentlyExpanded(it.p) && !isHiddenByAncestor(null, it.p) && probeViewportBand(it.p) > 0) {
-          ready.push(it);
+          ready.push({ it, st: typeof it.p.scrollTop === 'number' ? it.p.scrollTop : 0 });
         }
       }
       for (let i = 0; i < ready.length; i++) {
-        const it = ready[i];
-        renderTranslatedText(it.p, it.z, false, it.s, it.e);
+        const { it, st } = ready[i];
+        renderTranslatedText(it.p, it.z, false, it.s, it.e, { truncInfo: it.tr, scrollTop: st, rs: it.rs });
       }
       if (hydrateQueue.length) (hydrateHandle = setTimeout(step, 16))?.unref?.();
     };
     (hydrateHandle = setTimeout(step, 16))?.unref?.();
   }
 
-  function processSingleTrigger(btn, allowPreloadCollapsed, priority = 0) {
+  function processSingleTrigger(btn, allowPreloadCollapsed, priority = 0, preStamp = null, preHidden = null) {
     if (!btn) return;
     const expanded = ga(btn, A_EXP) === 'true';
     if (!expanded && !allowPreloadCollapsed) return;
@@ -3039,23 +3120,28 @@
       meta.c = now;
       panelMeta.set(panel, meta);
       clearPanelWaitTimer(panel);
-      trackStreamingTrigger(btn, panel);
+      trackStreamingTrigger(btn);
       if (alreadyStreamingPending) return;
-      if (expanded && !isHiddenByAncestor(btn, panel)) renderPendingState(panel, getClientPack()[9], 'streaming');
+      const hiddenNow = preHidden !== null ? preHidden : isHiddenByAncestor(btn, panel);
+      if (expanded && !hiddenNow) renderPendingState(panel, getClientPack()[9], 'streaming');
       return;
     }
     untrackStreamingTrigger(btn);
 
+    let stamp = preStamp;
     if (expanded && ga(panel, A_RDY) === '1') {
       const em = panelMeta.get(panel);
-      if (em && em.rs === quickPanelStamp(panel) && em.ds && em.ds === ga(panel, A_SIG)) return;
+      if (em && em.ds && em.ds === ga(panel, A_SIG)) {
+        if (stamp === null) stamp = quickPanelStamp(panel);
+        if (em.rs === stamp) return;
+      }
     }
 
-    const hiddenAnc = isHiddenByAncestor(btn, panel);
+    const hiddenAnc = preHidden !== null ? preHidden : isHiddenByAncestor(btn, panel);
     if (hiddenAnc && !allowPreloadCollapsed) return;
     const visExpanded = expanded && !hiddenAnc;
 
-    const inf = extractPanelInfo(panel);
+    const inf = extractPanelInfo(panel, stamp);
     if (!inf.t || inf.z) {
       const prevMeta = panelMeta.get(panel);
       // 防止 React 重绘期间短暂空文本把正在收束的思考块静默清掉并污染缓存签名
@@ -3070,6 +3156,7 @@
       const m0 = prevMeta || {};
       m0.ps = sigFromBody(inf.k, currentMode);
       m0.rs = inf.s;
+      delete m0.pFb;
       delete m0.skippedSig;
       panelMeta.set(panel, m0);
       return;
@@ -3077,10 +3164,11 @@
 
     const srcSkelHash = `sig${inf.k}`;
     const sig = sigFromBody(inf.k, currentMode);
+    const curSig = ga(panel, A_SIG);
 
-    if (visExpanded && ga(panel, A_RDY) === '1' && ga(panel, A_SIG) === sig) {
+    if (visExpanded && ga(panel, A_RDY) === '1' && (curSig === sig || (currentMode === 'ai' && curSig === `${sig}:fallback`))) {
       const meta = panelMeta.get(panel) || {};
-      meta.ds = sig;
+      meta.ds = curSig;
       meta.rs = inf.s;
       delete meta.skippedSig;
       panelMeta.set(panel, meta);
@@ -3110,22 +3198,30 @@
     }
     panelMeta.set(panel, meta);
 
-    const cached = findCachedByBody(inf.k, currentMode);
+    let cached = findCachedByBody(inf.k, currentMode);
+    let cachedEng = currentMode === 'machine' ? 'machine' : 'ai';
+    if (!cached && currentMode === 'ai' && meta.pFb && meta.ps === sig) {
+      const fbCached = findCachedByBody(inf.k, 'machine');
+      if (fbCached) {
+        cached = fbCached;
+        cachedEng = 'machine-fallback';
+      }
+    }
     if (cached) {
       clearPanelWaitTimer(panel);
-      const eng = currentMode === 'machine' ? 'machine' : 'ai';
       const sendPlan = sliceThoughtForSafeSend(inf.t);
       const truncInfo = sendPlan.truncated ? sendPlan : null;
       if (visExpanded) {
         if (syncHydrateBudget > 0) {
           syncHydrateBudget--;
-          renderTranslatedText(panel, cached, false, sig, eng, { truncInfo });
+          renderTranslatedText(panel, cached, false, sig, cachedEng, { truncInfo, rs: inf.s });
         } else {
-          enqueueHydrate(panel, cached, sig, eng);
+          enqueueHydrate(panel, cached, sig, cachedEng, truncInfo, inf.s);
         }
       } else {
         clearTriggerStatusBadge(panel);
         meta.ps = sig;
+        meta.pFb = cachedEng === 'machine-fallback';
         meta.rs = inf.s;
         panelMeta.set(panel, meta);
       }
@@ -3215,29 +3311,31 @@
     return `${lead}${translatedStr}${trail}`;
   }
 
-  function collectToolSummaryTextNodes(rootNode, outList, visitedNodes, thoughtPanelSet) {
+  function collectToolSummaryTextNodes(rootNode, outList, visitedNodes, thoughtPanelSet, activeLang) {
     if (!rootNode || outList.length >= 24) return;
     const nt = rootNode.nodeType;
     if (nt === 3) {
       if (visitedNodes.has(rootNode)) return;
       visitedNodes.add(rootNode);
       const val = getTnStr(rootNode);
+      const lang = activeLang || resolveActiveLang();
       const prevRec = toolSummaryNodeMap.get(rootNode);
-      if (prevRec && prevRec.trans === val && prevRec.lang === resolveActiveLang() && prevRec.mode === currentMode) {
+      if (prevRec && prevRec.trans === val && prevRec.lang === lang && prevRec.mode === currentMode) {
         return;
       }
       if (val.length > 1024) return;
       const trimmed = trm(val);
       if (!trimmed || trimmed.length < 4 || trimmed.length > 280) return;
-      if (!isToolSummaryCandidate(trimmed, resolveActiveLang())) return;
+      if (!isToolSummaryCandidate(trimmed, lang)) return;
       outList.push({ tn: rootNode, el: parEl(rootNode), raw: val, trimmed });
       return;
     }
     if (nt !== 1 || isExcludedToolAncestor(rootNode, thoughtPanelSet)) return;
     const chs = rootNode[K_CN];
     if (!chs || !chs.length) return;
+    const lang = activeLang || resolveActiveLang();
     for (let i = 0; i < chs.length && outList.length < 24; i++) {
-      collectToolSummaryTextNodes(chs[i], outList, visitedNodes, thoughtPanelSet);
+      collectToolSummaryTextNodes(chs[i], outList, visitedNodes, thoughtPanelSet, lang);
     }
   }
 
@@ -3358,10 +3456,10 @@
       const candidates = [];
       if (c && c.__rows) {
         for (let ri = 0; ri < c.__rows.length; ri++) {
-          collectToolSummaryTextNodes(c.__rows[ri], candidates, visitedNodes, thoughtPanelSet);
+          collectToolSummaryTextNodes(c.__rows[ri], candidates, visitedNodes, thoughtPanelSet, activeLang);
         }
       } else {
-        collectToolSummaryTextNodes(c, candidates, visitedNodes, thoughtPanelSet);
+        collectToolSummaryTextNodes(c, candidates, visitedNodes, thoughtPanelSet, activeLang);
       }
       if (!candidates.length) continue;
 
@@ -3735,7 +3833,7 @@
     return false;
   }
 
-  function syncTitleObserverTargets() {
+  function syncTitleObserverTargets(preTitleNodes = null) {
     if (!translateTitles || currentMode === 'off' || typeof document === 'undefined') {
       stopTitleObserver();
       return;
@@ -3744,32 +3842,46 @@
     if (typeof MO !== 'function') return;
 
     const desired = new Set();
+    const safeRootCache = new Map();
+    const isSafeCached = (el) => {
+      if (!el) return false;
+      let hit = safeRootCache.get(el);
+      if (hit === undefined) {
+        hit = isSafeTitleObserverRoot(el);
+        safeRootCache.set(el, hit);
+      }
+      return hit;
+    };
+
     const listNodes = qsa('[data-testid="conversation-list-sidebar"]');
     for (let i = 0; i < listNodes.length; i++) {
-      if (isSafeTitleObserverRoot(listNodes[i])) desired.add(listNodes[i]);
+      if (isSafeCached(listNodes[i])) desired.add(listNodes[i]);
     }
-    const titleNodes = qsa(SEL_TITLE_CONTAINERS);
+    const titleNodes = preTitleNodes || qsa(SEL_TITLE_CONTAINERS);
     for (let i = 0; i < titleNodes.length; i++) {
       const el = titleNodes[i];
       if (!el || !isConn(el)) continue;
       const tid = ga(el, 'data-testid') || '';
       if (tid === 'breadcrumb-segment') {
         const grp = findBreadcrumbGroupRoot(el);
-        if (isSafeTitleObserverRoot(grp)) desired.add(grp);
-        else if (isSafeTitleObserverRoot(parEl(el))) desired.add(parEl(el));
-        else if (isSafeTitleObserverRoot(el)) desired.add(el);
+        if (isSafeCached(grp)) desired.add(grp);
+        else if (isSafeCached(parEl(el))) desired.add(parEl(el));
+        else if (isSafeCached(el)) desired.add(el);
       } else {
-        // 如果已在 conversation-list-sidebar 内就无需重复挂到行级
+        // 如果已在已监听祖先（如 conversation-list-sidebar）内就无需重复挂到行级（O(depth) 祖先回溯，避免 O(N^2) contains）
         let covered = false;
-        for (const root of desired) {
-          try {
-            if (root === el || (typeof root.contains === 'function' && root.contains(el))) { covered = true; break; }
-          } catch (_) {}
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+          if (desired.has(cur)) {
+            covered = true;
+            break;
+          }
+          cur = parEl(cur);
         }
         if (!covered) {
           const p = parEl(el);
-          if (isSafeTitleObserverRoot(p)) desired.add(p);
-          else if (isSafeTitleObserverRoot(el)) desired.add(el);
+          if (isSafeCached(p)) desired.add(p);
+          else if (isSafeCached(el)) desired.add(el);
         }
       }
     }
@@ -3839,11 +3951,11 @@
       stopTitleObserver();
       return;
     }
-    syncTitleObserverTargets();
+    const nodes = qsa(SEL_TITLE_CONTAINERS);
+    syncTitleObserverTargets(nodes);
     const br = getBridge();
     if (!br || typeof br.translateStream !== 'function') return;
 
-    const nodes = qsa(SEL_TITLE_CONTAINERS);
     if (!nodes || !nodes.length) {
       hasOffscreenTitles = false;
       return;
@@ -3897,7 +4009,7 @@
     const now = nowMs();
     const uncached = [];
     const uniqueTrimmed = [];
-    const uniqueIdxMap = new Map();
+    const uniqueSet = new Set();
 
     for (let i = 0; i < candidates.length; i++) {
       const cand = candidates[i];
@@ -3913,8 +4025,8 @@
         titleFailedUntil.delete(cacheKey);
       }
       uncached.push(cand);
-      if (!uniqueIdxMap.has(cand.trimmed)) {
-        uniqueIdxMap.set(cand.trimmed, uniqueTrimmed.length);
+      if (!uniqueSet.has(cand.trimmed)) {
+        uniqueSet.add(cand.trimmed);
         uniqueTrimmed.push(cand.trimmed);
       }
     }
@@ -4018,27 +4130,26 @@
       if (!allowPreload && !expanded) continue;
 
       const panel = nextSib(btn);
+      let pSt = null;
+      let pHid = null;
       if (panel) {
         const em = panelMeta.get(panel);
-        const streamingNow = isTriggerStreaming(btn);
-        if (streamingNow && expanded && isLatest && em && em.s && ga(panel, A_PND) === '1') {
-          trackStreamingTrigger(btn, panel);
+        const stNow = isTriggerStreaming(btn);
+        if (stNow && expanded && isLatest && em && em.s && ga(panel, A_PND) === '1') {
+          trackStreamingTrigger(btn);
           activePanelSet.add(panel);
           continue;
         }
-        if (em && !streamingNow && em.rs === quickPanelStamp(panel)) {
-          if (expanded && ga(panel, A_RDY) === '1' && em.ds && em.ds === ga(panel, A_SIG)) {
-            continue;
-          }
+        if (em && !stNow && em.rs === (pSt = quickPanelStamp(panel))) {
+          if (expanded && ga(panel, A_RDY) === '1' && em.ds && em.ds === ga(panel, A_SIG)) continue;
           if (!expanded) {
             const inf = rawCacheMap.get(panel);
-            if (inf && inf.s === em.rs && em.ps && em.ps === sigFromBody(inf.k, currentMode)) {
-              continue;
-            }
+            if (inf && inf.s === em.rs && em.ps && em.ps === sigFromBody(inf.k, currentMode)) continue;
           }
         }
-        if (!isLatest && isHiddenByAncestor(btn, panel)) continue;
-        if (em && !streamingNow && em.rs === quickPanelStamp(panel) && isHiddenByAncestor(btn, panel)) {
+        if (!isLatest || !stNow || expanded) pHid = isHiddenByAncestor(btn, panel);
+        if (!isLatest && pHid) continue;
+        if (em && !stNow && em.rs === pSt && pHid) {
           const inf = rawCacheMap.get(panel);
           if (inf && inf.s === em.rs && em.ps && em.ps === sigFromBody(inf.k, currentMode)) {
             activePanelSet.add(panel);
@@ -4055,7 +4166,7 @@
       if (panel) activePanelSet.add(panel);
 
       const tier = isLatest && expanded ? 25 : band === 2 ? 20 : isLatest ? 12 : 10;
-      candidates.push({ b: btn, a: allowPreload, p: tier * 1000 + i });
+      candidates.push({ b: btn, a: allowPreload, p: tier * 1000 + i, s: pSt, h: pHid });
     }
     hasOffscreenLazyPanels = sawOffscreenLazy;
 
@@ -4065,7 +4176,7 @@
       syncHydrateBudget = 1;
       try {
         for (let i = 0; i < candidates.length; i++) {
-          processSingleTrigger(candidates[i].b, candidates[i].a, candidates[i].p);
+          processSingleTrigger(candidates[i].b, candidates[i].a, candidates[i].p, candidates[i].s, candidates[i].h);
         }
       } finally {
         syncHydrateBudget = 99;
@@ -4160,10 +4271,12 @@
           if (!p) return;
           clearTriggerStatusBadge(p);
           raList(p, RESET_SIG_ATTRS);
+          hideFallbackBadge(p);
           const m = panelMeta.get(p);
           if (m && (m.s || m.m)) {
             m.ds = '';
             m.ps = '';
+            delete m.pFb;
             delete m.skippedSig;
           } else {
             panelMeta.delete(p);
@@ -4274,9 +4387,10 @@
         }
         qsa(SEL_TRIGGER).forEach((b) => {
           const p = nextSib(b);
-          if (p && (tagChanged || ga(p, A_FBK) === '1' || ga(p, A_FLD) === '1' || findChildByClass(b, C_TRG))) {
+          if (p && (tagChanged || ga(p, A_FBK) === '1' || ga(p, A_FLD) === '1' || panelMeta.get(p)?.pFb || findChildByClass(b, C_TRG))) {
             clearTriggerStatusBadge(b);
             raList(p, RESET_SIG_ATTRS);
+            hideFallbackBadge(p);
             panelMeta.delete(p);
           }
         });
@@ -4303,7 +4417,7 @@
       hasOffscreenTitles = false;
       clrScan();
       stopTitleObserver();
-      if (cacheDirty || persistTimer || persistIdle || memCache.size > storedCount) flushLocalStorageCacheNow();
+      if (cacheDirty || persistTimer || persistIdle) flushLocalStorageCacheNow();
       releasePrismOverlays();
       hlBks = null;
     },

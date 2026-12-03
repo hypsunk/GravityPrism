@@ -11,7 +11,7 @@
 [English](./README.md) · **Türkçe** · [Değişiklik Günlüğü](./CHANGELOG.md) · [Sürümler](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-v1.2.7-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v1.2.7" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-v2.0.0-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.0" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/Lisans-GPL--3.0-6366f1?style=for-the-badge" alt="Lisans: GPL-3.0" /></a>

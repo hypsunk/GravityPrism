@@ -46,17 +46,15 @@
   const stop = (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); };
   const isFld = (e) => /^(INPUT|TEXTAREA)$/i.test(e?.tagName || '');
   const rLang = (r) => {
+    const norm = G.__agCsI18nCore?.normalizeLanguage;
+    if (typeof norm === 'function') return norm(r === 'auto' ? '' : r, 'en');
     const s = String(r || '').trim().toLowerCase().replace(/_/g, '-');
     if (!s || s === 'auto') return 'en';
-    if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
-    if (/^zh-(tw|hant|hk|mo)/.test(s) || s === 'tw' || s === 'hant') return 'zh-TW';
-    if (/^zh/.test(s)) return 'zh-CN';
-    if (/^(ja|jp)/.test(s) || s === 'japanese') return 'ja';
-    if (/^(ko|kr)/.test(s) || s === 'korean') return 'ko';
-    if (/^es/.test(s) || s === 'spanish') return 'es';
-    if (/^fr/.test(s) || s === 'french') return 'fr';
-    if (/^de/.test(s) || s === 'german') return 'de';
-    return 'en';
+    if (/^(zh-)?yue|cantonese/.test(s)) return 'zh-CN';
+    if (/^(zh-(tw|hant|hk|mo)|tw|hant)/.test(s)) return 'zh-TW';
+    if (s.startsWith('zh')) return 'zh-CN';
+    const m = s.match(/^(ja|jp|ko|kr|es|fr|de)/);
+    return m ? (m[1] === 'jp' ? 'ja' : m[1] === 'kr' ? 'ko' : m[1]) : 'en';
   };
   const sa = (el, o) => { if (el?.setAttribute) for (const k in o) el.setAttribute(k, o[k]); return el; };
   const noTr = (el) => {

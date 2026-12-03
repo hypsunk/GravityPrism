@@ -576,37 +576,45 @@
   box-shadow: 0 0 6px rgba(92, 198, 252, 0.42);
   pointer-events: none;
 }
-.ag-v2-stage [data-testid="conversation-row-sidebar"][data-active="true"][data-running="true"]::after,
-.ag-v2-stage [data-testid="conversation-row-sidebar"][data-active="true"]:has([data-testid="status-loading-spinner"])::after {
-  display: none;
-}
 .ag-v2-stage [data-testid="conversation-row-sidebar"][data-active="true"]:hover {
   background-color: transparent;
 }
 
-/* Quiet Precision Deep-Space Blue Sidebar Running-Session Indicator */
-.ag-v2-stage :is([data-testid="conversation-row-sidebar"][data-running="true"], [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"])) {
+/* Quiet Precision Deep-Space Blue Sidebar Running-Session Indicator (pure compositor opacity) */
+.ag-v2-stage [data-testid="conversation-row-sidebar"][data-running="true"] {
   padding-left: 16px;
   color: var(--foreground);
   font-weight: 500;
-  background-image: linear-gradient(
+}
+.ag-v2-stage [data-testid="conversation-row-sidebar"][data-running="true"]::after,
+.ag-v2-stage [data-testid="conversation-row-sidebar"][data-active="true"][data-running="true"]::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: auto;
+  border-radius: inherit;
+  z-index: 0;
+  box-shadow: none;
+  pointer-events: none;
+  background: linear-gradient(
     90deg,
-    rgba(49, 134, 255, 0.11) 0%,
-    rgba(92, 198, 252, 0.04) 55%,
+    rgba(49, 134, 255, 0.12) 0%,
+    rgba(92, 198, 252, 0.045) 58%,
     transparent 100%
   );
-  background-size: 170% 100%;
   animation: agRowAuroraBreath 3.6s ease-in-out infinite;
 }
-.ag-v2-stage[data-theme="light"] :is([data-testid="conversation-row-sidebar"][data-running="true"], [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"])) {
-  background-image: linear-gradient(
+.ag-v2-stage[data-theme="light"] [data-testid="conversation-row-sidebar"][data-running="true"]::after,
+.ag-v2-stage[data-theme="light"] [data-testid="conversation-row-sidebar"][data-active="true"][data-running="true"]::after {
+  background: linear-gradient(
     90deg,
-    rgba(49, 134, 255, 0.095) 0%,
-    rgba(92, 198, 252, 0.035) 55%,
+    rgba(49, 134, 255, 0.10) 0%,
+    rgba(92, 198, 252, 0.04) 58%,
     transparent 100%
   );
 }
-.ag-v2-stage :is([data-testid="conversation-row-sidebar"][data-running="true"], [data-testid="conversation-row-sidebar"]:has([data-testid="status-loading-spinner"]))::before {
+.ag-v2-stage [data-testid="conversation-row-sidebar"][data-running="true"]::before {
   content: "";
   display: block;
   position: absolute;
@@ -714,12 +722,12 @@
   50% { transform: scale(1.18); opacity: 1; }
 }
 @keyframes agRowAuroraBreath {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  0%, 100% { opacity: 0.58; }
+  50% { opacity: 1; }
 }
 @keyframes agPillBreath {
-  0%, 100% { opacity: 0.78; filter: brightness(1); }
-  50% { opacity: 1; filter: brightness(1.22); }
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
 }
 
 .ag-v2-row-title {
@@ -1038,7 +1046,7 @@
 
 .ag-v2-greeting-row {
   display: flex;
-  align-items: baseline;
+  align-items: last baseline;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
@@ -1262,7 +1270,8 @@
   color: var(--foreground);
   box-shadow: inset 0 1px 0 var(--specular-color), 0 0 0 0.5px var(--border), 0 1px 2px rgba(0, 0, 0, 0.18);
 }
-.ag-v2-seg-btn[data-active="true"]:has(> .ag-v2-seg-glide-bg) {
+[data-testid="studio-motion-tier-tabs"] .ag-v2-seg-btn[data-active="true"],
+[data-testid="studio-time-range-tabs"] .ag-v2-seg-btn[data-active="true"] {
   background: transparent;
   box-shadow: none;
 }
@@ -1382,7 +1391,7 @@
   animation: agDigitRoll var(--ag-dur-4) var(--ag-ease-out);
 }
 @keyframes agDigitRoll {
-  from { opacity: 0; transform: translateY(0.4em); filter: blur(2px); }
+  from { opacity: 0; transform: translate3d(0, 0.4em, 0); }
 }
 
 .ag-v2-scale-note {
@@ -1467,7 +1476,7 @@
   font-family: var(--ag-v2-font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
-  color: var(--placeholder);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
 
@@ -1932,7 +1941,12 @@
 
 .ag-v2-thinking-inner {
   overflow: hidden;
+  min-height: 0;
   padding-top: 8px;
+  transition: padding-top var(--ag-dur-4) var(--ag-ease-out);
+}
+.ag-v2-thinking-block[data-open="false"] .ag-v2-thinking-inner {
+  padding-top: 0;
 }
 
 .ag-v2-worked-guide {
@@ -2085,13 +2099,13 @@
   white-space: inherit;
 }
 
-/* 流式新块渗入：位移 + 透明度 + 轻微失焦回清 */
+/* 流式新块渗入：纯合成层位移 + 透明度 */
 .ag-v2-enter {
   animation: agProseEnter 460ms var(--ag-ease-out) both;
   animation-delay: var(--enter-delay, 0ms);
 }
 @keyframes agProseEnter {
-  from { opacity: 0; transform: translateY(4px); filter: blur(1.5px); }
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
 }
 
 .ag-v2-stream-caret {
@@ -2298,6 +2312,8 @@
   position: relative;
   max-width: 760px;
   margin: 0 auto;
+  container-type: inline-size;
+  container-name: composer;
 }
 
 /* Dynamic Upper Overlay Cards (Takeover / Running / Slash Menu) */
@@ -2327,13 +2343,11 @@
 @keyframes agCardRise {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
-    filter: blur(2px);
+    transform: translate3d(0, 6px, 0) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: none;
-    filter: none;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 @keyframes agCardOut {
@@ -2380,6 +2394,7 @@
   font-size: 12px;
   color: var(--secondary-foreground);
   cursor: pointer;
+  transition: background var(--ag-dur-1) ease, color var(--ag-dur-1) ease;
 }
 .ag-v2-slash-row[data-active="true"],
 .ag-v2-slash-row:hover {
@@ -2394,9 +2409,6 @@
 .ag-v2-slash-desc {
   color: var(--muted-foreground);
   font-size: var(--ag-fs-caption);
-}
-.ag-v2-slash-row {
-  transition: background var(--ag-dur-1) ease, color var(--ag-dur-1) ease;
 }
 
 .ag-v2-stage [data-testid="agent-input-box"] {
@@ -3113,13 +3125,11 @@
 @keyframes agPopIn {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.96);
-    filter: blur(3px);
+    transform: translate3d(0, 6px, 0) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: none;
-    filter: none;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 @keyframes agPopOut {
@@ -3283,19 +3293,16 @@
   transition:
     opacity 240ms var(--ag-ease-standard),
     transform 300ms var(--ag-ease-out),
-    filter 240ms ease,
     visibility 0s linear 0s;
 }
 .ag-v2-stage .ces-ag-section[data-effort-slot="true"] > .ces-ag-effort-row[data-row-hidden="true"] {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translateY(3px) scale(0.985);
-  filter: blur(2px);
+  transform: translate3d(0, 3px, 0) scale(0.985);
   transition:
     opacity 160ms var(--ag-ease-in),
     transform 200ms var(--ag-ease-in),
-    filter 160ms ease,
     visibility 0s linear 220ms;
 }
 
@@ -3888,8 +3895,7 @@
 
 /* 微标签统一 10px 底线 + 西文大写字距；全部数字等宽对齐 */
 .ag-v2-crumb-tag,
-.ag-v2-ready-badge,
-.ag-v2-kbd-cap {
+.ag-v2-ready-badge {
   font-size: var(--ag-fs-micro);
   letter-spacing: var(--ag-track-micro);
   font-variant-numeric: tabular-nums;
@@ -3911,11 +3917,6 @@
 .ag-v2-icon-btn,
 .ag-v2-sidebar-footer {
   transition: background var(--ag-dur-1) ease, color var(--ag-dur-1) ease, border-color var(--ag-dur-1) ease, transform var(--ag-dur-1) var(--ag-ease-standard);
-}
-
-/* 问候主标题与右侧微标签按末行基线对齐 */
-.ag-v2-greeting-row {
-  align-items: last baseline;
 }
 
 /* 设置页标题：无衬线（衬线体仅限首页问候与人文标尺） */
@@ -3969,10 +3970,6 @@
 }
 
 /* 输入舱窄宽自适应（Split 半宽）：收起文字标签只留图标，底栏绝不折行 */
-.ag-v2-composer-wrap {
-  container-type: inline-size;
-  container-name: composer;
-}
 @container composer (max-width: 580px) {
   .ag-v2-tele-item,
   .ag-v2-tele-sep {
@@ -4016,14 +4013,6 @@
 .ag-v2-stage[data-theme="light"] .ag-v2-ripple-backdrop:not([data-dormant="true"]) {
   opacity: 0.82;
 }
-/* 收折后思考区归零：内衬 8px 顶距随高度一起收拢，避免残留空隙 */
-.ag-v2-thinking-inner {
-  min-height: 0;
-  transition: padding-top var(--ag-dur-4) var(--ag-ease-out);
-}
-.ag-v2-thinking-block[data-open="false"] .ag-v2-thinking-inner {
-  padding-top: 0;
-}
 
 /* ── v3.7 四档动效门控、Hero A/C/D 光学转场与双轨流式显影 ──────────────── */
 .ag-v2-motion-showcase {
@@ -4034,7 +4023,7 @@
   gap: 10px 14px;
   padding: 9px 14px;
   border-radius: var(--ag-v2-radius, 6px);
-  background: var(--bg-surface);
+  background: var(--surface-1);
   border: 1px solid var(--border-etched);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, var(--ag-v2-specular, 0.08));
 }
@@ -4101,13 +4090,11 @@
 @keyframes agWbLiftoffRing {
   0% {
     opacity: 0.92;
-    transform: translate(-50%, -50%) scale(0.42);
-    filter: blur(0px);
+    transform: translate3d(-50%, -50%, 0) scale(0.42);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, calc(-50% - 14px)) scale(2.65);
-    filter: blur(6px);
+    transform: translate3d(-50%, calc(-50% - 14px), 0) scale(2.65);
   }
 }
 [data-ag-cs-liftoff-bubble="1"] {
@@ -4220,7 +4207,6 @@
 /* 双轨智能分流流式吐字与思考彗星笔尖（纯 GPU 合成层，0 模糊滤镜） */
 .ag-cs-stream-chunk {
   display: inline;
-  will-change: opacity, transform;
   animation: agWbProseCrystal 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 @keyframes agWbProseCrystal {

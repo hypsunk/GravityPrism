@@ -311,13 +311,40 @@ function wakeMasterLoop() {
   masterRaf = requestAnimationFrame(tick);
 }
 
+let cachedRippleStyleKey = '';
+let cachedRippleStyle = null;
+
+function invalidateRipplePalette() {
+  cachedRippleStyleKey = '';
+  cachedRippleStyle = null;
+}
+
 function getRipplePalette(aura) {
-  const isDark = stageEl.getAttribute('data-theme') !== 'light';
-  const cs = getComputedStyle(stageEl);
-  const ink = (cs.getPropertyValue('--ag-v2-ripple-ink') || '').trim() || (isDark ? 'rgb(146,148,156)' : 'rgb(85,102,130)');
-  const wave = (cs.getPropertyValue('--ag-v2-ripple-wave') || '').trim() || (isDark ? 'rgb(214,218,228)' : 'rgb(37,99,235)');
-  const fontFamily = (cs.getPropertyValue('--ag-v2-font-mono') || '').trim() || 'monospace';
-  return { dark: isDark, ink, wave, fontFamily, aura };
+  const rippleCore = globalThis.__agCsRippleCore;
+  const theme = stageEl.getAttribute('data-theme') || 'dark';
+  const paletteAttr = stageEl.getAttribute('data-palette') || 'obsidian';
+  const lightPreset = stageEl.getAttribute('data-light-preset') || 'crystal';
+  const key = `${theme}|${paletteAttr}|${lightPreset}`;
+  if (!cachedRippleStyle || cachedRippleStyleKey !== key) {
+    const isDark = theme !== 'light';
+    const cs = getComputedStyle(stageEl);
+    const parseColor = rippleCore && typeof rippleCore.parseCssColorToRgb === 'function' ? rippleCore.parseCssColorToRgb : null;
+    const ink = (parseColor && parseColor(cs.getPropertyValue('--ag-v2-ripple-ink'))) || (isDark ? [146, 148, 156] : [85, 102, 130]);
+    const wave = (parseColor && parseColor(cs.getPropertyValue('--ag-v2-ripple-wave'))) || (isDark ? [214, 218, 228] : [37, 99, 235]);
+    const fontFamily = (cs.getPropertyValue('--ag-v2-font-mono') || '').trim() || 'monospace';
+    cachedRippleStyleKey = key;
+    cachedRippleStyle = { dark: isDark, ink, wave, fontFamily };
+  }
+  const active = Boolean(aura && aura.active);
+  return {
+    dark: cachedRippleStyle.dark,
+    ink: cachedRippleStyle.ink,
+    wave: cachedRippleStyle.wave,
+    fontFamily: cachedRippleStyle.fontFamily,
+    aura: active
+      ? { x: aura.x, y: aura.y, radius: 230, strength: 1, active: true }
+      : { x: 0, y: 0, radius: 230, strength: 0, active: false },
+  };
 }
 
 function mountRippleBackdrop() {
@@ -347,6 +374,26 @@ function mountRippleBackdrop() {
   let drawnStatic = false;
   const mountedAt = performance.now();
   const auraState = { x: 0, y: 0, active: false };
+  let cachedCanvasRect = null;
+  let cachedListenRect = null;
+  let rectsDirty = true;
+
+  const markRectsDirty = () => {
+    rectsDirty = true;
+  };
+  const syncRects = () => {
+    cachedCanvasRect = canvas.getBoundingClientRect();
+    cachedListenRect = listenTarget.getBoundingClientRect();
+    rectsDirty = false;
+  };
+  const getListenRect = () => {
+    if (rectsDirty || !cachedListenRect) syncRects();
+    return cachedListenRect;
+  };
+  const getCanvasRect = () => {
+    if (rectsDirty || !cachedCanvasRect) syncRects();
+    return cachedCanvasRect;
+  };
 
   const updateCalmZones = () => {
     if (!field || typeof field.setCalmZones !== 'function') return;
@@ -355,7 +402,7 @@ function mountRippleBackdrop() {
       field.setCalmZones([]);
       return;
     }
-    const c = canvas.getBoundingClientRect();
+    const c = getCanvasRect();
     const g = greet.getBoundingClientRect();
     if (!c.width || !g.width) return;
     field.setCalmZones([
@@ -364,8 +411,9 @@ function mountRippleBackdrop() {
   };
 
   const setup = () => {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    syncRects();
+    const rect = cachedCanvasRect;
+    if (!rect || !rect.width || !rect.height) return;
     columns = Math.max(16, Math.floor(rect.width / RIPPLE.cellWidth));
     rows = Math.max(8, Math.floor(rect.height / RIPPLE.cellHeight));
     canvas.width = Math.max(1, Math.round(columns * RIPPLE.cellWidth));
@@ -383,24 +431,36 @@ function mountRippleBackdrop() {
 
   setup();
   if (typeof ResizeObserver === 'function') {
-    const ro = new ResizeObserver(setup);
+    const ro = new ResizeObserver((entries) => {
+      let canvasChanged = false;
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i].target === canvas) canvasChanged = true;
+      }
+      if (canvasChanged) setup();
+      else markRectsDirty();
+    });
     ro.observe(canvas);
+    if (listenTarget !== canvas) ro.observe(listenTarget);
   }
+  window.addEventListener('resize', markRectsDirty, { passive: true });
+  window.addEventListener('scroll', markRectsDirty, { passive: true, capture: true });
 
   // Chat 氛围光轻视差 + Code 水波纹 skimmer
   listenTarget.addEventListener(
     'pointermove',
     (evt) => {
       if (state.motionLevel !== 'off' && chatAuraLayer && chatAuraLayer.getAttribute('data-phase') !== 'off') {
-        const mr = listenTarget.getBoundingClientRect();
-        if (mr.width > 0 && mr.height > 0) {
+        const mr = getListenRect();
+        if (mr && mr.width > 0 && mr.height > 0) {
           const nx = ((evt.clientX - mr.left) / mr.width - 0.5) * 14;
           const ny = ((evt.clientY - mr.top) / mr.height - 0.5) * 10;
-          chatAuraLayer.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0)`;
+          chatAuraLayer.style.setProperty('--st-aura-x', `${nx.toFixed(1)}px`);
+          chatAuraLayer.style.setProperty('--st-aura-y', `${ny.toFixed(1)}px`);
         }
       }
       if (!field || rippleBackdrop.getAttribute('data-dormant') === 'true') return;
-      const rect = canvas.getBoundingClientRect();
+      const rect = getCanvasRect();
+      if (!rect || !rect.width || !rect.height) return;
       const x = evt.clientX - rect.left;
       const y = evt.clientY - rect.top;
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
@@ -445,11 +505,31 @@ function mountRippleBackdrop() {
   );
 
   listenTarget.addEventListener(
+    'pointerleave',
+    () => {
+      lastSkimX = null;
+      lastSkimY = null;
+      skimCarryDist = 0;
+      if (chatAuraLayer) {
+        chatAuraLayer.style.setProperty('--st-aura-x', '0px');
+        chatAuraLayer.style.setProperty('--st-aura-y', '0px');
+      }
+      if (auraState.active) {
+        auraState.active = false;
+        if (field) field.invalidate();
+        wakeMasterLoop();
+      }
+    },
+    { passive: true }
+  );
+
+  listenTarget.addEventListener(
     'pointerdown',
     (evt) => {
       if (!waves || columns <= 0 || rows <= 0) return;
       if (rippleBackdrop.getAttribute('data-dormant') === 'true') return;
-      const rect = canvas.getBoundingClientRect();
+      const rect = getCanvasRect();
+      if (!rect || !rect.width || !rect.height) return;
       const x = evt.clientX - rect.left;
       const y = evt.clientY - rect.top;
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
@@ -486,6 +566,8 @@ function mountRippleBackdrop() {
       }
     },
     invalidate() {
+      invalidateRipplePalette();
+      markRectsDirty();
       drawnStatic = false;
       updateCalmZones();
       if (field) field.invalidate();
@@ -573,7 +655,8 @@ function syncAmbientAuraLayer() {
 
   if (snap.activeMode === 'code') {
     chatAuraLayer.setAttribute('data-phase', 'off');
-    chatAuraLayer.style.transform = '';
+    chatAuraLayer.style.setProperty('--st-aura-x', '0px');
+    chatAuraLayer.style.setProperty('--st-aura-y', '0px');
     if (rippleBackdrop) {
       rippleBackdrop.setAttribute('data-dormant', snap.currentView === '/' ? 'false' : 'true');
       if (snap.currentView === '/' && rippleCtrl) requestAnimationFrame(() => rippleCtrl.invalidate());
@@ -721,6 +804,7 @@ function applyThemePreset(preset) {
   stageEl.setAttribute('data-palette', target.palette);
   stageEl.setAttribute('data-theme', target.theme);
   stageEl.setAttribute('data-light-preset', target.lightPreset);
+  invalidateRipplePalette();
   const btns = document.querySelectorAll('[data-st-preset]');
   for (let i = 0; i < btns.length; i++) {
     btns[i].setAttribute('data-active', btns[i].getAttribute('data-st-preset') === preset ? '1' : '0');
@@ -1009,16 +1093,19 @@ document.addEventListener('pointermove', (e) => {
     const ghost = el('div', 'st-drag-ghost');
     ghost.appendChild(makeMonoSvg('chat', 12));
     ghost.appendChild(el('span', '', dragState.title));
+    ghost.style.transform = `translate3d(${Math.round(e.clientX + 12)}px, ${Math.round(e.clientY + 12)}px, 0)`;
     overlayRoot.appendChild(ghost);
     dragState.ghostEl = ghost;
   }
-  if (dragState.ghostEl) {
-    dragState.ghostEl.style.left = `${Math.round(e.clientX + 12)}px`;
-    dragState.ghostEl.style.top = `${Math.round(e.clientY + 12)}px`;
-  }
 
+  // Read hit-test target BEFORE writing styles to avoid forced synchronous layout
   const under = document.elementFromPoint(e.clientX, e.clientY);
   const target = under && typeof under.closest === 'function' ? under.closest('[data-drop-kind]') : null;
+
+  if (dragState.ghostEl) {
+    dragState.ghostEl.style.transform = `translate3d(${Math.round(e.clientX + 12)}px, ${Math.round(e.clientY + 12)}px, 0)`;
+  }
+
   if (target !== dragState.hoverTargetEl) {
     clearDropHoverState();
     if (target) {
@@ -2519,8 +2606,8 @@ function buildCodePrismComposerDock() {
   host.appendChild(dock);
 
   requestAnimationFrame(() => {
-    mountDualMascotInto(mascotStage);
-    if (vialCanvas) mountVialInto(vialCanvas);
+    if (mascotStage.isConnected) mountDualMascotInto(mascotStage);
+    if (vialCanvas && vialCanvas.isConnected) mountVialInto(vialCanvas);
   });
   return host;
 }
@@ -2533,10 +2620,11 @@ function buildCodeBentoDashboard() {
   const grid = el('div', 'ag-v2-chassis-grid');
 
   const left = el('div', 'ag-v2-bento-left');
+  const heatZone = el('div', 'ag-v2-bento-heat-zone');
   const heatHead = el('div', 'ag-v2-bento-head');
   heatHead.appendChild(el('span', 'ag-v2-sec-title', '活跃轨迹 · Code 工程沉淀'));
   heatHead.appendChild(el('span', 'ag-v2-pool-stats', '近 30 天'));
-  left.appendChild(heatHead);
+  heatZone.appendChild(heatHead);
 
   const heatGrid = el('div', 'ag-v2-heat-grid');
   const levels = [0, 1, 2, 1, 3, 4, 2, 1, 0, 2, 3, 4, 3, 2, 1, 2, 4, 3, 2, 1, 0, 1, 3, 4, 4, 2, 1, 3];
@@ -2545,7 +2633,8 @@ function buildCodeBentoDashboard() {
     cell.setAttribute('data-level', String(levels[i]));
     heatGrid.appendChild(cell);
   }
-  left.appendChild(heatGrid);
+  heatZone.appendChild(heatGrid);
+  left.appendChild(heatZone);
   grid.appendChild(left);
 
   const right = el('div', 'ag-v2-bento-right');

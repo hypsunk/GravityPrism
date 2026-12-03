@@ -124,8 +124,14 @@ function generateIcnsFile(outPath, stageDir) {
       ['icon_512x512.png', 512],
       ['icon_512x512@2x.png', 1024],
     ];
+    const pngBySize = new Map();
     for (const [filename, size] of iconsetSpecs) {
-      fs.writeFileSync(path.join(iconsetDir, filename), renderPrismIconPng(size));
+      let png = pngBySize.get(size);
+      if (!png) {
+        png = renderPrismIconPng(size);
+        pngBySize.set(size, png);
+      }
+      fs.writeFileSync(path.join(iconsetDir, filename), png);
     }
     execFileSync('iconutil', ['-c', 'icns', iconsetDir, '-o', outPath], { stdio: 'inherit' });
   } catch {

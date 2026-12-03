@@ -65,18 +65,27 @@
     return Boolean(n && (n.nodeType === 1 || (n.nodeType === undefined && typeof n.tagName === 'string')));
   }
 
+  const PROJ_I18N = Object.fromEntries(
+    `zh-CN|置顶项目|取消置顶|隐藏项目|已隐藏项目|全部显示|显示|个隐藏项目
+zh-TW|釘選專案|取消釘選|隱藏專案|已隱藏專案|全部顯示|顯示|個隱藏專案
+en|Pin Project|Unpin Project|Hide Project|Hidden Projects|Show all|Show|hidden project
+ja|プロジェクトを固定|固定を解除|プロジェクトを非表示|非表示プロジェクト|すべて表示|表示|件の非表示プロジェクト
+ko|프로젝트 고정|고정 해제|프로젝트 숨기기|숨겨진 프로젝트|모두 표시|표시|개 숨겨진 프로젝트
+es|Fijar proyecto|Desfijar proyecto|Ocultar proyecto|Proyectos ocultos|Mostrar todo|Mostrar|proyecto oculto
+fr|Épingler le projet|Désépingler|Masquer le projet|Projets masqués|Tout afficher|Afficher|projet masqué
+de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeigen|Anzeigen|ausgeblendete Projekte`.split('\n').map((r) => { const a = r.split('|'); return [a[0], a.slice(1)]; })
+  );
+
   function normEnhLang(langRaw) {
+    const norm = G.__agCsI18nCore?.normalizeLanguage;
+    if (typeof norm === 'function') return norm(langRaw === 'auto' ? '' : langRaw, 'en');
     const l = String(langRaw || '').trim().toLowerCase().replace(/_/g, '-');
     if (!l || l === 'auto') return 'en';
-    if (l === 'yue' || l.startsWith('yue-') || l === 'zh-yue' || l.includes('cantonese')) return 'zh-CN';
-    if (/^zh-(tw|hant|hk|mo)/.test(l) || l === 'tw' || l === 'hant') return 'zh-TW';
-    if (/^zh/.test(l)) return 'zh-CN';
-    if (/^(ja|jp)/.test(l) || l === 'japanese') return 'ja';
-    if (/^(ko|kr)/.test(l) || l === 'korean') return 'ko';
-    if (/^es/.test(l) || l === 'spanish') return 'es';
-    if (/^fr/.test(l) || l === 'french') return 'fr';
-    if (/^de/.test(l) || l === 'german') return 'de';
-    return 'en';
+    if (/^(zh-)?yue|cantonese/.test(l)) return 'zh-CN';
+    if (/^(zh-(tw|hant|hk|mo)|tw|hant)/.test(l)) return 'zh-TW';
+    if (l.startsWith('zh')) return 'zh-CN';
+    const m = l.match(/^(ja|jp|ko|kr|es|fr|de)/);
+    return m ? (m[1] === 'jp' ? 'ja' : m[1] === 'kr' ? 'ko' : m[1]) : 'en';
   }
 
   function resolveLocalePack(langRaw) {
@@ -1646,25 +1655,28 @@
         for (const ev of ['wheel', 'pointerdown', 'touchstart']) evTarget.removeEventListener?.(ev, stop);
         win.removeEventListener?.('keydown', stop);
       };
-      for (const ms of [40, 160, 380, 750]) {
+      const delays = [40, 160, 380, 750];
+      for (let i = 0; i < delays.length; i++) {
+        const isLast = i === delays.length - 1;
         openScrollTimers.push(setTimeout(() => {
           if (isDead()) return cancelOpenScroll();
           const vps = qa(doc, S_VP);
           const list = vps.length ? vps : [qs(doc, S_VP)].filter(Boolean);
           for (const vp of list) {
             if (!vp) continue;
-            const subKey = resolveAuxScrollKey(vp);
+            const st = stickyState.get(vp);
+            const subKey = st?.subKey || resolveAuxScrollKey(vp);
             if (subKey) {
               const saved = auxScrollMemory.get(subKey);
               if (saved && saved.atBottom === false) continue;
             }
             if ((vp.scrollHeight || 0) > (vp.clientHeight || 0)) {
-              const st = stickyState.get(vp);
               if (st) st.pinned = true;
               vp.scrollTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
             }
           }
-        }, ms));
+          if (isLast) cancelOpenScroll();
+        }, delays[i]));
       }
     }
 
@@ -1706,16 +1718,16 @@
       return `sub:${parentPrefix}:default`;
     }
 
-    function saveAuxScroll(vp, force = false) {
+    function saveAuxScroll(vp, force = false, knownKey = '') {
       if (!vp) return;
-      const key = resolveAuxScrollKey(vp);
+      const st = stickyState.get(vp);
+      const key = knownKey || st?.subKey || resolveAuxScrollKey(vp);
       if (!key) return;
       const sh = vp.scrollHeight || 0;
       const ch = vp.clientHeight || 0;
       const top = vp.scrollTop || 0;
       const maxS = Math.max(0, sh - ch);
       if (!(ch > 0 && sh > ch)) return;
-      const st = stickyState.get(vp);
       if (!force && top === 0 && auxScrollMemory.has(key) && st?.restoring) return;
       const entry = { scrollTop: top, scrollHeight: sh, atBottom: maxS - top <= 28, savedAt: Date.now() };
       if (auxScrollMemory.has(key)) auxScrollMemory.delete(key);
@@ -1897,7 +1909,7 @@
           const gap = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0) - cur);
           if (gap <= 28) st.pinned = true;
           else if (cur < st.lastTop - 6) st.pinned = false;
-          if (st.subKey) saveAuxScroll(el, false);
+          if (st.subKey) saveAuxScroll(el, false, st.subKey);
         }
         st.lastTop = cur;
       };
@@ -1956,29 +1968,27 @@
       }
     }
 
+    const overflowYCache = new WeakMap();
     function syncStickyStreamScroll() {
       if (isDead() || !doc) return;
       pruneUnsubs(stickyUnsubs, false);
-      const vps = qa(doc, S_VP);
-      const vpList = vps.length ? vps : [qs(doc, S_VP)].filter(Boolean);
+      const vps = qa(doc, S_VP), vpList = vps.length ? vps : [qs(doc, S_VP)].filter(Boolean), pins = [];
       for (const vp of vpList) {
         const st = bindStickyEl(vp);
         if (!st) continue;
-        const ch = vp.clientHeight || 0;
+        const ch = vp.clientHeight || 0, sh = vp.scrollHeight || 0, top = vp.scrollTop || 0;
         const subKey = st.subKey || resolveAuxScrollKey(vp);
         if (subKey && !st.subKey) st.subKey = subKey;
-        if (subKey && st.lastCh === 0 && ch > 0 && (vp.scrollTop || 0) === 0) {
-          const saved = auxScrollMemory.get(subKey);
-          if (saved && (saved.scrollTop > 0 || saved.atBottom)) {
-            scheduleViewportScrollRestore(vp, saved.scrollTop, saved.atBottom, saved.scrollHeight);
-          }
+        if (subKey && st.lastCh === 0 && ch > 0 && top === 0) {
+          const sv = auxScrollMemory.get(subKey);
+          if (sv && (sv.scrollTop > 0 || sv.atBottom)) scheduleViewportScrollRestore(vp, sv.scrollTop, sv.atBottom, sv.scrollHeight);
         }
         st.lastCh = ch;
         if (st.restoring) continue;
-        if (subKey && ch > 0 && (vp.scrollHeight || 0) > ch && (vp.scrollTop || 0) > 0) {
-          saveAuxScroll(vp, false);
-        }
-        pinStickyBottom(vp, false);
+        if (subKey && ch > 0 && sh > ch && top > 0) saveAuxScroll(vp, false, subKey);
+        const maxS = Math.max(0, sh - ch);
+        if (st.pinned && maxS > 0 && sh > st.lastSh && maxS - top > 1) pins.push([vp, st, maxS]);
+        st.lastSh = sh;
       }
       const btns = qa(doc, '[data-testid="worked-for-collapsible"][aria-expanded="true"]');
       let lastInner = null;
@@ -1986,15 +1996,15 @@
         const nxt = btns[i].nextElementSibling;
         if (!nxt) continue;
         const cls = String(nxt.className || '');
-        let isOv = cls.includes('overflow-y-auto');
+        let isOv = cls.includes('overflow-y-auto') || cls.includes('overflow-y-scroll');
         if (!isOv && win?.getComputedStyle) {
-          try {
-            const oy = win.getComputedStyle(nxt).overflowY;
-            isOv = oy === 'auto' || oy === 'scroll';
-          } catch {}
+          const c = overflowYCache.get(nxt);
+          if (c && c.cls === cls) isOv = c.ov;
+          else try { const oy = win.getComputedStyle(nxt).overflowY; isOv = oy === 'auto' || oy === 'scroll'; overflowYCache.set(nxt, { cls, ov: isOv }); } catch {}
         }
         if (isOv) { lastInner = nxt; break; }
       }
+      for (const [vp, st, maxS] of pins) { st.prog = true; vp.scrollTop = maxS; st.lastTop = maxS; Promise.resolve().then(() => { st.prog = false; }); }
       if (lastInner) pinStickyBottom(lastInner, false);
     }
 
@@ -2349,7 +2359,6 @@
     let pSS = options.storageService || null;
     let pSSUnsub = null;
     let pHydrated = Boolean(win?.__agPrismSidebarProjectsInit);
-    let pPullRequested = false;
     let pLastSaved = '';
     let pStore = options.reduxStore || null;
     let pSb = null;
@@ -2520,9 +2529,9 @@
       } catch {}
       return ga(qs(c, S_PH), 'data-project-label') || '';
     };
-    const getProjLbl = (c, fb = '') => {
+    const getProjLbl = (c, fb = '', getRm = getRProjs) => {
       const b = qs(c, S_PH);
-      return ga(b, 'data-project-label') || (b?.textContent || '').trim() || getRProjs().get(fb) || projState.labels[fb] || fb;
+      return ga(b, 'data-project-label') || (b?.textContent || '').trim() || getRm().get(fb) || projState.labels[fb] || fb;
     };
     const readOrd = (ss) => {
       try {
@@ -2575,10 +2584,17 @@
       const rest = projState.baseOrder.length ? projState.baseOrder.filter((x) => !pSet.has(x)) : [...cur, ...ids].filter((x) => x && !pSet.has(x));
       writeOrd(ss, [...new Set([...projState.pinned, ...rest, ...cur, ...ids].filter(Boolean))]);
     };
-    const hidItems = () => {
-      const rm = getRProjs();
+    const hidItems = (getRm = getRProjs) => {
+      if (!projState.hidden.length) return [];
+      const rm = getRm();
       const hr = rm.size > 0;
       return projState.hidden.filter((id) => !hr || rm.has(id)).map((id) => ({ id, label: rm.get(id) || projState.labels[id] || id }));
+    };
+    const projT = () => PROJ_I18N[normEnhLang(getLang())] || PROJ_I18N.en;
+    const fmtHidCount = (n) => {
+      const lang = normEnhLang(getLang());
+      const unit = (PROJ_I18N[lang] || PROJ_I18N.en)[6];
+      return lang === 'en' ? `${n} ${unit}${n === 1 ? '' : 's'}` : lang === 'es' ? `${n} ${n === 1 ? unit : 'proyectos ocultos'}` : lang === 'fr' ? `${n} ${n === 1 ? unit : 'projets masqués'}` : `${n} ${unit}`;
     };
     const emitCtx = (source) => {
       try {
@@ -2586,11 +2602,20 @@
         win?.dispatchEvent?.(C ? new C('ag-prism:ctx-open', { detail: { source } }) : { type: 'ag-prism:ctx-open', detail: { source } });
       } catch {}
     };
+    let pDismissBound = false;
+    const onProjOverlayDismiss = () => { closeProjHiddenPop(); closeProjCtxMenu(); };
+    const syncProjDismissListeners = () => {
+      const need = Boolean(pHidPop || pCtxMenu);
+      if (need === pDismissBound) return;
+      pDismissBound = need;
+      for (const ev of ['resize', 'blur']) (need ? onE : offE)(win, ev, onProjOverlayDismiss, need ? { passive: true } : undefined);
+    };
     const closeProjHiddenPop = () => {
       if (pHidPop) { mut(() => pHidPop?.remove?.()); pHidPop = null; }
       if (pHidBtn) mut(() => setA(pHidBtn, 'aria-expanded', 'false'));
+      syncProjDismissListeners();
     };
-    const closeProjCtxMenu = () => { if (!pCtxMenu) return false; mut(() => pCtxMenu?.remove?.()); pCtxMenu = null; return true; };
+    const closeProjCtxMenu = () => { if (!pCtxMenu) return false; mut(() => pCtxMenu?.remove?.()); pCtxMenu = null; syncProjDismissListeners(); return true; };
     const own = (e, r) => { markNoTr(e); sAs(e, { 'data-ag-owned': '1', 'data-ag-no-i18n': '' }); if (r) sa(e, 'role', r); return e; };
     const mkBtn = (c, ico, sz, txt, fn) => {
       const b = own(mk('button', c));
@@ -2652,13 +2677,14 @@
     const renderHidPop = () => {
       if (!pHidPop || !doc) return;
       const its = hidItems();
+      const pt = projT();
       const H = P + 'hidden-';
       mut(() => {
         pHidPop.textContent = '';
-        const hd = mk('div', H + 'head', null, mk('span', H + 'title', `Hidden Projects (${its.length})`));
-        if (its.length) hd.appendChild(mkBtn(H + 'all', null, 0, 'Show all', unhideAllProjects));
+        const hd = mk('div', H + 'head', null, mk('span', H + 'title', `${pt[3]} (${its.length})`));
+        if (its.length) hd.appendChild(mkBtn(H + 'all', null, 0, pt[4], unhideAllProjects));
         const lst = mk('div', H + 'list');
-        for (const it of its) lst.appendChild(mk('div', H + 'row', null, mk('span', H + 'ico', null, mkSvgIcon('folder', 13)), mk('span', H + 'lbl', it.label), mkBtn(H + 'show', null, 0, 'Show', () => unhideProject(it.id))));
+        for (const it of its) lst.appendChild(mk('div', H + 'row', null, mk('span', H + 'ico', null, mkSvgIcon('folder', 13)), mk('span', H + 'lbl', it.label), mkBtn(H + 'show', null, 0, pt[5], () => unhideProject(it.id))));
         pHidPop.appendChild(hd);
         pHidPop.appendChild(lst);
       });
@@ -2671,12 +2697,17 @@
       const pop = own(mk('div', P + 'hidden-pop'), 'dialog');
       mut(() => { doc.body.appendChild(pop); setA(btn, 'aria-expanded', 'true'); });
       pHidPop = pop;
+      syncProjDismissListeners();
       renderHidPop();
       const ar = rOf(btn);
-      clampPos(pop, ar ? ar.right - 236 : 16, ar ? ar.bottom + 6 : 64, 236, Math.min(320, 46 + hidItems().length * 34));
+      const pr = rOf(pop);
+      const pw = pr && pr.width > 20 ? pr.width : 236;
+      const ph = pr && pr.height > 20 ? pr.height : Math.min(320, 46 + hidItems().length * 34);
+      clampPos(pop, ar ? ar.right - pw : 16, ar ? ar.bottom + 6 : 64, pw, ph);
     };
     const addMenuActs = (ct, ref, cls, id, l, pre) => {
-      for (const [ico, txt, fn] of [['pin', projState.pinned.includes(id) ? 'Unpin Project' : 'Pin Project', () => togglePinProject(id, l)], ['eyeOff', 'Hide Project', () => hideProject(id, l)]]) {
+      const pt = projT();
+      for (const [ico, txt, fn] of [['pin', projState.pinned.includes(id) ? pt[1] : pt[0], () => togglePinProject(id, l)], ['eyeOff', pt[2], () => hideProject(id, l)]]) {
         const b = mkBtn(cls, ico, 14, txt, () => { pre(); fn(); });
         sa(b, 'role', 'menuitem');
         onE(b, 'pointerdown', stO);
@@ -2692,7 +2723,9 @@
       addMenuActs(m, null, P + 'ctx-item', id, l, closeProjCtxMenu);
       mut(() => doc.body.appendChild(m));
       pCtxMenu = m;
-      clampPos(m, Number(x) || 120, Number(y) || 120, 180, 84);
+      syncProjDismissListeners();
+      const mr = rOf(m);
+      clampPos(m, Number(x) || 120, Number(y) || 120, mr && mr.width > 20 ? mr.width : 180, mr && mr.height > 20 ? mr.height : 84);
       return true;
     };
     const injectNativeMenu = () => {
@@ -2832,18 +2865,21 @@
           }
         });
       } finally { pInLayout = false; }
-      syncVirtSizes(sb, hSet);
+      if (hSet.size > 0 || pZeroedKeys.size > 0) syncVirtSizes(sb, hSet);
       pHasAppliedLayout = rem > 0 || reord || pZeroedKeys.size > 0;
     };
     const decorateProjHeaders = (sb) => {
       if (!sb || !doc) return [];
       const pSet = new Set(projState.pinned);
+      const ptTxt = projT();
+      let rProjsCache = null;
+      const getRm = () => (rProjsCache || (rProjsCache = getRProjs()));
       const ids = [];
       for (const c of qa(sb, S_PHC)) {
         const id = getProjId(c);
         if (!id) continue;
         ids.push(id);
-        const l = getProjLbl(c, id);
+        const l = getProjLbl(c, id, getRm);
         const pin = pSet.has(id);
         if (l) projState.labels[id] = l;
         mut(() => {
@@ -2867,13 +2903,13 @@
             };
             const pB = mkA(P + 'pin-btn', 'pin', togglePinProject, acts.firstElementChild);
             const hB = mkA(P + 'hide-btn', 'eyeOff', hideProject, pB.nextElementSibling);
-            const pt = pin ? 'Unpin project' : 'Pin project';
+            const pt = pin ? ptTxt[1] : ptTxt[0];
             sAs(pB, { [DA + 'target']: id, 'data-pinned': pin ? '1' : '0', 'aria-pressed': String(pin), 'aria-label': pt, title: pt });
-            sAs(hB, { [DA + 'target']: id, 'aria-label': 'Hide project', title: 'Hide project' });
+            sAs(hB, { [DA + 'target']: id, 'aria-label': ptTxt[2], title: ptTxt[2] });
           }
         });
       }
-      const hIts = hidItems();
+      const hIts = hidItems(getRm);
       const pSec = qs(sb, `${S_SH}[data-section-id="main-section-header"]`) || Array.from(qa(sb, S_SH)).find((e) => /projects|workspaces/i.test(ga(e, 'data-title') || e.textContent || ''));
       if (pSec) {
         const slot = qs(pSec, 'div > div:last-child > span') || qs(pSec, 'div > div:last-child') || pSec;
@@ -2890,7 +2926,7 @@
               const cnt = qs(b, '.' + P + 'hidden-cnt');
               if (cnt && cnt.textContent !== String(hIts.length)) cnt.textContent = String(hIts.length);
             }
-            const l = `${hIts.length} hidden project${hIts.length === 1 ? '' : 's'}`;
+            const l = fmtHidCount(hIts.length);
             sAs(b, { title: l, 'aria-label': l });
             pHidBtn = b;
           });
@@ -2902,7 +2938,11 @@
       }
       return ids;
     };
-    const onProjSbScroll = () => { if (!isDead()) schedPSync(false); };
+    const onProjSbScroll = () => {
+      if (isDead()) return;
+      if (pHidPop || pCtxMenu) onProjOverlayDismiss();
+      schedPSync(false);
+    };
     const schedPSync = (enf = false) => {
       if (isDead() || pRaf) return;
       const run = () => { pRaf = 0; if (!isDead()) syncSidebarProjects(enf); };
@@ -3028,7 +3068,7 @@
             else if (cur && (!e.sId || e.sId === cur.id) && e.rect.bottom > cur.bot) cur.bot = e.rect.bottom;
           }
           st.zIds = zb.map((b) => b.id);
-          if (!zb.length) return;
+          if (!zb.length) return sbr;
           if (st.ghost) st.ghost.style.top = `${Math.round(Math.max(Math.max(sbr.top, zb[0].top) - 4, Math.min(Math.min(sbr.bottom - st.ch, zb[zb.length - 1].bot), cy - st.off)))}px`;
           let di = zb.length;
           for (let i = 0; i < zb.length; i++) if (cy < (zb[i].top + zb[i].bot) / 2) { di = i; break; }
@@ -3038,6 +3078,7 @@
             const y = di < zb.length ? zb[di].top : zb[zb.length - 1].bot;
             Object.assign(st.line.style, { top: `${Math.round(y - 1)}px`, opacity: di === fi || di === fi + 1 ? '0.25' : '1' });
           }
+          return sbr;
         };
         const tick = () => {
           if (pDrag !== st || !st.spd) { st.raf = 0; return; }
@@ -3069,8 +3110,7 @@
             st.line = ln;
           }
           mv.preventDefault?.();
-          upd(mv.clientY);
-          const sbr = rOf(sb);
+          const sbr = upd(mv.clientY);
           if (sbr) {
             st.spd = mv.clientY < sbr.top + 28 ? -6 : mv.clientY > sbr.bottom - 28 ? 6 : 0;
             if (st.spd && !st.raf && win?.requestAnimationFrame) st.raf = win.requestAnimationFrame(tick);
@@ -3123,7 +3163,15 @@
         }
         if (pHidPop && !cl(t, '.ag-cs-proj-hidden-pop, .ag-cs-proj-hidden-btn')) closeProjHiddenPop();
         if (pCtxMenu && !cl(t, '.ag-cs-proj-ctx-menu')) closeProjCtxMenu();
-        const projOptsBtn = cl(t, '[data-testid="project-header-actions"] button[aria-label="Project options"]');
+        const actsBtn = cl(t, '[data-testid="project-header-actions"] button');
+        const projOptsBtn =
+          actsBtn &&
+          !actsBtn.classList?.contains?.('ag-cs-proj-act-btn') &&
+          (ga(actsBtn, 'aria-haspopup') ||
+            /options?|more|menu|选项|選項|更多|オプション|옵션|opciones|optionen/i.test(ga(actsBtn, 'aria-label') || ga(actsBtn, 'title') || '') ||
+            /options|menu|more/i.test(ga(actsBtn, 'data-testid') || ''))
+            ? actsBtn
+            : null;
         if (projOptsBtn) {
           const pCont = cl(projOptsBtn, '[data-testid="project-header-container"]');
           const pid = getProjId(pCont);
@@ -3253,6 +3301,7 @@
       if (langChanged) {
         refreshCodeFoldLabels();
         refreshOutlineLocaleTexts();
+        if (pHidPop) renderHidPop();
       }
     }
 
@@ -3366,7 +3415,7 @@
           if (doc.documentElement && ha(doc.documentElement, 'data-ag-proj-dragging')) {
             ra(doc.documentElement, 'data-ag-proj-dragging');
           }
-          for (const k of 'cs-code-folded|cs-code-sticky|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|proj-pinned|proj-hidden|proj-id|proj-menu-id|proj-drag-src'.split(
+          for (const k of 'cs-code-folded|cs-code-sticky|cs-rich-pre|cs-sonar|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|proj-pinned|proj-hidden|proj-id|proj-menu-id|proj-drag-src'.split(
             '|'
           )) {
             const a = 'data-ag-' + k;

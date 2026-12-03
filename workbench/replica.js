@@ -1036,7 +1036,7 @@
           const toolsHtml = (t.tools || [])
             .map((tl) => {
               const diffBadge = tl.diff
-                ? `<span role="button" tabindex="0" data-testid="diff-line-count" data-sim-action="scroll-diff" data-ag-diff-json="${esc(JSON.stringify(tl.diff))}" title="Prism 注入态单击原地展开/折叠 Diff；原生态跳往审阅区" class="text-xs flex flex-row gap-1 whitespace-nowrap cursor-pointer hover:bg-secondary rounded px-1.5 py-0.5 tabular-nums ml-auto"><span style="color:#4ade80;">+${tl.add}</span><span style="color:#f87171;">-${tl.del}</span></span>`
+                ? `<span role="button" tabindex="0" data-testid="diff-line-count" data-sim-action="scroll-diff" data-ag-diff-json="${esc(JSON.stringify(tl.diff))}" title="Prism 注入态单击原地展开/折叠 Diff；原生态跳往审阅区" class="text-xs flex flex-row gap-1 whitespace-nowrap cursor-pointer hover:bg-secondary rounded px-1.5 py-0.5 tabular-nums ml-auto"><span class="ag-diff-stat-add">+${tl.add}</span><span class="ag-diff-stat-del">-${tl.del}</span></span>`
                 : '';
               return `
                 <div data-testid="tool-call-row" data-ag-tool-row="1" class="flex flex-row items-center gap-2 px-2.5 py-1 rounded-md bg-muted/60 border border-border/50 text-xs text-secondary-foreground">
@@ -1140,8 +1140,8 @@
                     <div data-testid="changed-files-card-header" data-sim-action="toggle-diff-expand" class="flex items-center justify-between pl-3 p-2 files-changed-header gap-2 transition-colors duration-200 cursor-pointer hover:bg-muted">
                       <span class="text-xs text-foreground inline-flex items-center gap-2 min-w-0 truncate">
                         <span>5 files changed</span>
-                        <span class="tabular-nums" style="color:#4ade80;">+1160</span>
-                        <span class="tabular-nums" style="color:#f87171;">-1802</span>
+                        <span class="tabular-nums ag-diff-stat-add">+1160</span>
+                        <span class="tabular-nums ag-diff-stat-del">-1802</span>
                         <span class="opacity-55 inline-flex items-center">${sim.diffExpanded ? iconHtml('chevronDown') : iconHtml('chevRight')}</span>
                       </span>
                       <button type="button" data-testid="changed-files-card-review" class="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md cursor-pointer select-none border border-border bg-muted hover:bg-secondary transition-colors text-secondary-foreground hover:text-foreground review-button text-xs">${iconHtml('ovReview')}<span>${esc(diffStatusLabel)}</span></button>
@@ -1419,14 +1419,12 @@
     const btnDrawer = document.getElementById('sim-toggle-drawer');
     const drawer = document.getElementById('wb-sim-drawer');
     const status = document.getElementById('sim-status-line');
-    const ovBadge = document.getElementById('ag-ov-prism-badge');
 
     if (btnNative) btnNative.setAttribute('data-active', String(!sim.prismOn));
     if (btnPrism) btnPrism.setAttribute('data-active', String(sim.prismOn));
     if (btnTheme) btnTheme.textContent = sim.hostTheme === 'light' ? 'Light' : 'Dark';
     if (btnDrawer) btnDrawer.setAttribute('data-active', String(sim.drawerOpen));
     if (drawer) drawer.hidden = !sim.drawerOpen;
-    if (ovBadge) ovBadge.textContent = sim.prismOn ? 'Prism Live' : 'Native';
 
     if (status) {
       const mirrorTag = sim.mirrorLive ? '真身CSS' : '兜底CSS';
@@ -1770,7 +1768,21 @@
     } catch {}
   }
 
+  function detectHostMirrorCssLive() {
+    try {
+      for (const sheet of document.styleSheets) {
+        if (sheet.href && sheet.href.includes('/api/host-mirror/native.css')) {
+          return Boolean(sheet.cssRules && sheet.cssRules.length > 5);
+        }
+      }
+    } catch {}
+    return false;
+  }
+
   async function boot() {
+    const nativeCssLive = detectHostMirrorCssLive();
+    document.documentElement.setAttribute('data-host-mirror', nativeCssLive ? 'live' : 'fallback');
+    sim.mirrorLive = nativeCssLive;
     installHostShims();
     syncHostThemeClasses();
     try {
@@ -1785,7 +1797,7 @@
             if (cleaned) cleanIcons[k] = cleaned;
           }
           hostSvgIcons = cleanIcons;
-          sim.mirrorLive = !bp.meta?.fallback;
+          sim.mirrorLive = nativeCssLive && !bp.meta?.fallback;
         }
       }
     } catch {}

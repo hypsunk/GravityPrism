@@ -99,18 +99,28 @@ export class DelegatedUsage {
     }).finally(()=>{this.running=null;});
   }
   async collect(task,force,current){
-    const isProxy=this.client?.server?.mode==='renderer-proxy';
+    const activeScope=typeof this.client?._resolveScopeKey==='function'?this.client._resolveScopeKey():'local';
+    const activeServer=typeof this.client?._discoverySlot==='function'?this.client._discoverySlot(activeScope)?.server:this.client?.server;
+    const isProxy=(activeServer||this.client?.server)?.mode==='renderer-proxy';
     const perPassLimit=Number.isInteger(this.maxPerPass)&&this.maxPerPass>0?this.maxPerPass:(isProxy?6:12);
     const deadline=this.now()+12000;let failed=false,fetchedThisPass=0;
     try{
       // Resume oldest/unread sources first after a bounded pass. Starting from
       // the same first child every time can starve late children in a large task.
       const queue=[...task.children].sort((a,b)=>(task.attempted.get(a)||0)-(task.attempted.get(b)||0)),queued=new Set(queue);
+      let sumSrc=null,sumLower=null;
       for(const id of queue){
         if(!current())return;
         if(this.now()>deadline||fetchedThisPass>=perPassLimit){failed=true;break;}
         const summaries=this.client.reader?.summaries||{};
-        const summary=summaries[id]||Object.entries(summaries).find(([key])=>key.toLowerCase()===id)?.[1]||{};
+        let summary=summaries[id];
+        if(!summary){
+          if(summaries!==sumSrc){
+            sumSrc=summaries;sumLower=new Map();
+            for(const [k,v] of Object.entries(summaries))sumLower.set(k.toLowerCase(),v);
+          }
+          summary=sumLower.get(id)||{};
+        }
         const curStamp=delegatedSummaryStamp(summary);
         // 已拉取且确认结束的子代理：仅当未重新激活且 summary stamp 未变时跳过，绝不反复唤醒沉睡 .db
         if(!force&&task.sources.has(id)&&task.settledChildren.has(id)){

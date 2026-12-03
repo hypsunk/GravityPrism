@@ -100,6 +100,7 @@
       mWasOrch = false,
       mHideLock = false,
       mMenuOpen = false,
+      mHasRowGlyphs = false,
       mWakeTrk = null,
       mWakeFn = null,
       mMountedAt = 0,
@@ -172,9 +173,12 @@
         mOv = ov;
       } else {
         const wasOpen = mMenuOpen;
+        const hadMenu = wasOpen || Boolean(mOv) || Boolean(h && ha(h, 'data-ag-cs-model-menu'));
         mMenuOpen = false;
-        ra(h, 'data-ag-cs-model-menu'); ra(mOv, 'data-ag-cs-model-overlay'); mOv = null;
-        qa(docOf(), '[data-ag-cs-model-overlay]').forEach((e) => ra(e, 'data-ag-cs-model-overlay'));
+        if (hadMenu) {
+          ra(h, 'data-ag-cs-model-menu'); ra(mOv, 'data-ag-cs-model-overlay'); mOv = null;
+          qa(docOf(), '[data-ag-cs-model-overlay]').forEach((e) => ra(e, 'data-ag-cs-model-overlay'));
+        }
         if (wasOpen) {
           blurModelTriggerIfNotHovered();
           if (typeof setTimeout === 'function') {
@@ -265,7 +269,7 @@
         16,
         '-4 -4 32 32',
         '<g class="ag-cs-glyph-orbit-group"><ellipse class="ag-cs-glyph-orbit" cx="12" cy="12" rx="14.5" ry="6.2" transform="rotate(-24 12 12)"/><circle class="ag-cs-glyph-sat is-a" cx="25.2" cy="6.1" r="1.65"/><circle class="ag-cs-glyph-sat is-b" cx="-1.2" cy="17.9" r="1.25"/></g>' +
-          `<path class="ag-cs-glyph-body" d="${d}" fill-rule="evenodd"/><circle class="ag-cs-glyph-core" cx="12" cy="12" r="${brand === 'gemini' ? '2.7' : '2.1'}"/>` +
+          `<path class="ag-cs-glyph-body" d="${d}" fill-rule="evenodd"/><circle class="ag-cs-glyph-core" cx="12" cy="12" r="2.1"/>` +
           fixedLock
       );
     };
@@ -313,6 +317,7 @@
     };
 
     const clearPanelRowGlyphs = (rootNode = docOf()) => {
+      if (rootNode === docOf()) mHasRowGlyphs = false;
       qa(rootNode, '.ag-cs-panel-row-glyph').forEach((n) => n.remove());
     };
 
@@ -340,6 +345,7 @@
           sa(glyph, 'data-ag-no-i18n'); sa(glyph, 'aria-hidden', 'true'); sa(glyph, 'data-ag-owned', '1');
           created = true;
         }
+        mHasRowGlyphs = true;
         if (glyph[K_PE] !== targetParent || targetParent.firstChild !== glyph) targetParent.insertBefore(glyph, targetParent.firstChild);
         const selStr = isSelected ? 'true' : 'false', isMono = readRootAccentTone() === 'mono', monoStr = isMono ? '1' : '0';
         if (created || ga(glyph, 'data-brand') !== info.brand || ga(glyph, 'data-tier') !== info.tier || ga(glyph, 'data-selected') !== selStr || ga(glyph, 'data-mono') !== monoStr) {
@@ -482,11 +488,17 @@
       if (!mInst.isIdle?.() && !isHid()) mRaf = rAF(stepCrystalLoop);
     };
 
+    const resolveEffortTitle = () => {
+      const lang = getCfg?.()?.language || ga(getRootHtml(), 'data-ag-cs-lang') || (isZh() ? 'zh-CN' : 'en');
+      return G.__agCsLocales?.getUiStrings?.(lang)?.effortTitle || (isZh() ? '推理等级' : 'Reasoning Effort');
+    };
+
     const syncModelSelectorPanel = (primaryModelInfo) => {
       const panel = qs(docOf(), '[data-testid="model-selector-panel"]');
       syncModelMenuAttrs(panel);
       if (!isComposerRestyleEnabled() || !panel) {
-        clearPanelRowGlyphs();
+        if (panel) clearPanelRowGlyphs(panel);
+        else if (mHasRowGlyphs) clearPanelRowGlyphs();
         if (mPanel || mBar) { teardownCrystalMount(); if (panel) syncModelMenuAttrs(panel); }
         return;
       }
@@ -504,18 +516,23 @@
       }
       const slot = cesSec || panel;
 
+      const effortTitle = resolveEffortTitle();
       let bar = qs(panel, '[data-testid="orchestrator-effort-bar"]');
       if (!bar) {
         bar = markNoTr(mk('div', 'ces-ag-effort-row ag-cs-orch-row'));
         sa(bar, 'data-testid', 'orchestrator-effort-bar'); sa(bar, 'data-ag-no-i18n'); sa(bar, 'data-ag-owned', '1');
         const head = markNoTr(mk('div', 'ces-ag-effort-head ag-cs-orch-head'));
-        head.appendChild(markNoTr(mk('span', 'ces-ag-effort-title', isZh() ? '推理等级' : 'Reasoning Effort')));
+        head.appendChild(markNoTr(mk('span', 'ces-ag-effort-title', effortTitle)));
         head.appendChild(markNoTr(mk('span', 'ces-ag-effort-value ag-cs-orch-value', 'Auto')));
         const inline = markNoTr(mk('div', 'ces-inline')), track = mk('div', 'ag-cs-orch-track'), cv = mk('canvas', 'ag-cs-orch-canvas');
         sa(track, 'role', 'status'); sa(track, 'aria-label', 'Orchestrator Auto');
         sa(cv, 'data-orch-crystal-canvas', 'true'); sa(cv, 'aria-hidden', 'true');
         track.appendChild(cv); inline.appendChild(track); bar.appendChild(head); bar.appendChild(inline); slot.appendChild(bar);
-      } else if (bar[K_PE] !== slot) slot.appendChild(bar);
+      } else {
+        if (bar[K_PE] !== slot) slot.appendChild(bar);
+        const titleEl = qs(bar, '.ces-ag-effort-title');
+        if (titleEl && titleEl.textContent !== effortTitle) titleEl.textContent = effortTitle;
+      }
 
       const sRow = qs(panel, EFF_ROW_SEL), sTrk = sRow && qs(sRow, '.ces-track');
       const customStyle = isCustomEffortStyle();
@@ -609,6 +626,7 @@
       syncPanelRowGlyphs,
       clearPanelRowGlyphs,
       teardownCrystalMount,
+      syncModelMenuAttrs,
       syncModelSelectorPanel,
       getActiveCrystalTrack: () =>
         mTrk && mWasOrch && mTrk[K_IC] !== false ? mTrk : null,

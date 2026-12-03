@@ -11,29 +11,46 @@ function serializeSafeJson(val) {
   );
 }
 
+const LIGHT_ROOT_SELECTORS = [
+  `html[data-ag-cs-theme="light"] #${STORAGE_GUARD_ROOT_ID}`,
+  `html>body:is(.theme-light,.light-theme,.light) #${STORAGE_GUARD_ROOT_ID}`,
+  `html>body:is(.vscode-light,.vscode-high-contrast-light) #${STORAGE_GUARD_ROOT_ID}`,
+];
+const lightRule = (sub, body) => `${LIGHT_ROOT_SELECTORS.map((s) => (sub ? `${s} ${sub}` : s)).join(',')}{${body}}`;
+
 const BANNER_CSS = [
   `#${STORAGE_GUARD_ROOT_ID}{position:fixed;right:18px;bottom:76px;z-index:2147483000;max-width:392px;width:calc(100vw - 36px);`,
   'padding:13px 15px;border-radius:12px;font-family:inherit;font-size:12px;line-height:1.45;',
   'background:var(--card,rgba(22,23,28,.96));color:var(--foreground,#f3f4f6);',
   'border:1px solid rgba(245,158,11,.42);box-shadow:0 12px 34px rgba(0,0,0,.38);backdrop-filter:blur(10px);',
   'display:flex;flex-direction:column;gap:9px;box-sizing:border-box}',
+  lightRule('', 'background:var(--card,rgba(255,255,255,.96));color:var(--foreground,#111827);border-color:rgba(217,119,6,.42);box-shadow:0 12px 30px rgba(15,23,42,.16)'),
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-head{display:flex;align-items:center;justify-content:space-between;gap:8px}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-title{font-weight:600;font-size:12.5px;color:#fbbf24;display:flex;align-items:center;gap:6px}`,
-  `html[data-ag-cs-theme="light"] #${STORAGE_GUARD_ROOT_ID} .ag-sg-title,html>body:is(.theme-light,.light-theme,.light) #${STORAGE_GUARD_ROOT_ID} .ag-sg-title,html>body:is(.vscode-light,.vscode-high-contrast-light) #${STORAGE_GUARD_ROOT_ID} .ag-sg-title{color:#b45309}`,
-  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-close{background:transparent;border:none;color:var(--muted-foreground,#9ca3af);cursor:pointer;font-size:14px;line-height:1;padding:2px 5px;border-radius:6px}`,
+  lightRule('.ag-sg-title', 'color:#b45309'),
+  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-close{background:transparent;border:none;font-family:inherit;color:var(--muted-foreground,#9ca3af);cursor:pointer;font-size:14px;line-height:1;padding:2px 5px;border-radius:6px}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-close:hover{background:rgba(148,163,184,.16);color:var(--foreground,#fff)}`,
+  lightRule('.ag-sg-close', 'color:var(--muted-foreground,#4b5563)'),
+  lightRule('.ag-sg-close:hover', 'background:rgba(15,23,42,.08);color:var(--foreground,#111827)'),
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-desc{margin:0;color:var(--muted-foreground,#cbd5e1);font-size:11.5px}`,
+  lightRule('.ag-sg-desc', 'color:var(--muted-foreground,#374151)'),
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}`,
-  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-btn{border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:500;cursor:pointer;border:1px solid rgba(148,163,184,.28);background:rgba(148,163,184,.1);color:var(--foreground,#f3f4f6)}`,
+  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-btn{border-radius:7px;padding:5px 10px;font-family:inherit;font-size:11.5px;font-weight:500;cursor:pointer;border:1px solid rgba(148,163,184,.28);background:rgba(148,163,184,.1);color:var(--foreground,#f3f4f6)}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-btn:hover{background:rgba(148,163,184,.2)}`,
+  lightRule('.ag-sg-btn', 'border-color:rgba(15,23,42,.18);background:rgba(15,23,42,.05);color:var(--foreground,#111827)'),
+  lightRule('.ag-sg-btn:hover', 'background:rgba(15,23,42,.1)'),
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-btn:disabled{opacity:.55;cursor:default}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-btn-primary{background:rgba(245,158,11,.18);border-color:rgba(245,158,11,.55);color:#fde68a}`,
-  `html[data-ag-cs-theme="light"] #${STORAGE_GUARD_ROOT_ID} .ag-sg-btn-primary,html>body:is(.theme-light,.light-theme,.light) #${STORAGE_GUARD_ROOT_ID} .ag-sg-btn-primary,html>body:is(.vscode-light,.vscode-high-contrast-light) #${STORAGE_GUARD_ROOT_ID} .ag-sg-btn-primary{color:#92400e;background:rgba(245,158,11,.16)}`,
+  lightRule('.ag-sg-btn-primary', 'color:#92400e;background:rgba(245,158,11,.16);border-color:rgba(217,119,6,.55)'),
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-confirm{padding:9px 10px;border-radius:8px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.32);display:flex;flex-direction:column;gap:7px}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-confirm[hidden]{display:none!important}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status{font-size:11px;color:var(--muted-foreground,#94a3b8);min-height:0}`,
+  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status:empty{display:none}`,
+  lightRule('.ag-sg-status', 'color:var(--muted-foreground,#475569)'),
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status[data-tone="ok"]{color:#34d399}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status[data-tone="err"]{color:#f87171}`,
+  lightRule('.ag-sg-status[data-tone="ok"]', 'color:#047857'),
+  lightRule('.ag-sg-status[data-tone="err"]', 'color:#b91c1c'),
 ].join('');
 
 export function buildStorageGuardDismissExpression() {
@@ -79,12 +96,20 @@ export function buildStorageGuardBannerExpression(payload = {}) {
         const list = typeof document.querySelectorAll === 'function'
           ? document.querySelectorAll(busySel)
           : (document.querySelector(busySel) ? [document.querySelector(busySel)] : []);
+        const gcs = typeof getComputedStyle === 'function'
+          ? getComputedStyle
+          : (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' ? window.getComputedStyle : null);
         for (let i = 0; i < list.length; i += 1) {
           const el = list[i];
           if (!el || el.hidden === true) continue;
           try {
-            if (typeof el.closest === 'function' && el.closest('[hidden]')) continue;
-            if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) continue;
+            if (typeof el.getAttribute === 'function' && el.getAttribute('aria-hidden') === 'true') continue;
+            if (typeof el.closest === 'function' && (el.closest('[hidden]') || el.closest('[aria-hidden="true"]'))) continue;
+            if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden' || el.style.opacity === '0')) continue;
+            if (gcs) {
+              const cs = gcs(el);
+              if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) continue;
+            }
           } catch {}
           return true;
         }
@@ -127,12 +152,16 @@ export function buildStorageGuardBannerExpression(payload = {}) {
       const title = document.createElement('span');
       title.className = 'ag-sg-title';
       title.textContent = c.title || 'Antigravity Memory & DB Guard';
+      const dismiss = () => {
+        try { root.remove(); } catch {}
+        try { document.getElementById(cfg.styleId)?.remove?.(); } catch {}
+      };
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ag-sg-close';
       closeBtn.textContent = '×';
       closeBtn.setAttribute('aria-label', c.close || 'Close');
-      closeBtn.addEventListener('click', () => { root.remove(); });
+      closeBtn.addEventListener('click', dismiss);
       head.appendChild(title);
       head.appendChild(closeBtn);
 
@@ -185,13 +214,18 @@ export function buildStorageGuardBannerExpression(payload = {}) {
               return;
             }
           } catch {}
-          void callRepo({ action: 'storage-auto-exit', autoArchiveOnExit: true }).then((r) => {
-            if (r && r.ok !== false) setStatus(c.autoExitEnabledMsg || 'Enabled auto-archive on exit', 'ok');
-            else {
+          void callRepo({ action: 'storage-auto-exit', autoArchiveOnExit: true })
+            .then((r) => {
+              if (r && r.ok !== false) setStatus(c.autoExitEnabledMsg || 'Enabled auto-archive on exit', 'ok');
+              else {
+                btnEnableAuto.disabled = false;
+                setStatus((r && r.error) || 'Failed', 'err');
+              }
+            })
+            .catch((err) => {
               btnEnableAuto.disabled = false;
-              setStatus((r && r.error) || 'Failed', 'err');
-            }
-          });
+              setStatus(String((err && err.message) || err || 'Failed'), 'err');
+            });
         });
         actions.appendChild(btnEnableAuto);
       }
@@ -203,9 +237,14 @@ export function buildStorageGuardBannerExpression(payload = {}) {
       btnSnooze.textContent = c.snooze24hBtn || 'Snooze 24h';
       btnSnooze.addEventListener('click', () => {
         btnSnooze.disabled = true;
-        void callRepo({ action: 'storage-snooze', hours: 24 }).finally(() => {
-          root.remove();
-        });
+        void callRepo({ action: 'storage-snooze', hours: 24 })
+          .then(() => {
+            dismiss();
+          })
+          .catch((err) => {
+            btnSnooze.disabled = false;
+            setStatus(String((err && err.message) || err || 'Failed'), 'err');
+          });
       });
       actions.appendChild(btnSnooze);
 
@@ -247,20 +286,26 @@ export function buildStorageGuardBannerExpression(payload = {}) {
         btnConfirm.disabled = true;
         btnArchiveRestart.disabled = true;
         setStatus(c.runningMsg || 'Saving token ledger & launching safe offline archiver...', '');
-        void callRepo({ action: 'archive-and-restart', confirm: true }).then((r) => {
-          if (r && r.ok) {
-            btnCancel.disabled = true;
-            btnSnooze.disabled = true;
-            setStatus(c.scheduledMsg || 'Scheduled safe offline archive & restart.', 'ok');
-          } else {
+        void callRepo({ action: 'archive-and-restart', confirm: true })
+          .then((r) => {
+            if (r && r.ok) {
+              btnCancel.disabled = true;
+              btnSnooze.disabled = true;
+              setStatus(c.scheduledMsg || 'Scheduled safe offline archive & restart.', 'ok');
+            } else {
+              btnConfirm.disabled = false;
+              btnArchiveRestart.disabled = false;
+              const msg = r && r.code === 'HOST_BUSY'
+                ? (c.busyBlockedMsg || r.error)
+                : (r && r.error) || 'Failed';
+              setStatus(msg, 'err');
+            }
+          })
+          .catch((err) => {
             btnConfirm.disabled = false;
             btnArchiveRestart.disabled = false;
-            const msg = r && r.code === 'HOST_BUSY'
-              ? (c.busyBlockedMsg || r.error)
-              : (r && r.error) || 'Failed';
-            setStatus(msg, 'err');
-          }
-        });
+            setStatus(String((err && err.message) || err || 'Failed'), 'err');
+          });
       });
 
       confirmBtns.appendChild(btnCancel);

@@ -125,10 +125,6 @@
       replacement: 'Worked for $1s',
     },
     {
-      regex: '^已运行\\s*(\\d+(?:\\.\\d+)?)\\s*秒$',
-      replacement: 'Worked for $1s',
-    },
-    {
       regex: '^在\\s*(\\d+)\\s*天\\s*(\\d+)\\s*小时\\s*(\\d+)\\s*分(?:钟)?后停止$',
       replacement: 'Stopped after $1d $2h $3m',
     },
@@ -182,7 +178,6 @@
     },
 
     // 2. Relative timestamps & quota reset/refresh countdowns
-    { regex: '^刚刚$', replacement: 'Just now' },
     { regex: '^1\\s*秒前$', replacement: '1 second ago' },
     { regex: '^(\\d+)\\s*秒前$', replacement: '$1 seconds ago' },
     { regex: '^1\\s*分钟前$', replacement: '1 minute ago' },
@@ -494,7 +489,6 @@
    * transformations in host-i18n-runtime.js:
    *   1. plan-command-fyi-alert: "输入 " + <code>/plan</code> -> "Type " + <code>/plan</code>
    *   2. also-includes-when-working: "在此项目中工作时，也包含" + <el> + "。" -> "Also includes " + <el> + " when working in this project."
-   *   3. trailing-zh-period-after-en: <English sibling> + "。" -> <English sibling> + "."
    */
   var REVERSE_CROSS_NODE_RULES = [
     {
@@ -511,12 +505,6 @@
       tailTrimmed: ['。', '.', '在此项目中工作时。', '在此项目中工作时', '（在此项目中工作时）。', '（在此项目中工作时）'],
       leadReplacement: 'Also includes ',
       tailReplacement: ' when working in this project.',
-    },
-    {
-      id: 'trailing-zh-period-after-en',
-      kind: 'trailing-period-after-ascii',
-      matchTrimmed: '。',
-      replacement: '.',
     },
   ];
 

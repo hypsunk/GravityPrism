@@ -115,8 +115,6 @@
     return true;
   }
 
-  const allIgn = (recs) => Array.isArray(recs) && recs.length > 0 && recs.every(isIgnRec);
-
   const TR_SEL = '[data-testid="model-selector-trigger"],button[aria-label^="Select model"]';
   const SUB_TID = 'context-menu-submenu-popup';
   const SUB_SEL = `[data-testid="${SUB_TID}"]`;
@@ -124,7 +122,6 @@
   function touchesModel(recs) {
     if (!Array.isArray(recs) || !recs.length) return true;
     for (const rec of recs) {
-      if (isIgnRec(rec)) continue;
       const t = rec?.target, el = t && (t.nodeType === 1 ? t : t.parentElement);
       if (el?.getAttribute && ((ga(el, 'data-testid') || '').includes('model-selector') || el.closest?.(MDL_SEL))) return true;
       for (const n of rec?.addedNodes || []) {
@@ -139,25 +136,22 @@
   function mkThrottledMO(BaseMO, doc, stats) {
     if (typeof BaseMO !== 'function') return null;
     return function TMO(cb) {
-      let tm = null, closeTm = null, lastAt = 0, q = [], disc = false, wasOpen = false, curTrig = null;
+      let tm = null, closeTm = null, lastAt = 0, q = [], disc = false, wasOpen = false, trigs = [], obsT = null, obsO = null;
       const syncTrig = () => {
-        if (disc) return;
-        const tr = qs(doc, TR_SEL);
-        if (!tr || tr === curTrig) return;
-        curTrig = tr;
-        try { inner.observe(tr, { characterData: true, subtree: true }); } catch {}
+        if (disc || !obsT) return;
+        const ts = doc?.querySelectorAll ? [...qa(doc, TR_SEL)] : [qs(doc, TR_SEL)].filter(Boolean);
+        if (ts.length === trigs.length && ts.every((x, i) => x === trigs[i])) return;
+        const had = trigs.length;
+        trigs = ts;
+        if (had) try { inner.disconnect(); inner.observe(obsT, obsO); } catch {}
+        for (const t of ts) try { inner.observe(t, { characterData: true, subtree: true }); } catch {}
       };
-      const flush = (fSync) => {
-        tm = null;
+      const flush = () => {
+        if (tm !== null) { clearTimeout(tm); tm = null; }
         if (disc) return;
         const batch = q;
         q = [];
         const open = isMenu(doc), closed = wasOpen && !open;
-        if (!(fSync || closed) && !touchesModel(batch)) {
-          wasOpen = open;
-          stats.skippedIrrelevant += 1;
-          return;
-        }
         wasOpen = open;
         lastAt = Date.now();
         stats.executedScans += 1;
@@ -167,21 +161,22 @@
         syncTrig();
         if (closed) {
           if (closeTm !== null) clearTimeout(closeTm);
-          closeTm = setTimeout(() => { closeTm = null; if (!disc) flush(true); }, 48);
+          closeTm = setTimeout(() => { closeTm = null; if (!disc) flush(); }, 48);
           closeTm?.unref?.();
         }
       };
       const inner = new BaseMO((recs) => {
         if (disc) return;
         stats.rawMutations += 1;
-        if (allIgn(recs)) { stats.skippedIrrelevant += 1; return; }
+        const isArr = Array.isArray(recs), kept = isArr ? recs.filter((r) => !isIgnRec(r)) : recs;
+        if (isArr && recs.length && !kept.length) { stats.skippedIrrelevant += 1; return; }
         const open = isMenu(doc), closed = wasOpen && !open;
-        if (!closed && !touchesModel(recs)) { stats.skippedIrrelevant += 1; return; }
-        if (Array.isArray(recs)) for (let i = 0; i < recs.length && q.length < 48; i++) q.push(recs[i]);
+        if (!closed && !touchesModel(kept)) { stats.skippedIrrelevant += 1; return; }
+        if (isArr) for (let i = 0; i < kept.length && q.length < 48; i++) q.push(kept[i]);
         const el = Date.now() - lastAt, wMs = open ? MENU_THROTTLE_MS : THROTTLE_MS;
         let subAdded = false;
-        if (open && Array.isArray(recs)) {
-          for (const rec of recs) {
+        if (open && isArr) {
+          for (const rec of kept) {
             for (const nd of rec?.addedNodes || []) {
               const nr = nd?.nodeType === 1 ? ga(nd, 'role') : '';
               if (nd?.nodeType === 1 && (nr === 'menu' || nr === 'listbox' || ga(nd, 'data-testid') === SUB_TID || nd.classList?.contains('agy-overlay') || qs(nd, `[role="menu"],[role="listbox"],[role^="menuitem"],${SUB_SEL},.agy-overlay`))) {
@@ -192,18 +187,19 @@
             if (subAdded) break;
           }
         }
-        if (closed || subAdded || (open && !wasOpen) || (el >= wMs && tm === null)) {
-          if (tm !== null) { clearTimeout(tm); tm = null; }
-          flush(closed);
-        } else if (tm === null) {
-          tm = setTimeout(() => flush(false), Math.max(16, wMs - el));
+        if (closed || subAdded || (open && !wasOpen) || (el >= wMs && tm === null)) flush();
+        else if (tm === null) {
+          tm = setTimeout(flush, Math.max(16, wMs - el));
           tm?.unref?.();
         }
       });
       const wrap = {
         observe(t, o) {
           disc = false;
-          const r = inner.observe(t, t === doc?.body && o?.characterData ? { ...o, characterData: false } : o);
+          obsT = t;
+          obsO = t === doc?.body && o?.characterData ? { ...o, characterData: false } : o;
+          trigs = [];
+          const r = inner.observe(obsT, obsO);
           syncTrig();
           return r;
         },
@@ -211,7 +207,8 @@
           disc = true;
           if (tm !== null) { clearTimeout(tm); tm = null; }
           if (closeTm !== null) { clearTimeout(closeTm); closeTm = null; }
-          curTrig = null;
+          trigs = [];
+          obsT = obsO = null;
           q = [];
           return inner.disconnect();
         },
@@ -247,7 +244,7 @@
         ra(sp, 'data-ces-part');
       }
       for (const p of qa(doc, '.ces-ag-panel-enhanced')) p.classList?.remove?.('ces-ag-panel-enhanced');
-      for (const attr of ['data-ces-model-selected', 'data-ag-cs-model-submenu', 'data-ag-cs-orch-l2', 'data-ag-cs-orch-l3', 'data-ces-orch-row', 'data-ces-orch-b', 'data-ces-orch-tunable']) {
+      for (const attr of 'data-ces-model-selected|data-ag-cs-model-submenu|data-ag-cs-orch-l2|data-ag-cs-orch-l3|data-ag-cs-orch-active|data-ces-orch-row|data-ces-orch-b|data-ces-orch-tunable'.split('|')) {
         for (const it of qa(doc, `[${attr}]`)) ra(it, attr);
       }
       ra(doc.documentElement, 'data-ces-slider-ready');
@@ -267,20 +264,19 @@
       }
     }
 
-    function stopInst() {
-      const w = gW(), d = gD();
-      if (inst) {
-        try { inst.stop(); } catch {}
-        if (w && w.__agCodexEffortSliderInstance === inst) delete w.__agCodexEffortSliderInstance;
-        inst = null;
+    function stopInst(preserveExt) {
+      const w = gW(), d = gD(), ext = w?.__agCodexEffortSliderInstance;
+      let owned = false;
+      for (const t of [inst, ext?.__prismOwned && ext !== inst ? ext : null]) {
+        if (!t) continue;
+        owned = true;
+        try { t.stop?.(); } catch {}
+        if (w?.__agCodexEffortSliderInstance === t) delete w.__agCodexEffortSliderInstance;
       }
-      if (w && w.__agCodexEffortSliderInstance && w.__agCodexEffortSliderInstance.__prismOwned) {
-        try { w.__agCodexEffortSliderInstance.stop?.(); } catch {}
-        delete w.__agCodexEffortSliderInstance;
-      }
-      clrTint(d);
+      inst = null;
+      if (owned && !preserveExt) clrTint(d);
       const st = d?.getElementById?.(SLIDER_STYLE_ID);
-      if (st && st.getAttribute(PRISM_OWNER_ATTR) === '1') st.remove();
+      if (st && ga(st, PRISM_OWNER_ATTR) === '1') st.remove();
     }
 
     function stopMemGuard() {
@@ -352,7 +348,7 @@
       setHideCss(false);
       if (mode === 'auto' && hasExtInst()) {
         yielded = true;
-        stopInst();
+        stopInst(true);
         stopMemGuard();
         try { gW()?.__agCodexEffortSliderInstance?.rescan?.(); } catch {}
         return getState();
@@ -373,7 +369,7 @@
     }
 
     function destroy() {
-      stopInst();
+      stopInst(hasExtInst());
       stopMemGuard();
       setHideCss(false);
       yielded = false;

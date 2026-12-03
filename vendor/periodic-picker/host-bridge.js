@@ -94,7 +94,7 @@
       if (cat && typeof cat.stripEffortSuffixFromLabel === 'function') {
         var res = cat.stripEffortSuffixFromLabel(clean);
         if (res && typeof res.baseName === 'string' && res.baseName.trim()) {
-          clean = res.baseName.trim();
+          return res.baseName.trim();
         }
       }
       var zm = ZH_EFFORT_PAREN_RE.exec(clean);
@@ -325,16 +325,34 @@
       }
     }
 
+    var HAS_WEAK_REF = typeof WeakRef === 'function';
+
+    function pruneDetachedSuppressedTooltips() {
+      var writeIdx = 0;
+      for (var i = 0; i < suppressedTooltipList.length; i += 1) {
+        var entry = suppressedTooltipList[i];
+        var node = HAS_WEAK_REF && entry && typeof entry.deref === 'function' ? entry.deref() : entry;
+        if (!node || node.isConnected === false) {
+          if (node && suppressedTooltipRecords) suppressedTooltipRecords.delete(node);
+          continue;
+        }
+        suppressedTooltipList[writeIdx] = entry;
+        writeIdx += 1;
+      }
+      suppressedTooltipList.length = writeIdx;
+    }
+
     function hideTooltipElement(tt) {
-      if (!tt || isOwnTooltipNode(tt)) return;
+      if (!tt || tt.isConnected === false || isOwnTooltipNode(tt)) return;
       try {
         if (suppressedTooltipRecords && !suppressedTooltipRecords.has(tt)) {
+          if (suppressedTooltipList.length > 0) pruneDetachedSuppressedTooltips();
           suppressedTooltipRecords.set(tt, {
             opacity: tt.style ? tt.style.opacity : '',
             visibility: tt.style ? tt.style.visibility : '',
             pointerEvents: tt.style ? tt.style.pointerEvents : '',
           });
-          suppressedTooltipList.push(tt);
+          suppressedTooltipList.push(HAS_WEAK_REF ? new WeakRef(tt) : tt);
         }
         if (typeof tt.setAttribute === 'function') {
           tt.setAttribute('data-ag-pp-suppressed-tt', '1');
@@ -355,10 +373,12 @@
 
     function restoreHiddenTooltips() {
       while (suppressedTooltipList.length > 0) {
-        var tt = suppressedTooltipList.pop();
+        var entry = suppressedTooltipList.pop();
+        var tt = HAS_WEAK_REF && entry && typeof entry.deref === 'function' ? entry.deref() : entry;
         if (!tt) continue;
         var prev = suppressedTooltipRecords ? suppressedTooltipRecords.get(tt) : null;
         if (suppressedTooltipRecords) suppressedTooltipRecords.delete(tt);
+        if (tt.isConnected === false) continue;
         try {
           if (typeof tt.removeAttribute === 'function') {
             tt.removeAttribute('data-ag-pp-suppressed-tt');
@@ -1203,18 +1223,16 @@
         } catch (eBtn) {}
       }
       var scope = null;
-      var hasExplicitPane = false;
       if (btn && typeof btn.closest === 'function') {
         scope = btn.closest('[data-testid="agent-input-box"]') || btn.closest('[data-testid="conversation-view"]');
-        if (scope) hasExplicitPane = true;
       }
-      if (!scope && !hasExplicitPane && doc && doc.activeElement && typeof doc.activeElement.closest === 'function') {
+      if (!scope && doc && doc.activeElement && typeof doc.activeElement.closest === 'function') {
         var actBox =
           doc.activeElement.closest('[data-testid="agent-input-box"]') ||
           doc.activeElement.closest('[data-testid="conversation-view"]');
         if (actBox && !isSubagentTriggerNode(actBox)) scope = actBox;
       }
-      if (!scope && !hasExplicitPane && doc && typeof doc.querySelectorAll === 'function') {
+      if (!scope && doc && typeof doc.querySelectorAll === 'function') {
         try {
           var boxes = doc.querySelectorAll('[data-testid="agent-input-box"]');
           for (var i = 0; i < boxes.length; i += 1) {
@@ -1604,13 +1622,13 @@
             shortLabel: formatOrchElementCompactBadge(selectedZ, elSlot),
             miniKey: 'orchestrator',
           };
-          var didCommitOrchEl = commitModelOption(activeHostCtx, orchOptEl, doc, onAfterCommit, anchorBtn);
+          var didCommitOrchEl = commitModelOption(activeHostCtx, orchOptEl, doc, null, anchorBtn);
           var didPickEl = commitOrchestratorPlannerPick(activeHostCtx, elPlannerOpt);
           if (didCommitOrchEl || didPickEl) {
             result.committed = true;
             result.hasModified = true;
           }
-          if (typeof onAfterCommit === 'function') onAfterCommit();
+          if (typeof onAfterCommit === 'function') onAfterCommit(orchOptEl);
           return result;
         }
         if (selectedAuxIndex !== null && selectedAuxIndex > 0 && auxSlots[selectedAuxIndex]) {
@@ -1636,13 +1654,13 @@
             shortLabel: formatOrchAuxCompactBadge(aSlot.id, aSlot.shortLabel || aSlot.title),
             miniKey: 'orchestrator',
           };
-          var didCommitOrchAux = commitModelOption(activeHostCtx, orchOptAux, doc, onAfterCommit, anchorBtn);
+          var didCommitOrchAux = commitModelOption(activeHostCtx, orchOptAux, doc, null, anchorBtn);
           var didPickAux = commitOrchestratorPlannerPick(activeHostCtx, aPlannerOpt);
           if (didCommitOrchAux || didPickAux) {
             result.committed = true;
             result.hasModified = true;
           }
-          if (typeof onAfterCommit === 'function') onAfterCommit();
+          if (typeof onAfterCommit === 'function') onAfterCommit(orchOptAux);
           return result;
         }
         return result;

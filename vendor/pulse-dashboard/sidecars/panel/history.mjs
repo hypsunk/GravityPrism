@@ -163,7 +163,8 @@ export class SessionHistory {
     return removed;
   }
   async _maybePrune(isNewFile) {
-    if (isNewFile && this._knownFileCount !== null) this._knownFileCount += 1;
+    if (!isNewFile) return;
+    if (this._knownFileCount !== null) this._knownFileCount += 1;
     this._pruneWrites += 1;
     if (this._knownFileCount !== null && this._knownFileCount <= this.maxFiles && this._pruneWrites < 20) return;
     this._pruneWrites = 0;
@@ -203,25 +204,26 @@ export class SessionHistory {
     if (!usableMetrics(metrics)) return null;
     const previous = await this.load(scope,id);
     if(isCurrent()!==true)return null;
-    if (previous && shouldKeepSaved(previous.metrics,metrics)) {
-      if (!metrics.context&&!Object.hasOwn(value,'transcriptStats')&&!Object.hasOwn(value,'taskUsage')) return previous;
-      metrics = reconcileMetrics(previous.metrics,metrics,previous.savedAt);
-    } else if (previous) {
-      metrics = reconcileMetrics(previous.metrics,metrics,previous.savedAt);
+    if (previous) {
+      if (shouldKeepSaved(previous.metrics,metrics) && !metrics.context&&!Object.hasOwn(value,'transcriptStats')&&!Object.hasOwn(value,'taskUsage')) {
+        return previous;
+      }
+      metrics = safeMetrics(reconcileMetrics(previous.metrics,metrics,previous.savedAt),id);
     }
-    metrics = safeMetrics(metrics,id);
-    if (previous && JSON.stringify(previous.metrics) === JSON.stringify(metrics)) return previous;
-    const record = {schema:1,account:scope,conversationId:id.toLowerCase(),savedAt:new Date().toISOString(),metrics};
+    const metricsJson = JSON.stringify(metrics);
+    if (previous && JSON.stringify(previous.metrics) === metricsJson) return previous;
+    const savedAt = new Date().toISOString();
+    const content = `{"schema":1,"account":${JSON.stringify(scope)},"conversationId":${JSON.stringify(id.toLowerCase())},"savedAt":${JSON.stringify(savedAt)},"metrics":${metricsJson}}`;
     const temporary = file + '.' + randomUUID() + '.tmp';
     try {
       await this.io.mkdir(join(this.directory,scope),{recursive:true});
       if(isCurrent()!==true)return null;
-      await this.io.writeFile(temporary,JSON.stringify(record),{encoding:'utf8',mode:0o600});
+      await this.io.writeFile(temporary,content,{encoding:'utf8',mode:0o600});
       if(isCurrent()!==true){await this.io.unlink(temporary).catch(()=>{});return null;}
       await this.io.rename(temporary,file);
       await this._maybePrune(!previous);
     }
     catch (error) { await this.io.unlink(temporary).catch(()=>{});if(isCurrent()!==true)return null;throw error; }
-    return {metrics,savedAt:record.savedAt};
+    return {metrics,savedAt};
   }
 }

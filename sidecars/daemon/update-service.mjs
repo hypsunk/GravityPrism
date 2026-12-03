@@ -157,6 +157,7 @@ async function readResponseBufferWithLimit(res, maxBytes) {
   if (clRaw) {
     const cl = Number(clRaw);
     if (Number.isFinite(cl) && cl > maxBytes) {
+      try { await res.body?.cancel?.(); } catch {}
       throw new Error('asset_too_large');
     }
   }
@@ -209,7 +210,7 @@ export class UpdateService {
     fetchFn = globalThis.fetch,
     spawnFn = spawn,
     platform = process.platform,
-    currentVersion = '1.2.7',
+    currentVersion = '2.0.0',
     channel = 'stable',
     checkTtlMs = CHECK_TTL_MS,
     manualCooldownMs = MANUAL_COOLDOWN_MS,
@@ -221,7 +222,7 @@ export class UpdateService {
     this.fetchFn = fetchFn;
     this.spawnFn = spawnFn;
     this.platform = platform;
-    this.currentVersion = normalizeVersionStr(currentVersion) || '1.2.7';
+    this.currentVersion = normalizeVersionStr(currentVersion) || '2.0.0';
     this.channel = normalizeUpdateChannel(channel);
     this.checkTtlMs = Math.max(0, Number(checkTtlMs) || 0);
     this.manualCooldownMs = Math.max(0, Number(manualCooldownMs) || 0);
@@ -479,6 +480,7 @@ export class UpdateService {
           timeoutMs: 15_000,
         });
         if (!res.ok) {
+          try { await res.body?.cancel?.(); } catch {}
           const errCode = `http_${res.status}`;
           if (this.channel === targetChannel) this._lastError = errCode;
           return {

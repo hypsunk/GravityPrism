@@ -1090,7 +1090,7 @@ export function saveCatalogIndex(archiveDir, rawSummaries, opts = {}) {
 
   let merged = fresh;
   if (mergeExisting) {
-    const existing = loadCatalogIndex(safeArchive);
+    const existing = opts?.existingIndex !== undefined ? opts.existingIndex : loadCatalogIndex(safeArchive);
     if (existing && existing.entries && typeof existing.entries === 'object') {
       merged = Object.create(null);
       for (const [rawId, prev] of Object.entries(existing.entries)) {
@@ -1140,7 +1140,7 @@ export function saveCatalogIndex(archiveDir, rawSummaries, opts = {}) {
   };
   const indexPath = path.join(safeArchive, INDEX_FILENAME);
   atomicWriteJsonSync(indexPath, payload);
-  return { indexPath, count: payload.count, entries: plainEntries };
+  return { indexPath, count: payload.count, updatedAt: payload.updatedAt, entries: plainEntries };
 }
 
 export function loadCatalogIndex(archiveDir) {
@@ -1349,6 +1349,7 @@ export function scanConversationStorage({
   convDir = getDefaultConversationsDir(),
   archiveDir = getDefaultArchiveDir(),
   summaries = null,
+  catalogIndex = undefined,
   extraSignals = null,
   subagentMaxAgeHours = DEFAULT_SUBAGENT_MAX_AGE_HOURS,
   mainMaxAgeDays = DEFAULT_MAIN_MAX_AGE_DAYS,
@@ -1367,6 +1368,11 @@ export function scanConversationStorage({
   if (summaries && typeof summaries === 'object') {
     catalogEntries = extractCatalogIndexFromSummaries(summaries, extraSignals);
     catalogUpdatedAt = new Date(now).toISOString();
+  } else if (catalogIndex !== undefined) {
+    if (catalogIndex && catalogIndex.entries && typeof catalogIndex.entries === 'object') {
+      catalogEntries = catalogIndex.entries;
+      catalogUpdatedAt = catalogIndex.updatedAt || null;
+    }
   } else {
     const loaded = loadCatalogIndex(safeArchiveDir);
     if (loaded) {
@@ -1437,6 +1443,7 @@ export async function scanConversationStorageAsync({
   convDir = getDefaultConversationsDir(),
   archiveDir = getDefaultArchiveDir(),
   summaries = null,
+  catalogIndex = undefined,
   extraSignals = null,
   subagentMaxAgeHours = DEFAULT_SUBAGENT_MAX_AGE_HOURS,
   mainMaxAgeDays = DEFAULT_MAIN_MAX_AGE_DAYS,
@@ -1456,6 +1463,11 @@ export async function scanConversationStorageAsync({
   if (summaries && typeof summaries === 'object') {
     catalogEntries = extractCatalogIndexFromSummaries(summaries, extraSignals);
     catalogUpdatedAt = new Date(now).toISOString();
+  } else if (catalogIndex !== undefined) {
+    if (catalogIndex && catalogIndex.entries && typeof catalogIndex.entries === 'object') {
+      catalogEntries = catalogIndex.entries;
+      catalogUpdatedAt = catalogIndex.updatedAt || null;
+    }
   } else {
     const loaded = await loadCatalogIndexAsync(safeArchiveDir);
     if (loaded) {
@@ -1545,13 +1557,26 @@ export async function scanConversationStorageAsync({
   });
 }
 
-function collectLiveCompanionFiles(convDir, id) {
+function collectLiveCompanionFiles(convDir, id, { trustedParentDir = false } = {}) {
   const suffixes = ['.db', '.db-wal', '.db-shm'];
   const found = [];
   for (const sfx of suffixes) {
     const name = `${id}${sfx}`;
     const full = path.join(convDir, name);
-    const st = assertPathChainNoSymlinks(full, 'conversation file');
+    let st;
+    if (trustedParentDir) {
+      try {
+        st = fs.lstatSync(full);
+      } catch (err) {
+        if (err && err.code === 'ENOENT') st = null;
+        else throw err;
+      }
+      if (st && st.isSymbolicLink()) {
+        throw new Error(`Refusing symbolic link in conversation file: ${full}`);
+      }
+    } else {
+      st = assertPathChainNoSymlinks(full, 'conversation file');
+    }
     if (st && st.isFile()) {
       found.push({ name, bytes: st.size });
     }
@@ -1689,7 +1714,7 @@ export function archiveConversations({
       }
       let liveFiles;
       try {
-        liveFiles = collectLiveCompanionFiles(scan.convDir, item.id);
+        liveFiles = collectLiveCompanionFiles(scan.convDir, item.id, { trustedParentDir: true });
       } catch (err) {
         failedItems.push({ id: item.id, error: err?.message || String(err) });
         continue;
@@ -1793,13 +1818,21 @@ function scanBatchDirForFallbackItems(batchDir) {
   return { items: [...byId.values()], totalBytes };
 }
 
-export function listArchiveBatches(archiveDir = getDefaultArchiveDir()) {
+export function listArchiveBatches(archiveDir = getDefaultArchiveDir(), opts = {}) {
   const safeArchiveRoot = path.resolve(archiveDir);
   const st = assertPathChainNoSymlinks(safeArchiveRoot, 'archive directory');
   if (!st || !st.isDirectory()) return [];
-  const batches = [];
+  const rawLimit = Number(opts?.limit);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? rawLimit : 0;
+  const candidateDirents = [];
   for (const dirent of fs.readdirSync(safeArchiveRoot, { withFileTypes: true })) {
     if (dirent.isSymbolicLink() || !dirent.isDirectory() || !BATCH_NAME_RE.test(dirent.name)) continue;
+    candidateDirents.push(dirent);
+  }
+  candidateDirents.sort((a, b) => String(b.name).localeCompare(String(a.name)));
+  const batches = [];
+  for (const dirent of candidateDirents) {
+    if (limit > 0 && batches.length >= limit) break;
     const batchDir = path.join(safeArchiveRoot, dirent.name);
     const manifestPath = path.join(batchDir, 'manifest.json');
     let parsed = null;
@@ -1840,7 +1873,6 @@ export function listArchiveBatches(archiveDir = getDefaultArchiveDir()) {
       } catch {}
     }
   }
-  batches.sort((a, b) => String(b.batchName).localeCompare(String(a.batchName)));
   return batches;
 }
 
@@ -2848,7 +2880,6 @@ export function launchHostWithCdpFlag(exePath, platform = process.platform, opts
     const regResult = readWindowsUserGoMemLimitSync({ execFileSyncFn: execSyncFn });
     if (regResult.found) {
       if (ALLOWED_GOMEMLIMIT_RE.test(regResult.value)) cleanEnv.GOMEMLIMIT = regResult.value;
-      else if (!regResult.value) delete cleanEnv.GOMEMLIMIT;
     } else if (regResult.notFound) {
       delete cleanEnv.GOMEMLIMIT;
     }
@@ -3019,7 +3050,9 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
 
       // 等待 Antigravity 与 language_server 完全退出
       const deadline = Date.now() + waitExitTimeoutMs;
-      exited = !safeIsRunning();
+      if (gracefulQuit && !exited) {
+        exited = !safeIsRunning();
+      }
       let nudged = false;
       let pollIter = 0;
       let lastPollTraceAt = 0;

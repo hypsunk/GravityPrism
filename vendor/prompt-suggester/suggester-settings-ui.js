@@ -220,10 +220,15 @@
     const guard = typeof ctx.runGuardedMut === 'function' ? ctx.runGuardedMut : (fn) => fn();
 
     const existingHandle = slotEl.__agPrismSgUiHandle;
-    if (existingHandle && existingHandle.root && existingHandle.root.parentNode === slotEl) {
-      guard(() => unhideSlot(slotEl));
-      existingHandle.updateLang(resolveLang(doc, ctx));
-      return existingHandle;
+    if (existingHandle) {
+      if (existingHandle.root && existingHandle.root.parentNode === slotEl) {
+        guard(() => unhideSlot(slotEl));
+        existingHandle.updateLang(resolveLang(doc, ctx));
+        return existingHandle;
+      }
+      try {
+        existingHandle.destroy?.();
+      } catch {}
     }
 
     const resolveBridge = () =>
@@ -603,6 +608,7 @@
       });
     };
 
+    let lastRenderedProfileId = '';
     const renderProfilePillsAndForm = () => {
       if (uiDestroyed) return;
       guard(() => {
@@ -660,6 +666,7 @@
             copyKeyFromId: prevCur?.hasApiKey ? prevCur.id : '',
           });
           state.activeProfileId = newId;
+          closeModelMenu();
           modelSelectWrap.hidden = true;
           renderProfilePillsAndForm();
         });
@@ -673,6 +680,7 @@
             if (state.profiles.length <= 1) return;
             state.profiles = state.profiles.filter((item) => item.id !== state.activeProfileId);
             state.activeProfileId = state.profiles[0].id;
+            closeModelMenu();
             modelSelectWrap.hidden = true;
             renderProfilePillsAndForm();
           });
@@ -681,10 +689,20 @@
 
         const cur = getActiveProfile();
         if (cur) {
-          nameInput.value = cur.name || '';
-          urlInput.value = cur.baseUrl || 'https://api.openai.com/v1';
-          modelInput.value = cur.model || '';
-          keyInput.value = cur.draftKey || '';
+          const profileSwitched = cur.id !== lastRenderedProfileId;
+          lastRenderedProfileId = cur.id;
+          if (profileSwitched || doc.activeElement !== nameInput) {
+            nameInput.value = cur.name || '';
+          }
+          if (profileSwitched || doc.activeElement !== urlInput) {
+            urlInput.value = cur.baseUrl || 'https://api.openai.com/v1';
+          }
+          if (profileSwitched || doc.activeElement !== modelInput) {
+            modelInput.value = cur.model || '';
+          }
+          if (profileSwitched || doc.activeElement !== keyInput) {
+            keyInput.value = cur.draftKey || '';
+          }
           syncKeyHintForUrl(cur);
         }
         cacheStatsBadge.textContent = fmt(pack.cacheBadge, [state.cacheCount]);
@@ -743,8 +761,13 @@
       const cur = getActiveProfile();
       if (cur) {
         cur.name = nameInput.value;
-        const activeChip = profPills.querySelector?.(`[data-profile-id="${cur.id}"]`);
-        if (activeChip) activeChip.textContent = cur.name.trim() || cur.id;
+        const kids = profPills.children || [];
+        for (let i = 0; i < kids.length; i++) {
+          if (kids[i].getAttribute?.('data-profile-id') === cur.id) {
+            kids[i].textContent = cur.name.trim() || cur.id;
+            break;
+          }
+        }
       }
     });
     urlInput.addEventListener('input', () => {

@@ -14,7 +14,7 @@ const count=value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const stamp=value=>typeof value==='string'&&/^20\d\d-\d\d-\d\dT/.test(value)&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
 const hash=value=>createHash('sha256').update(value).digest('hex');
-const provider=value=>typeof value==='string'&&/^(?:API_PROVIDER_)?(?:GOOGLE_GEMINI|OPENAI|ANTHROPIC)$/.test(value)?value:'';
+const provider=value=>typeof value==='string'&&/^(?:API_PROVIDER_)?(?:GOOGLE_GEMINI|GOOGLE_VERTEX|GOOGLE_EVERGREEN|OPENAI|ANTHROPIC)(?:_[A-Z0-9]+)*$/i.test(value)?value:'';
 const add=values=>values.every(count)&&count(values.reduce((n,value)=>n+value,0))?values.reduce((n,value)=>n+value,0):null;
 const coverage=row=>fields.reduce((n,key)=>n+(row[key]!==null),0);
 const rowTotal=row=>fields.reduce((n,key)=>n+BigInt(row[key]??0),0n);
@@ -70,7 +70,8 @@ export function taskRecords(raw,conversationId){
     // Match trajectoryMetrics request presence. A malformed but present usage
     // container is an unknown request, not evidence that no request occurred.
     const chat=g?.chatModel,u=chat?.usage;if(!u)continue;
-    const input=tokenCount(u.inputTokens);
+    const rawRead=tokenCount(u.cacheReadTokens),rawWrite=tokenCount(u.cacheWriteTokens);
+    const input=u.inputTokens===undefined&&(rawRead!==null||rawWrite!==null)?0:tokenCount(u.inputTokens);
     const planners=(Array.isArray(g.stepIndices)?g.stepIndices:[]).map(i=>Number.isInteger(i)&&i>=0?steps[i]:null).filter(s=>/PLANNER_RESPONSE/.test(String(s?.type||'')));
     const times=planners.map(s=>stamp(s.metadata?.createdAt)).filter(t=>t!==null);
     const at=stamp(chat.chatStartMetadata?.createdAt)??(times.length?Math.min(...times):null);
@@ -79,8 +80,8 @@ export function taskRecords(raw,conversationId){
     const identity=u.responseId?`response:${u.apiProvider||''}:${u.responseId}`:u.messageId?`message:${u.apiProvider||''}:${u.messageId}`:
       `fallback:${conversationId}:${JSON.stringify(g.stepIndices||[index])}:${at??'undated'}`;
     const row={id:hash(identity),apiProvider:provider(u.apiProvider),inputTokens:input,
-      cacheReadTokens:u.cacheReadTokens===undefined&&input!==null?0:tokenCount(u.cacheReadTokens),
-      cacheWriteTokens:u.cacheWriteTokens===undefined&&input!==null?0:tokenCount(u.cacheWriteTokens),outputTokens:tokenCount(u.outputTokens)};
+      cacheReadTokens:u.cacheReadTokens===undefined&&input!==null?0:rawRead,
+      cacheWriteTokens:u.cacheWriteTokens===undefined&&input!==null?0:rawWrite,outputTokens:tokenCount(u.outputTokens)};
     const previous=rows.get(row.id);rows.set(row.id,previous?richer(previous,row):row);
   }
   return [...rows.values()];

@@ -123,9 +123,6 @@ body {
   color: var(--wb-fg);
   opacity: 1;
 }
-.ag-v2-workbench[data-shell-theme="light"] .wb-brand-mark {
-  color: var(--wb-fg-2);
-}
 
 .wb-controls-mid,
 .wb-controls-right {
@@ -220,6 +217,7 @@ body {
 
 /* ── Main Workspace & Split Stage ───────────────────────────────────────── */
 .wb-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -228,6 +226,7 @@ body {
 }
 
 .wb-stage-host {
+  box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -235,6 +234,10 @@ body {
   background: var(--wb-bg);
   overflow: hidden;
   overflow: clip;
+}
+
+.ag-v2-workbench[data-inspector="open"] .wb-stage-host {
+  padding-right: 300px;
 }
 
 .wb-split-grid {
@@ -254,25 +257,6 @@ body {
   display: flex;
   overflow: hidden;
   overflow: clip;
-}
-
-/* Split 角标移到标题栏下方，不再遮挡会话标题 */
-.wb-split-badge {
-  position: absolute;
-  top: 50px;
-  right: 12px;
-  z-index: 45;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(14, 14, 17, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: #e8e8ee;
-  pointer-events: none;
 }
 
 @media (max-width: 960px) {
@@ -347,13 +331,10 @@ body {
 
 .wb-span-7 { grid-column: span 7; }
 .wb-span-5 { grid-column: span 5; }
-.wb-span-6 { grid-column: span 6; }
-.wb-span-12 { grid-column: span 12; }
 
 @media (max-width: 1120px) {
   .wb-span-7,
-  .wb-span-5,
-  .wb-span-6 {
+  .wb-span-5 {
     grid-column: span 12;
   }
 }
@@ -382,18 +363,26 @@ body {
   text-overflow: ellipsis;
 }
 
-/* ── Right 300px Live Optical Token Inspector（滑出式，不再 display:none 硬切） ── */
+/* ── Right 300px Live Optical Token Inspector（纯合成层 transform 滑出，零布局抖动） ── */
 .wb-inspector {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: 300px;
-  flex: 0 0 300px;
+  z-index: 40;
   background: var(--wb-panel);
   border-left: 1px solid var(--wb-line);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overflow: clip;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  pointer-events: auto;
   visibility: visible;
   transition:
-    margin-right 280ms var(--wb-ease-out),
+    transform 260ms var(--wb-ease-out),
     opacity 200ms ease,
     background-color 240ms ease,
     border-color 240ms ease,
@@ -401,13 +390,14 @@ body {
 }
 
 .ag-v2-workbench[data-inspector="closed"] .wb-inspector {
-  margin-right: -301px;
+  transform: translate3d(100%, 0, 0);
   opacity: 0;
+  pointer-events: none;
   visibility: hidden;
   transition:
-    margin-right 240ms var(--wb-ease-out),
+    transform 220ms var(--wb-ease-out),
     opacity 160ms ease,
-    visibility 0s linear 240ms;
+    visibility 0s linear 220ms;
 }
 
 .wb-inspector-head {
@@ -582,11 +572,6 @@ body {
   --ag-dur-3: 240ms;
   --ag-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ag-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-
-/* Split 角标与舞台标题栏的主题徽标重复且会压住问候语，统一交给标题栏徽标表达 */
-.wb-split-badge {
-  display: none;
 }
 
 /* ── v1.0 亮/暗四主题同屏矩阵 (2x2 Quad View) & 0fps 实时休眠遥测卡片 ── */

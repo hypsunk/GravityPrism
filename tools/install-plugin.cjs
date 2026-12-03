@@ -20,6 +20,7 @@ const { spawnBreakawayNodeProcess, isPidAlive } = require("./patch-asar.cjs");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const {
+  PLUGIN_VERSION,
   SYNC_ROOT_FILES,
   readPidFromLockFile,
   isExpectedDaemonProcess,
@@ -82,7 +83,7 @@ function isSubPath(candidate, baseDir) {
   return cmpCand.startsWith(prefix);
 }
 
-function isAllowedTelemetryOverrideDir(candidatePath, hostConfigDir = null) {
+function isAllowedSidecarOverrideDir(candidatePath, hostConfigDir = null, requiredSegment = "") {
   if (!candidatePath) return false;
   const resolved = path.resolve(candidatePath);
   if (isProtectedUserDataPath(resolved)) return false;
@@ -104,7 +105,11 @@ function isAllowedTelemetryOverrideDir(candidatePath, hostConfigDir = null) {
     .split(/[\\/]+/)
     .filter(Boolean)
     .map((s) => s.toLowerCase());
-  return segments.includes("telemetry") || segments.includes("obsidian-prism");
+  return (Boolean(requiredSegment) && segments.includes(requiredSegment)) || segments.includes("obsidian-prism");
+}
+
+function isAllowedTelemetryOverrideDir(candidatePath, hostConfigDir = null) {
+  return isAllowedSidecarOverrideDir(candidatePath, hostConfigDir, "telemetry");
 }
 
 function resolveTelemetryDir(hostConfigDir, explicitTelemetryDir = null) {
@@ -122,28 +127,7 @@ function resolveTelemetryDir(hostConfigDir, explicitTelemetryDir = null) {
 }
 
 function isAllowedAddonsOverrideDir(candidatePath, hostConfigDir = null) {
-  if (!candidatePath) return false;
-  const resolved = path.resolve(candidatePath);
-  if (isProtectedUserDataPath(resolved)) return false;
-  const home = path.resolve(os.homedir());
-  const allowedRoots = [path.join(home, ".gemini"), os.tmpdir()];
-  if (process.platform === "darwin") {
-    allowedRoots.push("/tmp", "/private/tmp");
-  }
-  if (hostConfigDir) {
-    const resolvedCfg = path.resolve(hostConfigDir);
-    const parent = path.dirname(resolvedCfg);
-    if (path.basename(parent).toLowerCase() === ".gemini") {
-      allowedRoots.push(parent);
-    }
-  }
-  const underAllowedRoot = allowedRoots.some((root) => isSubPath(resolved, root));
-  if (!underAllowedRoot) return false;
-  const segments = resolved
-    .split(/[\\/]+/)
-    .filter(Boolean)
-    .map((s) => s.toLowerCase());
-  return segments.includes("addons") || segments.includes("obsidian-prism");
+  return isAllowedSidecarOverrideDir(candidatePath, hostConfigDir, "addons");
 }
 
 function resolveAddonsDir(hostConfigDir, explicitAddonsDir = null) {
@@ -613,10 +597,10 @@ function normalizeMacosAntigravityAppPath(rawPath) {
   return normalized.toLowerCase().endsWith(".app") ? normalized : fallback;
 }
 
-function generateMacosLauncherInfoPlist(version = "1.0.8-beta.3") {
-  const safeShort = escapeXmlText(version || "1.0.8-beta.3");
-  const numericMatch = String(version || "1.0.8-beta.3").match(/^\d+(?:\.\d+){0,2}/);
-  const safeBundleVer = escapeXmlText(numericMatch ? numericMatch[0] : "1.0.8");
+function generateMacosLauncherInfoPlist(version = PLUGIN_VERSION) {
+  const safeShort = escapeXmlText(version || PLUGIN_VERSION);
+  const numericMatch = String(version || PLUGIN_VERSION).match(/^\d+(?:\.\d+){0,2}/);
+  const safeBundleVer = escapeXmlText(numericMatch ? numericMatch[0] : String(PLUGIN_VERSION).split("-")[0] || "1.0.8");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -917,9 +901,9 @@ function createMacosLosslessLauncher(opts = {}) {
   if (!version) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(opts.sourceDir || ROOT_DIR, "package.json"), "utf8"));
-      version = pkg?.version || "1.0.8-beta.3";
+      version = pkg?.version || PLUGIN_VERSION;
     } catch {
-      version = "1.0.8-beta.3";
+      version = PLUGIN_VERSION;
     }
   }
   const targetApp = normalizeMacosAntigravityAppPath(opts.targetApp || "/Applications/Antigravity.app");
@@ -1166,9 +1150,9 @@ function resolveLinuxLauncherTargetExe(opts = {}) {
   return "antigravity";
 }
 
-function generateLinuxLauncherDesktop({ targetExe = "antigravity", iconPath = "obsidian-prism", version = "1.0.8-beta.3" } = {}) {
+function generateLinuxLauncherDesktop({ targetExe = "antigravity", iconPath = "obsidian-prism", version = PLUGIN_VERSION } = {}) {
   const safeIcon = String(iconPath || "obsidian-prism").replace(/[\r\n]+/g, "").trim() || "obsidian-prism";
-  const safeVersion = String(version || "1.0.8-beta.3").replace(/[\r\n]+/g, "").trim() || "1.0.8-beta.3";
+  const safeVersion = String(version || PLUGIN_VERSION).replace(/[\r\n]+/g, "").trim() || PLUGIN_VERSION;
   const execToken = formatDesktopExecArg(targetExe);
   return [
     "[Desktop Entry]",
@@ -1225,9 +1209,9 @@ function createLinuxLosslessLauncher(opts = {}) {
   if (!version) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(opts.sourceDir || ROOT_DIR, "package.json"), "utf8"));
-      version = pkg?.version || "1.0.8-beta.3";
+      version = pkg?.version || PLUGIN_VERSION;
     } catch {
-      version = "1.0.8-beta.3";
+      version = PLUGIN_VERSION;
     }
   }
 
@@ -1338,9 +1322,11 @@ function copyDirRecursiveSync(srcDir, dstDir) {
   assertNotSymbolicLink(dstDir, "destination directory");
   fs.mkdirSync(dstDir, { recursive: true });
   assertNotSymbolicLink(dstDir, "destination directory");
+  const isAssetsDir = path.basename(path.resolve(srcDir)).toLowerCase() === "assets";
   let copied = 0;
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (shouldSkipSyncEntry(entry.name)) continue;
+    if (isAssetsDir && entry.name.toLowerCase() === "screenshots") continue;
     const srcPath = path.join(srcDir, entry.name);
     const dstPath = path.join(dstDir, entry.name);
     if (entry.isSymbolicLink()) {

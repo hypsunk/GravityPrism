@@ -125,7 +125,7 @@ export class MetricsStore {
     const onTrajectory = opts.onTrajectory || null;
     const onBackgroundResult = opts.onBackgroundResult || null;
     const background = opts.background;
-    const transcripts = opts.transcripts !== undefined ? opts.transcripts : new TranscriptReader();
+    const transcripts = opts.transcripts !== undefined ? opts.transcripts : (opts.enableTranscripts === true ? new TranscriptReader() : null);
     const owns = opts.owns || (() => true);
 
     this.dataDir = resolvedDataDir;
@@ -309,7 +309,12 @@ export class MetricsStore {
     this.summaries = Object.entries(response.trajectorySummaries || {})
       .map(([id, value]) => {
         const meta = value?.trajectoryMetadata || {};
-        const subagent = Boolean(meta.parentConversationId) || Number(meta.nestingDepth || 0) > 0;
+        const subagent =
+          value?.subagent === true ||
+          value?.isSubagent === true ||
+          meta.isSubagent === true ||
+          Boolean(meta.parentConversationId || meta.parentCascadeId || value?.parentConversationId || value?.parentId || value?.parentCascadeId) ||
+          Number(meta.nestingDepth || 0) > 0;
         const modMs = toEpochMs(value?.lastModifiedTime);
         const modIso = typeof value?.lastModifiedTime === 'string'
           ? value.lastModifiedTime
@@ -325,10 +330,16 @@ export class MetricsStore {
           lastUserInputStepIndex: value?.lastUserInputStepIndex,
           trajectoryMetadata: meta,
           subagent,
-          parentConversationId: meta.parentConversationId || null,
-          rootConversationId: meta.rootConversationId || null,
+          parentConversationId:
+            meta.parentConversationId ||
+            meta.parentCascadeId ||
+            value?.parentConversationId ||
+            value?.parentId ||
+            value?.parentCascadeId ||
+            null,
+          rootConversationId: meta.rootConversationId || value?.rootConversationId || null,
           workspace: extractWorkspaceName(value),
-          _sortMs: toEpochMs(value?.lastModifiedTime),
+          _sortMs: modMs,
         };
       })
       .sort((a, b) => b._sortMs - a._sortMs);
@@ -392,7 +403,7 @@ export class MetricsStore {
   startBackground(scope, id, entry, current) {
     const ep = this.client.server || this.client.reader?.endpoint;
     if (!ep || ep.mode === 'renderer-proxy' || !ep.csrf) return false;
-    const started = this.background?.request(scope, id, ep, { summary: this.client.reader?.summaries?.[id], isCurrent: current });
+    const started = this.background?.request(scope, id, ep, { isCurrent: current });
     if (started) {
       entry.backgroundOnly = true;
       entry.backgroundReady = false;
@@ -453,7 +464,14 @@ export class MetricsStore {
       entry.collection = null;
       entry.lastSuccessAt = new Date().toISOString();
       const fresh = trajectoryMetrics(raw);
-      fresh.delegatedConversations = [...new Set([...delegatedIds(id, raw, this.client.reader?.summaries || {}), ...(entry.data?.delegatedConversations || [])])].slice(0, 128);
+      const readerSummaries = this.client.reader?.summaries;
+      const summaryMap =
+        readerSummaries && Object.keys(readerSummaries).length
+          ? readerSummaries
+          : this.summaries.length
+            ? Object.fromEntries(this.summaries.map((s) => [s.id, s]))
+            : {};
+      fresh.delegatedConversations = [...new Set([...delegatedIds(id, raw, summaryMap), ...(entry.data?.delegatedConversations || [])])].slice(0, 128);
       fresh.taskUsage = this.delegated.request(scope, id, raw, { saved: entry.data?.taskUsage, knownIds: fresh.delegatedConversations, force, isCurrent: current });
       try {
         if (this.transcripts) fresh.transcriptStats = this.transcripts.request(scope, id, raw);
@@ -522,7 +540,7 @@ export class MetricsStore {
           error ||= e.message;
         }
       }
-      const selected = conversationId || (selectLatest !== false ? summaries[0]?.id : null);
+      const selected = conversationId || (selectLatest !== false ? (summaries.find((s) => !s?.subagent)?.id || summaries[0]?.id || null) : null);
       if (selected) {
         try {
           speed = await this.session(selected, force);
@@ -531,7 +549,7 @@ export class MetricsStore {
         }
         const entry = this.sessions.get(selected.toLowerCase());
         if (entry?.collection || this.background?.state(selected.toLowerCase())) {
-          collection = { ...entry?.collection, ...this.background?.state(selected.toLowerCase()), freshness: usableMetrics(speed) ? 'saved' : 'unavailable', lastSuccessAt: entry.lastSuccessAt || null };
+          collection = { ...entry?.collection, ...this.background?.state(selected.toLowerCase()), freshness: usableMetrics(speed) ? 'saved' : 'unavailable', lastSuccessAt: entry?.lastSuccessAt || null };
         }
       }
     } catch (e) {
@@ -542,7 +560,7 @@ export class MetricsStore {
     if (!collection && conversationId) {
       const entry = this.sessions.get(conversationId.toLowerCase());
       if (entry?.collection || this.background?.state(conversationId.toLowerCase())) {
-        collection = { ...entry?.collection, ...this.background?.state(conversationId.toLowerCase()), freshness: usableMetrics(speed) ? 'saved' : 'unavailable', lastSuccessAt: entry.lastSuccessAt || null };
+        collection = { ...entry?.collection, ...this.background?.state(conversationId.toLowerCase()), freshness: usableMetrics(speed) ? 'saved' : 'unavailable', lastSuccessAt: entry?.lastSuccessAt || null };
       }
     }
     return {

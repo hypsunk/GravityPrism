@@ -63,11 +63,27 @@ const PRISM_CACHE_SOURCE_PATHS = Array.from(
 );
 
 const MAX_PRISM_CACHE_ENTRIES = 24;
+const PRISM_SIG_TTL_MS = 250;
 let cachedPrismSig = '';
+let lastComputedPrismSig = '';
+let lastPrismSigCheckTs = 0;
 let cachedCdpMod = null;
 const prismCompileCache = new Map();
+const realRootCache = new Map();
 
-function computePrismSourceSig() {
+function getCachedRealRoot(allowedRoot) {
+  let real = realRootCache.get(allowedRoot);
+  if (real !== undefined) return real;
+  real = fs.realpathSync(allowedRoot);
+  realRootCache.set(allowedRoot, real);
+  return real;
+}
+
+function computePrismSourceSig(force = false) {
+  const now = Date.now();
+  if (!force && lastComputedPrismSig && now - lastPrismSigCheckTs < PRISM_SIG_TTL_MS) {
+    return lastComputedPrismSig;
+  }
   const parts = [];
   for (let i = 0; i < PRISM_CACHE_SOURCE_PATHS.length; i++) {
     const p = PRISM_CACHE_SOURCE_PATHS[i];
@@ -78,7 +94,9 @@ function computePrismSourceSig() {
       parts.push('0:0');
     }
   }
-  return parts.join('|');
+  lastComputedPrismSig = parts.join('|');
+  lastPrismSigCheckTs = now;
+  return lastComputedPrismSig;
 }
 
 function getCachedCdpAndCache() {
@@ -151,6 +169,18 @@ function parseReplicaPrismConfig(searchParams) {
   }
   return cfg;
 }
+
+const PERIODIC_PICKER_DIR = path.join(REPO_ROOT, 'vendor', 'periodic-picker');
+const PERIODIC_PICKER_ALLOWLIST = new Set([
+  'pbr-grain-assets.js',
+  'audio-fx.js',
+  'model-catalog.js',
+  'host-bridge.js',
+  'oled-cyber-screen.js',
+  'keyboard-3d-gl.js',
+  'bento-ui.js',
+  'periodic-picker.js',
+]);
 
 const SHARED_MODULE_MAP = {
   '/shared/style.css': path.join(REPO_ROOT, 'style.css'),
@@ -381,7 +411,7 @@ function serveFile(res, filePath, extraHeaders = {}, allowedRoot = null) {
   let targetPath = filePath;
   if (allowedRoot) {
     try {
-      const realRoot = fs.realpathSync(allowedRoot);
+      const realRoot = getCachedRealRoot(allowedRoot);
       const realFile = fs.realpathSync(filePath);
       if (realFile !== realRoot && !realFile.startsWith(realRoot + path.sep)) {
         res.writeHead(403, {
@@ -491,6 +521,7 @@ function createWorkbenchServer(options = {}) {
   };
 
   const broadcastReload = () => {
+    lastPrismSigCheckTs = 0;
     for (const client of sseClients) {
       try {
         client.write('event: reload\ndata: {"ts":' + Date.now() + '}\n\n');
@@ -655,32 +686,18 @@ function createWorkbenchServer(options = {}) {
           sendJson(res, 415, { ok: false, error: 'Content-Type must be application/json' });
           return;
         }
-        const chunks = [];
-        let total = 0;
-        let aborted = false;
-        req.on('data', (chunk) => {
-          total += chunk.length;
-          if (total > MAX_BODY_BYTES) {
-            aborted = true;
-            sendJson(res, 413, { ok: false, error: 'Payload too large' });
-            req.destroy();
-            return;
-          }
-          chunks.push(chunk);
-        });
-        req.on('end', () => {
-          if (aborted) return;
-          try {
-            const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        void readJsonBody(req, MAX_BODY_BYTES)
+          .then((parsed) => {
             const current = readTokensFile(tokensPath);
             const normalized = validateAndNormalizeTokens(parsed, current);
             fs.mkdirSync(path.dirname(tokensPath), { recursive: true });
             fs.writeFileSync(tokensPath, JSON.stringify(normalized, null, 2) + '\n', 'utf8');
             sendJson(res, 200, { ok: true, tokens: normalized });
-          } catch (err) {
-            sendJson(res, 400, { ok: false, error: err && err.message ? err.message : 'Invalid tokens' });
-          }
-        });
+          })
+          .catch((err) => {
+            const status = err && err.statusCode === 413 ? 413 : 400;
+            sendJson(res, status, { ok: false, error: err && err.message ? err.message : 'Invalid tokens' });
+          });
         return;
       }
       sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
@@ -739,6 +756,10 @@ function createWorkbenchServer(options = {}) {
             const ch6 = cdpMod.buildInlineDiffInjectExpression(cfg);
             if (ch6) expr = `${expr};\n${ch6}`;
           }
+          if (typeof cdpMod.buildSettingsChannelExpression === 'function') {
+            const ch9 = cdpMod.buildSettingsChannelExpression(cfg);
+            if (ch9) expr = `${expr};\n${ch9}`;
+          }
           putPrismCache(cache, cacheKey, expr);
         }
         res.writeHead(200, {
@@ -786,6 +807,9 @@ function createWorkbenchServer(options = {}) {
         let expr = cache.get(cacheKey);
         if (expr === undefined) {
           expr = String(cdpMod.REMOVE_EXPRESSION || '');
+          if (cdpMod.SETTINGS_REMOVE_EXPRESSION) {
+            expr = `${expr};\n${cdpMod.SETTINGS_REMOVE_EXPRESSION}`;
+          }
           putPrismCache(cache, cacheKey, expr);
         }
         res.writeHead(200, {
@@ -817,6 +841,22 @@ function createWorkbenchServer(options = {}) {
 
     if (pathname.startsWith('/c/')) {
       serveFile(res, path.join(WORKBENCH_DIR, 'replica.html'), {}, WORKBENCH_DIR);
+      return;
+    }
+
+    if (pathname.startsWith('/vendor/periodic-picker/')) {
+      const relName = pathname.slice('/vendor/periodic-picker/'.length);
+      if (
+        relName &&
+        !relName.includes('/') &&
+        !relName.includes('\\') &&
+        PERIODIC_PICKER_ALLOWLIST.has(relName)
+      ) {
+        serveFile(res, path.join(PERIODIC_PICKER_DIR, relName), {}, PERIODIC_PICKER_DIR);
+      } else {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('Not Found');
+      }
       return;
     }
 

@@ -436,13 +436,28 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       Promise.resolve().then(fn).then((v) => done(v || null), () => done(null));
     });
     const callPrismMetricsBinding = (win, input) => {
-      const k = '__agPrismMetricsResolve', reqId = 800000000 + (++quotaBindingSeq), prev = win[k];
-      let cb, done;
-      const restore = () => { if (!done) { done = 1; if (win[k] === cb) { if (prev !== undefined) win[k] = prev; else delete win[k]; } } };
+      const k = '__agPrismMetricsResolve', reqId = 800000000 + (++quotaBindingSeq);
+      let d = win[k], dm = d?._m;
+      if (!dm) {
+        const prev = d;
+        dm = new Map();
+        d = (id, p) => {
+          const fn = dm.get(id);
+          if (fn) { dm.delete(id); fn(p); } else if (isFn(prev)) prev(id, p);
+        };
+        d._m = dm; d._p = prev; win[k] = d;
+      }
+      const cleanup = () => {
+        dm.delete(reqId);
+        if (!dm.size && win[k] === d) {
+          if (d._p !== undefined) win[k] = d._p;
+          else delete win[k];
+        }
+      };
       return withTimeout(() => new Promise((res) => {
-        win[k] = cb = (id, p) => (id === reqId ? (restore(), res(p && typeof p === 'object' ? p : null)) : isFn(prev) && prev(id, p));
-        try { win.__agPrismMetricsCall(JSON.stringify({ id: reqId, input })); } catch { restore(); res(null); }
-      }), 10500, restore);
+        dm.set(reqId, (p) => { cleanup(); res(p && typeof p === 'object' ? p : null); });
+        try { win.__agPrismMetricsCall(JSON.stringify({ id: reqId, input })); } catch { cleanup(); res(null); }
+      }), 10500, cleanup);
     };
 
     const refreshLiveTelemetrySnapshot = async (force = false, opts = null) => {
@@ -688,6 +703,9 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       } else if (!inHero && deferredUsageTimer) { clearTimeout(deferredUsageTimer); deferredUsageTimer = 0; }
       wasHero = !!inHero;
 
+      for (const el of replacedGreetings.keys()) {
+        if (el && el.isConnected === false) replacedGreetings.delete(el);
+      }
       const h1 = getDoc()?.querySelector('[data-testid="home-greeting"] h1');
       if (!h1) return;
       if (getHomeLayout() !== 'studio') {
@@ -718,7 +736,7 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
     };
 
     const hideHeatTip = () => {
-      shownHeatCell = pendingHeatCell = null;
+      shownHeatCell = pendingHeatCell = pendingHeatGrid = null;
       if (heatTipRaf && isFn(G.cancelAnimationFrame)) { G.cancelAnimationFrame(heatTipRaf); heatTipRaf = 0; }
       if (heatTipEl) heatTipEl.removeAttribute('data-shown');
     };
@@ -870,6 +888,8 @@ de|Subagenten|Token||Ein|Aus|Wenig Kontingent|Wird knapp|Reichlich|Was steht als
       }
 
       runGuardedMut(() => {
+        hideHeatTip();
+        heatTipEl = null;
         panel.innerHTML = '';
 
         const headLeft = dv(HC + 'head-left');

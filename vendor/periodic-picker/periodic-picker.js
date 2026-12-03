@@ -603,7 +603,9 @@
       var suppressTargetBtn = null;
       var suppressTrailingUntilMs = 0;
       var suppressTrailingBtn = null;
-      var suppressTimer = 0;
+      var lastPointerDownTarget = null;
+      var lastPointerDownAtMs = 0;
+      var lastPointerDownMatch = null;
 
       var overlayEl = null;
       var deskmatEl = null;
@@ -619,6 +621,7 @@
       var swatchesWrapEl = null;
       var activeRenderer = null;
       var dockResizeObserver = null;
+      var dockResizeRafId = 0;
       /* 离屏 DOM 壳与遥测缓存（正常 close 保留以便热开 <16ms，hidden/destroy/releaseHeavyCaches 立即释放） */
       var cachedShell = null;
       var cachedHostTelemetry = null;
@@ -655,7 +658,6 @@
       var lastDomSelectedAuxLocal = undefined;
       var lastDomOrchLatched = undefined;
       var lastDomChromeSig = '';
-      var lastDomHaloSig = '';
       var lastDomHudSig = '';
       var lastDomCtrlSig = '';
       var lastDomBannerSig = '';
@@ -847,6 +849,8 @@
         openRafId = 0;
         if (modeLayoutRafId && cancelRaf) cancelRaf(modeLayoutRafId);
         modeLayoutRafId = 0;
+        if (dockResizeRafId && cancelRaf) cancelRaf(dockResizeRafId);
+        dockResizeRafId = 0;
         stopOrbitFollowSync();
         cancelPendingPointerMoveRaf();
         clearSessionSyncTimer();
@@ -891,8 +895,7 @@
         if (oledMod) {
           if (typeof oledMod.releaseCaches === 'function') {
             try { oledMod.releaseCaches(root); } catch (e3) {}
-          }
-          if (typeof oledMod.evictIdleOledWallpapers === 'function') {
+          } else if (typeof oledMod.evictIdleOledWallpapers === 'function') {
             try { oledMod.evictIdleOledWallpapers(root); } catch (e4) {}
           }
         }
@@ -1186,9 +1189,6 @@
             setStyleVar(badge, '--mk-bg', colors.bg);
             setStyleVar(badge, '--mk-fg', colors.fg);
             setStyleVar(badge, '--mk-border', colors.border);
-            setStyleVar(badge, '--mk-skirt', null);
-            setStyleVar(badge, '--mk-gloss', null);
-            setStyleVar(badge, '--mk-gleam', null);
           }
         } finally {
           isMutatingBadge = false;
@@ -1288,10 +1288,6 @@
       function armSuppressNextClick(targetBtn) {
         suppressUntilMs = Date.now() + SUPPRESS_CLICK_WINDOW_MS;
         suppressTargetBtn = targetBtn || null;
-        if (suppressTimer) {
-          clearTimer(suppressTimer);
-          suppressTimer = 0;
-        }
       }
 
       function armSuppressTrailingNativeRelease(targetBtn) {
@@ -1389,10 +1385,6 @@
         suppressTargetBtn = null;
         suppressTrailingUntilMs = 0;
         suppressTrailingBtn = null;
-        if (suppressTimer) {
-          clearTimer(suppressTimer);
-          suppressTimer = 0;
-        }
 
         var dispatched = false;
         isReplayingNativeTrigger = true;
@@ -3190,7 +3182,12 @@
       function handleEffortSelect(effortCode, inspectSlotZ, soundOverride) {
         if (isConfirmClosing || isDrawerClosing) return;
         var hoveredGlobalAux = resolveGlobalAuxIndexFromLocal(hoveredAuxIndex);
-        var nonOrchHovGlobalAux = hoveredGlobalAux !== null && hoveredGlobalAux > 0 ? hoveredGlobalAux : null;
+        var nonOrchHovGlobalAux =
+          hoveredGlobalAux !== null &&
+          effectiveAuxAll[hoveredGlobalAux] &&
+          !isGlobalOrchToggleSlot(hoveredGlobalAux, effectiveAuxAll[hoveredGlobalAux])
+            ? hoveredGlobalAux
+            : null;
         if (
           (inspectSlotZ === undefined || inspectSlotZ === null || inspectSlotZ === 0) &&
           hoveredZ === null &&
@@ -3289,7 +3286,6 @@
         var chromeSig =
           profile.theme +
           '|' + profile.id +
-          '|' + (profile.rimTone || 'default') +
           '|' + profile.corners +
           '|' + (profile.isMono ? '1' : '0') +
           '|' + stageMode +
@@ -3302,7 +3298,6 @@
             lastDomChromeSig = chromeSig;
             overlayEl.setAttribute('data-theme', profile.theme);
             overlayEl.setAttribute('data-kit', profile.id);
-            overlayEl.setAttribute('data-rim-tone', profile.rimTone || 'default');
             overlayEl.setAttribute('data-corners', profile.corners);
             overlayEl.setAttribute('data-mono', profile.isMono ? '1' : '0');
             overlayEl.setAttribute('data-stage-mode', stageMode);
@@ -3315,15 +3310,6 @@
             }
           }
           if (!hoverOnly) syncDockCompactState();
-        }
-
-        var haloZ = selectedZ !== null ? selectedZ : resolveInspectedElementZ();
-        var haloSig = haloZ + '|' + profile.id + '|' + (profile.isLight ? 'L' : 'D');
-        if (haloSig !== lastDomHaloSig) {
-          lastDomHaloSig = haloSig;
-          var haloGem = bentoUi.hudGemColorsForZ(haloZ, profile);
-          setStyleVar(overlayEl, '--pp-elem-halo', profile.isLight ? haloGem.haloLight : haloGem.haloDark);
-          setStyleVar(overlayEl, '--pp-elem-ring', haloGem.ring);
         }
 
         /* O(1) incremental keycap DOM sync (only touch prev/next selected & hovered nodes, NEVER loop all 90!) */
@@ -3386,16 +3372,12 @@
           }
         }
 
-        var hudSig = selectedZ + '|' + availabilityDomVersion + '|' + profile.id + '|' + (profile.isLight ? 'L' : 'D');
+        var hudSig = selectedZ + '|' + availabilityDomVersion;
         if (hudSig !== lastDomHudSig) {
           lastDomHudSig = hudSig;
           hudChipByZ.forEach(function (chipObj, z) {
-            var c = bentoUi.hudGemColorsForZ(z, profile);
             var isSel = z === selectedZ;
             var isAvailChip = availableByZ.has(z);
-            setStyleVar(chipObj.dot, '--dot-bg', c.dot);
-            setStyleVar(chipObj.dot, '--dot-glow', c.glow || c.ring);
-            setStyleVar(chipObj.btn, '--chip-ring', c.ring);
             chipObj.btn.setAttribute('data-selected', isSel ? '1' : '0');
             chipObj.btn.setAttribute('data-available', isAvailChip ? '1' : '0');
             chipObj.btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
@@ -3592,9 +3574,6 @@
           pressedControl: pressedBtn,
           effortTier: Math.max(0, Math.min(3, litTierCount - 1)),
         };
-        if (activeRenderer && typeof activeRenderer.setHardwareState === 'function') {
-          try { activeRenderer.setHardwareState(hardwareStatePayload); } catch (e) {}
-        }
         if (activeRenderer && typeof activeRenderer.setState === 'function') {
           try {
             var nextRendererState = {
@@ -3628,6 +3607,8 @@
               activeRenderer.setState(nextRendererState);
             }
           } catch (e2) {}
+        } else if (activeRenderer && typeof activeRenderer.setHardwareState === 'function') {
+          try { activeRenderer.setHardwareState(hardwareStatePayload); } catch (e) {}
         }
 
         if (!isOrbitDragging) {
@@ -4480,6 +4461,7 @@
               clearOpenLockGuardTimer();
               return;
             }
+            if (isHostPaused) return;
             var liveOv1 = overlayEl && isNodeConnectedToDoc(doc, overlayEl) ? overlayEl : null;
             var probeTrigger =
               (activeAnchorBtn && isNodeConnectedToDoc(doc, activeAnchorBtn) ? activeAnchorBtn : null) ||
@@ -4847,10 +4829,6 @@
             chip.setAttribute('aria-pressed', ez === selectedZ ? 'true' : 'false');
             var dot = mkEl(doc, 'span', 'ag-pp-hud-dot');
             dot.setAttribute('aria-hidden', 'true');
-            var cPal = bentoUi.hudGemColorsForZ(ez, profile);
-            setStyleVar(dot, '--dot-bg', cPal.dot);
-            setStyleVar(dot, '--dot-glow', cPal.glow || cPal.ring);
-            setStyleVar(chip, '--chip-ring', cPal.ring);
             chip.appendChild(dot);
             chip.appendChild(mkEl(doc, 'span', 'ag-pp-chip-z', String(ez)));
             chip.appendChild(typeof doc.createTextNode === 'function' ? doc.createTextNode(' ') : mkEl(doc, 'span', '', ' '));
@@ -4889,7 +4867,6 @@
           return false;
         }
         bentoUi.ensureStyles(doc);
-        if (audioEngine && typeof audioEngine.rearm === 'function') audioEngine.rearm();
         lastStageCursor = '';
         rimGlowWasActive = false;
         rimDockWasActive = false;
@@ -4900,8 +4877,9 @@
         lastShadowPyStr = '';
 
         if (overlayEl) {
-          close({ silent: true, preserveCaches: true });
+          close({ silent: true });
         }
+        if (audioEngine && typeof audioEngine.rearm === 'function') audioEngine.rearm();
 
         activeAnchorBtn = triggerEl || null;
         activeHostCtx = hostBridge.readHostModelContext(triggerEl, root, doc);
@@ -4956,7 +4934,6 @@
         lastDomSelectedAuxLocal = undefined;
         lastDomOrchLatched = undefined;
         lastDomChromeSig = '';
-        lastDomHaloSig = '';
         lastDomHudSig = '';
         lastDomCtrlSig = '';
         lastDomBannerSig = '';
@@ -5016,7 +4993,6 @@
           overlayEl.setAttribute('data-stage-mode', stageMode);
           overlayEl.setAttribute('data-theme', profile.theme);
           overlayEl.setAttribute('data-kit', profile.id);
-          overlayEl.setAttribute('data-rim-tone', profile.rimTone || 'default');
           overlayEl.setAttribute('data-corners', profile.corners);
           overlayEl.setAttribute('data-mono', profile.isMono ? '1' : '0');
           overlayEl.setAttribute('data-card-flipped', '0');
@@ -5068,6 +5044,11 @@
             rBtn._ppRectKey = '';
             if (rBtn.classList) rBtn.classList.remove('is-levitated');
             rBtn.removeAttribute('data-hovered');
+            if (rAvail) {
+              rBtn.setAttribute('aria-pressed', rSlot.z === selectedZ ? 'true' : 'false');
+            } else {
+              rBtn.removeAttribute('aria-pressed');
+            }
             if (rBtn.getAttribute('data-available') !== rAvailStr) {
               rBtn.className = 'ag-pp-hit-btn ag-pp-key ' + (rAvail ? 'ag-pp-key-avail' : 'ag-pp-key-blind');
               rBtn.setAttribute('data-available', rAvailStr);
@@ -5100,10 +5081,12 @@
             rAuxBtn.setAttribute('data-available', rAuxAvailStr);
             if (rIsOrch) {
               rAuxBtn.setAttribute('data-latched', orchLatched ? '1' : '0');
-              rAuxBtn.setAttribute('aria-pressed', orchLatched ? 'true' : 'false');
+              if (rAuxAvail) rAuxBtn.setAttribute('aria-pressed', orchLatched ? 'true' : 'false');
+              else rAuxBtn.removeAttribute('aria-pressed');
             } else {
               rAuxBtn.removeAttribute('data-latched');
-              rAuxBtn.setAttribute('aria-pressed', localSelReuse === rAk ? 'true' : 'false');
+              if (rAuxAvail) rAuxBtn.setAttribute('aria-pressed', localSelReuse === rAk ? 'true' : 'false');
+              else rAuxBtn.removeAttribute('aria-pressed');
             }
             if (rAuxAvail) {
               rAuxBtn.removeAttribute('tabindex');
@@ -5144,7 +5127,6 @@
           overlayEl.setAttribute('data-stage-mode', stageMode);
           overlayEl.setAttribute('data-theme', profile.theme);
           overlayEl.setAttribute('data-kit', profile.id);
-          overlayEl.setAttribute('data-rim-tone', profile.rimTone || 'default');
           overlayEl.setAttribute('data-corners', profile.corners);
           overlayEl.setAttribute('data-mono', profile.isMono ? '1' : '0');
           overlayEl.setAttribute('data-card-flipped', '0');
@@ -5252,8 +5234,8 @@
               auxBtn.setAttribute('data-available', isAuxAvail ? '1' : '0');
               if (isOrchSlot) {
                 auxBtn.setAttribute('data-latched', orchLatched ? '1' : '0');
-                auxBtn.setAttribute('aria-pressed', orchLatched ? 'true' : 'false');
-              } else {
+                if (isAuxAvail) auxBtn.setAttribute('aria-pressed', orchLatched ? 'true' : 'false');
+              } else if (isAuxAvail) {
                 auxBtn.setAttribute('aria-pressed', localSelInit === slotIdx ? 'true' : 'false');
               }
               if (!isAuxAvail) {
@@ -5394,16 +5376,24 @@
         var ResizeObsCtor = (root && root.ResizeObserver) || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
         if (ResizeObsCtor && overlayEl) {
           try {
-            dockResizeObserver = new ResizeObsCtor(function () {
+            var flushDockResize = function () {
+              dockResizeRafId = 0;
               if (!overlayEl || isDestroyed || isDrawerClosing) return;
               refreshCachedLayoutRects();
               var roTierChanged = syncDockCompactState();
               resizeCanvasToStage(!roTierChanged);
               if (!isOrbitDragging) syncHitLayerRects(true);
               if (!isConfirmClosing) syncSceneAndDom(true);
+            };
+            dockResizeObserver = new ResizeObsCtor(function () {
+              if (!overlayEl || isDestroyed || isDrawerClosing) return;
+              if (reqRaf) {
+                if (!dockResizeRafId) dockResizeRafId = reqRaf(flushDockResize);
+              } else {
+                flushDockResize();
+              }
             });
             dockResizeObserver.observe(overlayEl);
-            if (spatialDockEl) dockResizeObserver.observe(spatialDockEl);
           } catch (e) {
             dockResizeObserver = null;
           }
@@ -5434,8 +5424,8 @@
         isHostPaused = computeHostPaused();
         refreshCachedLayoutRects();
         var initTierChanged = syncDockCompactState();
+        syncSceneAndDom(true, { deferTelemetryDomScan: Boolean(reqRaf), deferRender: true });
         resizeCanvasToStage(!initTierChanged);
-        syncSceneAndDom(true, { deferTelemetryDomScan: Boolean(reqRaf) });
         if (isHostPaused) applyRendererPausedState(true);
 
         if (activeRenderer && !isHostPaused && !bentoUi.isReducedMotion(doc, root) && typeof activeRenderer.triggerIntroWake === 'function') {
@@ -6089,11 +6079,12 @@
           lastDomSelectedAuxLocal = undefined;
           lastDomOrchLatched = undefined;
           lastDomChromeSig = '';
-          lastDomHaloSig = '';
           lastDomHudSig = '';
           lastDomCtrlSig = '';
           lastDomBannerSig = '';
           lastDomAvailVersion = -1;
+          lastPointerDownTarget = null;
+          lastPointerDownMatch = null;
           keyNodesByZ.clear();
           auxKeyNodes.length = 0;
           hudChipByZ.clear();
@@ -6205,6 +6196,9 @@
         }
 
         var triggerBtn = hostBridge.matchModelTriggerButton(ev.target, root, doc);
+        lastPointerDownTarget = ev.target || null;
+        lastPointerDownAtMs = readClockMs();
+        lastPointerDownMatch = triggerBtn || null;
         if (!triggerBtn) return;
 
         if (isHostModelTriggerLocked(triggerBtn)) {
@@ -6258,6 +6252,7 @@
           prewarmTimer: 0,
           openTimer: 0,
           didPrewarm: false,
+          lastLockCheckMs: readClockMs(),
         };
         holdState = state;
 
@@ -6315,8 +6310,17 @@
         if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
         if (overlayEl && isTargetWithinNode(overlayEl, ev.target)) return;
 
-        var matchedTrigger = hostBridge.matchModelTriggerButton(ev.target, root, doc);
-        var lockProbeBtn = matchedTrigger || (holdState && isTargetWithinNode(holdState.btn, ev.target) ? holdState.btn : null);
+        var holdTargetMatch = holdState && isTargetWithinNode(holdState.btn, ev.target) ? holdState.btn : null;
+        var matchedTrigger = holdTargetMatch;
+        if (!matchedTrigger) {
+          var nowMdMs = readClockMs();
+          if (ev.target && ev.target === lastPointerDownTarget && nowMdMs - lastPointerDownAtMs <= 80) {
+            matchedTrigger = lastPointerDownMatch;
+          } else {
+            matchedTrigger = hostBridge.matchModelTriggerButton(ev.target, root, doc);
+          }
+        }
+        var lockProbeBtn = matchedTrigger || holdTargetMatch;
         if (lockProbeBtn && isHostModelTriggerLocked(lockProbeBtn)) {
           cancelHold(false);
           if (overlayEl && !isDrawerClosing) {
@@ -6326,7 +6330,7 @@
         }
 
         var shouldBlock = false;
-        if (holdState && isTargetWithinNode(holdState.btn, ev.target)) {
+        if (holdTargetMatch) {
           shouldBlock = true;
         } else if (
           suppressUntilMs &&
@@ -6349,8 +6353,16 @@
         if (!holdState && (!overlayEl || isConfirmClosing || isDrawerClosing || isHostPaused)) return;
         if (!ev || isDestroyed) return;
         if (holdState) {
-          if (!isNodeConnectedToDoc(doc, holdState.btn) || isHostModelTriggerLocked(holdState.btn)) {
-            var lockedInMove = isHostModelTriggerLocked(holdState.btn);
+          var disconnectedInMove = !isNodeConnectedToDoc(doc, holdState.btn);
+          var lockedInMove = false;
+          if (!disconnectedInMove) {
+            var nowMoveMs = readClockMs();
+            if (nowMoveMs - (holdState.lastLockCheckMs || 0) >= 50) {
+              holdState.lastLockCheckMs = nowMoveMs;
+              lockedInMove = isHostModelTriggerLocked(holdState.btn);
+            }
+          }
+          if (disconnectedInMove || lockedInMove) {
             cancelHold(false);
             if (lockedInMove && overlayEl && !isDrawerClosing) collapseDrawerAndClose();
           } else {
@@ -6367,7 +6379,8 @@
               if (holdState.prewarmTimer) { clearTimer(holdState.prewarmTimer); holdState.prewarmTimer = 0; }
               if (holdState.openTimer) { clearTimer(holdState.openTimer); holdState.openTimer = 0; }
               if (holdState.ring) {
-                try { holdState.ring.remove(); } catch (eRing) {}
+                if (holdState.ring.raf && cancelRaf) cancelRaf(holdState.ring.raf);
+                if (holdState.ring.el) safeRemove(holdState.ring.el);
                 holdState.ring = null;
               }
               if (typeof hostBridge.setHoldTooltipSuppression === 'function') {
@@ -6473,6 +6486,9 @@
           releaseAllHeavyCaches();
         } else {
           clearStaleBlurIfActive();
+          if (overlayEl && !isDrawerClosing && audioEngine && typeof audioEngine.rearm === 'function') {
+            audioEngine.rearm();
+          }
         }
         syncHostPauseState();
       }
@@ -6497,7 +6513,6 @@
         }
 
         if (!suppressUntilMs) {
-          if (ev && ev.type === 'click' && !overlayEl) syncMiniKeycapBadges();
           return;
         }
         if (Date.now() > suppressUntilMs) {
@@ -6514,10 +6529,6 @@
         if (ev && ev.type === 'click') {
           suppressUntilMs = 0;
           suppressTargetBtn = null;
-          if (suppressTimer) {
-            clearTimer(suppressTimer);
-            suppressTimer = 0;
-          }
         }
       }
 
@@ -6555,6 +6566,7 @@
           if (actEl && typeof actEl.getAttribute === 'function') {
             var actKind = actEl.getAttribute('data-ag-pp-action');
             var actTestId = actEl.getAttribute('data-testid');
+            var actIsCompactLeft = Boolean(actEl.classList && actEl.classList.contains('ag-pp-compact-left'));
             if (
               actEl.getAttribute('data-ag-pp-effort') ||
               actEl.getAttribute('data-bento-effort') ||
@@ -6562,7 +6574,9 @@
               actKind === 'reset-view' ||
               actTestId === 'ag-pp-stage-mode-btn' ||
               actTestId === 'ag-pp-card-flip-btn' ||
+              actTestId === 'ag-pp-card-flip-back-btn' ||
               actTestId === 'ag-pp-compact-summary' ||
+              actIsCompactLeft ||
               actTestId === 'ag-pp-aux-prev' ||
               actTestId === 'ag-pp-aux-next' ||
               actEl.getAttribute('data-page-index') !== null ||
@@ -6579,6 +6593,10 @@
 
       function onWindowResize() {
         if (holdState) cancelHold(false);
+        if (dockResizeRafId && cancelRaf) {
+          cancelRaf(dockResizeRafId);
+          dockResizeRafId = 0;
+        }
         if (overlayEl && !isDrawerClosing) {
           refreshCachedLayoutRects();
           var resTierChanged = syncDockCompactState();
@@ -6730,14 +6748,12 @@
         clearBadgeTimer();
         clearTransientAsync();
         disconnectObservers();
-        if (suppressTimer) {
-          clearTimer(suppressTimer);
-          suppressTimer = 0;
-        }
         suppressUntilMs = 0;
         suppressTargetBtn = null;
         suppressTrailingUntilMs = 0;
         suppressTrailingBtn = null;
+        lastPointerDownTarget = null;
+        lastPointerDownMatch = null;
         close({ silent: true, releaseHeavyCaches: true });
         releaseAllHeavyCaches();
         removeAllMiniKeycaps();
@@ -6858,7 +6874,6 @@
       padAuxPageSlots: defaultCatalog.padAuxPageSlots,
       resolveElementDisplay: defaultCatalog.resolveElementDisplay,
       resolveAuxSlotDisplay: defaultCatalog.resolveAuxSlotDisplay,
-      getLocalizedEffortLabel: defaultCatalog.getLocalizedEffortLabel,
 
       /* Re-exports from host-bridge.js */
       readHostModelContext: defaultHostBridge.readHostModelContext,

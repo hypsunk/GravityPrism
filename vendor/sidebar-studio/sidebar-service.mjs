@@ -24,14 +24,9 @@ import {
   formatGreeting,
   isSafeIdentifier,
   isValidChatReservation,
-  createDefaultChatDraft,
   createDefaultStateV2,
   validateState,
   migrateV1,
-  parseView,
-  resolveView,
-  selectChatSidebar,
-  selectBackgroundBadge,
   selectSnapshot,
   reduce,
   applyProjectPermissionIsolation,
@@ -387,7 +382,6 @@ export function createSandboxHostAdapter(sandboxRoot, opts = {}) {
   const permissionAuditLog = [];
   const reservedSessionsByKey = new Map();
   const deliveredMessagesByKey = new Map();
-  const hiddenSessionIds = new Set();
 
   let catalog = isPlainObject(opts.initialCatalog) ? cloneJson(opts.initialCatalog) : makeDefaultSandboxCatalog();
   let capabilities = {
@@ -570,13 +564,6 @@ export function createSandboxHostAdapter(sandboxRoot, opts = {}) {
     recordNonDestructiveSharedAudit(scopeRef, detail) {
       recordNonDestructiveSharedAudit(scopeRef, detail);
     },
-    getSharedCodePreset() {
-      return {
-        preset: 'shared-code-repo',
-        displayName: sharedCodeRepoName,
-        sharedWithCode: true,
-      };
-    },
     requiresWslConfirmation(kind) {
       return Boolean(faults.requireWslConfirmation && (kind === 'spark' || kind === 'knowledge'));
     },
@@ -653,7 +640,6 @@ export function createSandboxHostAdapter(sandboxRoot, opts = {}) {
       }
       const cascadeId = `chat-${kind}-${String(sessionSeq).padStart(4, '0')}`;
       sessionSeq += 1;
-      hiddenSessionIds.add(cascadeId);
       const now = Date.now();
       upsertCatalogSession({
         cascadeId,
@@ -680,7 +666,6 @@ export function createSandboxHostAdapter(sandboxRoot, opts = {}) {
         return { status: 'not-received', cascadeId };
       }
       deliveredMessagesByKey.set(idempotencyKey, { cascadeId, messageHash: sha256Hex(message) });
-      hiddenSessionIds.delete(cascadeId);
       const now = Date.now();
       const snippet = String(message || '').trim().slice(0, 48) || 'Chat Conversation';
       upsertCatalogSession({
@@ -753,7 +738,6 @@ export function createSandboxHostAdapter(sandboxRoot, opts = {}) {
       permissionAuditLog.length = 0;
       reservedSessionsByKey.clear();
       deliveredMessagesByKey.clear();
-      hiddenSessionIds.clear();
       catalog = makeDefaultSandboxCatalog();
       capabilities = {
         projectPermissions: true,
@@ -1696,7 +1680,7 @@ export class SidebarStudioService {
 
   _recordReceiptOnState(stateObj, requestId, fingerprint, response) {
     if (!requestId) return;
-    if (!isPlainObject(stateObj.receipts)) stateObj.receipts = {};
+    stateObj.receipts = isPlainObject(stateObj.receipts) ? { ...stateObj.receipts } : {};
 
     const liveKeys = Object.keys(stateObj.receipts).filter((k) => k !== EVICTED_RECEIPT_BUCKET_KEY);
     if (liveKeys.length >= MAX_LIVE_RECEIPTS && !Object.prototype.hasOwnProperty.call(stateObj.receipts, requestId)) {
@@ -1705,12 +1689,14 @@ export class SidebarStudioService {
       const evictKey = liveKeys[0];
       const evicted = stateObj.receipts[evictKey];
       delete stateObj.receipts[evictKey];
-      if (!isPlainObject(stateObj.receipts[EVICTED_RECEIPT_BUCKET_KEY])) {
-        stateObj.receipts[EVICTED_RECEIPT_BUCKET_KEY] = { hashes: {}, order: [] };
-      }
-      const bucket = stateObj.receipts[EVICTED_RECEIPT_BUCKET_KEY];
-      if (!isPlainObject(bucket.hashes)) bucket.hashes = {};
-      if (!Array.isArray(bucket.order)) bucket.order = [];
+      const rawBucket = stateObj.receipts[EVICTED_RECEIPT_BUCKET_KEY];
+      const bucket = isPlainObject(rawBucket)
+        ? {
+            hashes: isPlainObject(rawBucket.hashes) ? { ...rawBucket.hashes } : {},
+            order: Array.isArray(rawBucket.order) ? rawBucket.order.slice() : [],
+          }
+        : { hashes: {}, order: [] };
+      stateObj.receipts[EVICTED_RECEIPT_BUCKET_KEY] = bucket;
       if (evicted && typeof evicted.fingerprint === 'string') {
         bucket.hashes[evictKey] = evicted.fingerprint;
         bucket.order.push(evictKey);
@@ -1776,8 +1762,10 @@ export class SidebarStudioService {
     if (typeof scope?.realPath !== 'string' || !path.isAbsolute(scope.realPath) || hasControlChars(scope.realPath)) return false;
     try {
       const real = fs.realpathSync(scope.realPath);
-      return normalizePathForCompare(real) === normalizePathForCompare(scope.realPath) && fs.statSync(real).isDirectory() &&
-        (!this.sandboxMode || isPathInsideDir(fs.realpathSync(this.sandboxRoot), real, false));
+      if (normalizePathForCompare(real) !== normalizePathForCompare(scope.realPath)) return false;
+      if (!fs.statSync(real).isDirectory()) return false;
+      if (this.sandboxMode && !isPathInsideDir(fs.realpathSync(this.sandboxRoot), real, false)) return false;
+      return true;
     } catch {
       return false;
     }
@@ -2026,6 +2014,14 @@ export class SidebarStudioService {
   }
 
   async _executeChatFirstOperation(opId, rawMessage, requestId, fingerprint) {
+    try {
+      return await this._executeChatFirstOperationInner(opId, rawMessage, requestId, fingerprint);
+    } finally {
+      this._pendingMessageBodies.delete(opId);
+    }
+  }
+
+  async _executeChatFirstOperationInner(opId, rawMessage, requestId, fingerprint) {
     const op = this._state.operations[opId];
     if (!op) {
       return { ok: false, rev: this._state.rev, error: makeRpcError(ERROR_CODES.NOT_FOUND, 'Operation not found') };
@@ -2491,7 +2487,7 @@ export class SidebarStudioService {
     }
 
     // 4. 持久化状态写前版本门禁（storeId / baseRev）
-    const isStateMutatingAction = action !== 'pick-project-directory' && action !== 'create-spark-box' && action !== 'pick-folder' && action !== 'reveal-folder';
+    const isStateMutatingAction = action !== 'create-spark-box' && action !== 'reveal-folder';
     if (isStateMutatingAction) {
       const verErr = this._checkVersionGuard(envelope, { requireStore: true, requireBaseRev: true });
       if (verErr) {
@@ -2513,24 +2509,29 @@ export class SidebarStudioService {
           snapshot: this._buildSnapshot(),
         };
       }
-      const nextState = res.nextState === this._state ? cloneJson(this._state) : res.nextState;
-      const response = { ok: true, rev: nextState.rev, result: res.result };
+      const stateChanged = res.nextState !== this._state;
+      const response = { ok: true, rev: res.nextState.rev, result: res.result };
+      if (!stateChanged) {
+        if (requestId) {
+          this._recordReceiptOnState(this._state, requestId, fingerprint, response);
+        }
+        return { ...response, snapshot: this._buildSnapshot() };
+      }
+      const nextState = res.nextState;
       if (requestId) {
         this._recordReceiptOnState(nextState, requestId, fingerprint, response);
       }
-      if (res.nextState !== this._state || requestId) {
-        try {
-          this._saveStateAtomic(nextState);
-        } catch (err) {
-          return {
-            ok: false,
-            rev: this._state.rev,
-            error: makeRpcError(ERROR_CODES.PERSISTENCE_FAILED, 'Failed persisting sidebar state', true),
-            snapshot: this._buildSnapshot(),
-          };
-        }
-        this._state = nextState;
+      try {
+        this._saveStateAtomic(nextState);
+      } catch (err) {
+        return {
+          ok: false,
+          rev: this._state.rev,
+          error: makeRpcError(ERROR_CODES.PERSISTENCE_FAILED, 'Failed persisting sidebar state', true),
+          snapshot: this._buildSnapshot(),
+        };
       }
+      this._state = nextState;
       return { ...response, snapshot: this._buildSnapshot() };
     };
 
@@ -2647,14 +2648,6 @@ export class SidebarStudioService {
           };
         }
         return commitPureEvent({ type: 'set-prefs', patch });
-      }
-
-      case 'pick-project-directory': {
-        const picked = await this._handlePickProjectDirectory(payload);
-        if (!picked.ok) {
-          return { ok: false, rev: this._state.rev, error: picked.error, snapshot: this._buildSnapshot() };
-        }
-        return { ok: true, rev: this._state.rev, result: picked.result, snapshot: this._buildSnapshot() };
       }
 
       case 'create-spark-box': {
@@ -2842,27 +2835,8 @@ export class SidebarStudioService {
             snapshot: this._buildSnapshot(),
           };
         }
+        const verifiedDir = realDir;
         try {
-          const verifiedDir = fs.realpathSync(realDir);
-          if (
-            normalizePathForCompare(verifiedDir) !== normalizePathForCompare(realDir) ||
-            !fs.statSync(verifiedDir).isDirectory()
-          ) {
-            return {
-              ok: false,
-              rev: this._state.rev,
-              error: makeRpcError(ERROR_CODES.PROJECT_SCOPE_CONFLICT, 'Spark project directory identity mismatch'),
-              snapshot: this._buildSnapshot(),
-            };
-          }
-          if (this.sandboxMode && !isPathInsideDir(fs.realpathSync(this.sandboxRoot), verifiedDir, false)) {
-            return {
-              ok: false,
-              rev: this._state.rev,
-              error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, 'Spark project directory escapes sandbox root'),
-              snapshot: this._buildSnapshot(),
-            };
-          }
           const entries = fs.readdirSync(verifiedDir, { withFileTypes: true });
           const files = [];
           for (const ent of entries) {
@@ -2931,6 +2905,7 @@ export class SidebarStudioService {
             snapshot: this._buildSnapshot(),
           };
         }
+        const verifiedDir = realDir;
         const rawFileName = typeof payload.fileName === 'string' ? payload.fileName.trim() : '';
         const nameCheck = validateSparkBoxName(rawFileName);
         if (!nameCheck.ok) {
@@ -3000,26 +2975,6 @@ export class SidebarStudioService {
         let tmpCreated = false;
         let renamed = false;
         try {
-          const verifiedDir = fs.realpathSync(realDir);
-          if (
-            normalizePathForCompare(verifiedDir) !== normalizePathForCompare(realDir) ||
-            !fs.statSync(verifiedDir).isDirectory()
-          ) {
-            return {
-              ok: false,
-              rev: this._state.rev,
-              error: makeRpcError(ERROR_CODES.PROJECT_SCOPE_CONFLICT, 'Spark project directory identity mismatch'),
-              snapshot: this._buildSnapshot(),
-            };
-          }
-          if (this.sandboxMode && !isPathInsideDir(fs.realpathSync(this.sandboxRoot), verifiedDir, false)) {
-            return {
-              ok: false,
-              rev: this._state.rev,
-              error: makeRpcError(ERROR_CODES.INVALID_ARGUMENT, 'Spark project directory escapes sandbox root'),
-              snapshot: this._buildSnapshot(),
-            };
-          }
           const stem = ext ? safeName.slice(0, safeName.length - ext.length) : safeName;
           const pickTarget = () => {
             for (let attempt = 0; attempt < 50; attempt++) {
@@ -3987,6 +3942,7 @@ export class SidebarStudioService {
           entry.envFingerprint !== `${process.platform}:${this._state.storeId}`
         ) {
           this._wslChallenges.delete(opId);
+          this._pendingMessageBodies.delete(opId);
           return {
             ok: false,
             rev: this._state.rev,
@@ -4037,18 +3993,6 @@ export class SidebarStudioService {
 
         const execRes = await this._executeChatFirstOperation(opId, pendingMsg, requestId, fingerprint);
         return { ...execRes, snapshot: this._buildSnapshot() };
-      }
-
-      case 'pick-folder': {
-        if (this.sandboxMode) {
-          return {
-            ok: false,
-            rev: this._state.rev,
-            error: makeRpcError(ERROR_CODES.CAPABILITY_UNAVAILABLE, 'System folder picker is disabled in sandboxMode'),
-            snapshot: this._buildSnapshot(),
-          };
-        }
-        return this.pickFolder(payload);
       }
 
       case 'reveal-folder': {
@@ -4111,6 +4055,28 @@ export class SidebarStudioService {
         };
       }
       return this.pickFolder(normalized.payload);
+    }
+    if (normalized.action === 'pick-project-directory') {
+      if (this._disposed) {
+        return {
+          ok: false,
+          rev: this._state.rev,
+          error: makeRpcError(ERROR_CODES.BUSY, 'SidebarStudioService 已释放'),
+        };
+      }
+      if (this._bootDiagnostic) {
+        return {
+          ok: false,
+          rev: this._state.rev,
+          error: { ...this._bootDiagnostic },
+          snapshot: this._buildSnapshot(),
+        };
+      }
+      const picked = await this._handlePickProjectDirectory(normalized.payload || {});
+      if (!picked.ok) {
+        return { ok: false, rev: this._state.rev, error: picked.error, snapshot: this._buildSnapshot() };
+      }
+      return { ok: true, rev: this._state.rev, result: picked.result, snapshot: this._buildSnapshot() };
     }
     return this._enqueue(() => this._dispatchSerialized(normalized.action, normalized));
   }

@@ -401,11 +401,15 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
         closed = true
         let pendingCallbacks = pending
         pending.removeAll()
+        listeners.removeAll()
         let closeHandler = onClose
+        onClose = nil
         let openCb = openCallback
         openCallback = nil
+        let session: URLSession? = urlSession
         lock.unlock()
 
+        session?.invalidateAndCancel()
         openCb?(CdpError("CDP connection closed"))
         for (_, cb) in pendingCallbacks {
             cb(.failure(CdpError("CDP connection closed")))
@@ -743,11 +747,11 @@ enum CdpHelper {
         proc.arguments = ["-p", "\(pid)", "-o", format]
         let pipe = Pipe()
         proc.standardOutput = pipe
-        proc.standardError = Pipe()
+        proc.standardError = FileHandle.nullDevice
         do {
             try proc.run()
-            proc.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
             return String(data: data, encoding: .utf8) ?? ""
         } catch {
             return ""
@@ -1272,9 +1276,9 @@ enum CdpHelper {
                 guard cols.count == 3, let pid = Int32(cols[0]), pid > 0 else { continue }
                 let elapsedSec = parseBsdElapsedSeconds(String(cols[1]))
                 let cmd = String(cols[2])
+                guard let appRange = cmd.range(of: ".app/contents/macos/antigravity", options: .caseInsensitive) else { continue }
                 let lowerCmd = cmd.lowercased()
-                guard let appRange = lowerCmd.range(of: ".app/contents/macos/antigravity") else { continue }
-                let afterSuffix = lowerCmd[appRange.upperBound...]
+                let afterSuffix = cmd[appRange.upperBound...]
                 if !afterSuffix.isEmpty && afterSuffix.first != " " && afterSuffix.first != "\"" {
                     // Excludes "Antigravity Helper" and other helper binaries
                     continue
@@ -1300,47 +1304,6 @@ enum CdpHelper {
         } catch {
             return nil
         }
-    }
-
-    private static func stateFileMatchesHost(filePath: String, hostPid: Int32, startTimeMs: Int64) -> Bool {
-        guard !filePath.isEmpty, hostPid > 0,
-              let raw = try? String(contentsOfFile: filePath, encoding: .utf8) else { return false }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
-        guard let obj = try? MiniJson.parseObject(trimmed) else { return false }
-        let expectedKey = "\(hostPid):\(startTimeMs)"
-        let pidPrefix = "\(hostPid):"
-        if let hk = obj["hostKey"]?.stringValue {
-            if hk == expectedKey { return true }
-            if startTimeMs <= 0 && hk.hasPrefix(pidPrefix) { return true }
-        }
-        if let k = obj["key"]?.stringValue {
-            if k == expectedKey { return true }
-            if startTimeMs <= 0 && k.hasPrefix(pidPrefix) { return true }
-        }
-        if let savedPid = obj["hostPid"]?.intValue, Int32(savedPid) == hostPid {
-            let savedStart: Int64
-            if case .int(let s1)? = obj["hostStartMs"] { savedStart = s1 }
-            else if case .int(let s2)? = obj["startTimeMs"] { savedStart = s2 }
-            else { savedStart = 0 }
-            if savedStart <= 0 || startTimeMs <= 0 || abs(savedStart - startTimeMs) <= 15000 {
-                return true
-            }
-        }
-        return false
-    }
-
-    static func hasPromptedForHost(pid: Int32, startTimeMs: Int64, installDir: String, pluginDir: String) -> Bool {
-        guard pid > 0 else { return true }
-        if !pluginDir.isEmpty {
-            let pFile = (pluginDir as NSString).appendingPathComponent(".relaunch-prompt-state.json")
-            if stateFileMatchesHost(filePath: pFile, hostPid: pid, startTimeMs: startTimeMs) { return true }
-        }
-        if !installDir.isEmpty {
-            let iFile = (installDir as NSString).appendingPathComponent(".relaunch-prompt-state.json")
-            if stateFileMatchesHost(filePath: iFile, hostPid: pid, startTimeMs: startTimeMs) { return true }
-        }
-        return false
     }
 
     static func recordPromptedForHost(pid: Int32, startTimeMs: Int64, decision: String, installDir: String, pluginDir: String) {
@@ -1850,11 +1813,6 @@ enum CdpHelper {
         return targetUrl.path
     }
 
-    static func buildThoughtExpression(baseDir: String, manifest: PluginManifest) -> String {
-        let config = readConfig(baseDir: baseDir, manifest: manifest)
-        return buildThoughtExpression(baseDir: baseDir, cfg: config)
-    }
-
     static func buildThoughtExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
         guard shouldEnableThought(cfg), let rawCfg = cfg else { return "" }
         guard let clientPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/thought-translator/thought-client.js"),
@@ -2044,11 +2002,6 @@ enum CdpHelper {
       return { ok: true, status: 'off' };
     })()
     """
-
-    static func buildInlineDiffExpression(baseDir: String, manifest: PluginManifest) -> String {
-        let config = readConfig(baseDir: baseDir, manifest: manifest)
-        return buildInlineDiffExpression(baseDir: baseDir, cfg: config)
-    }
 
     static func buildInlineDiffExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
         guard let clientPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/inline-diff/inline-diff-client.js"),

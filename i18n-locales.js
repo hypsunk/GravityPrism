@@ -1832,45 +1832,50 @@
     'optThoughtBilingual',
   ]);
 
+  const uiStringsCache = Object.create(null);
+
   function getUiStrings(lang) {
+    const norm = resolveLangId(lang);
+    if (uiStringsCache[norm]) return uiStringsCache[norm];
     const out = {};
     for (const key in UI_TABLE) {
-      out[key] = pick(lang, UI_TABLE[key]);
+      out[key] = pick(norm, UI_TABLE[key]);
     }
     out.optViewImmersive = out.optThoughtImmersive;
     out.optViewBilingual = out.optThoughtBilingual;
     out.swarmSplitSub = (mainPct, subPct) =>
-      lang === 'zh-CN'
+      norm === 'zh-CN'
         ? `主会话 ${mainPct}% · 子代理 ${subPct}%`
-        : lang === 'zh-TW'
+        : norm === 'zh-TW'
         ? `主工作階段 ${mainPct}% · 子代理 ${subPct}%`
-        : lang === 'ja'
+        : norm === 'ja'
         ? `メイン ${mainPct}% · 子 ${subPct}%`
-        : lang === 'ko'
+        : norm === 'ko'
         ? `메인 ${mainPct}% · 서브 ${subPct}%`
-        : lang === 'es'
+        : norm === 'es'
         ? `Principal ${mainPct}% · Sub ${subPct}%`
-        : lang === 'fr'
+        : norm === 'fr'
         ? `Principal ${mainPct} % · Sous-agents ${subPct} %`
-        : lang === 'de'
+        : norm === 'de'
         ? `Haupt ${mainPct} % · Sub ${subPct} %`
         : `Main ${mainPct}% · Swarm ${subPct}%`;
     out.showMoreN = (n) =>
-      lang === 'zh-CN'
+      norm === 'zh-CN'
         ? `再显示 ${n} 个`
-        : lang === 'zh-TW'
+        : norm === 'zh-TW'
         ? `再顯示 ${n} 個`
-        : lang === 'ja'
+        : norm === 'ja'
         ? `さらに ${n} 件表示`
-        : lang === 'ko'
+        : norm === 'ko'
         ? `${n}개 더 보기`
-        : lang === 'es'
+        : norm === 'es'
         ? `Mostrar ${n} más`
-        : lang === 'fr'
+        : norm === 'fr'
         ? `Afficher ${n} de plus`
-        : lang === 'de'
+        : norm === 'de'
         ? `${n} weitere anzeigen`
         : `Show ${n} more`;
+    uiStringsCache[norm] = out;
     return out;
   }
 

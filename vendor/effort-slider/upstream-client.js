@@ -138,7 +138,7 @@ function getPrismRootAttr(doc, win, attr) {
 try { var d = doc || (win && win.document) || (typeof document !== "undefined" ? document : null), r = d && d.documentElement; return (r && r.getAttribute && r.getAttribute(attr)) || ""; } catch (e) { return ""; }
 }
 function isPrismMotionOff(doc, win) { return getPrismRootAttr(doc, win, "data-ag-cs-motion") === "off" || prefersReducedMotion(win); }
-function isFxMotionOff(doc, win) { return getPrismRootAttr(doc, win, "data-ag-cs-motion") === "off"; }
+function isFxMotionOff(doc, win) { return isPrismMotionOff(doc, win); }
 function resolvePrismAccentTone(doc, win) { var ac = getPrismRootAttr(doc, win, "data-ag-cs-accent"); return ac === "mono" || ac === "amber" || ac === "iris" || ac === "cobalt" ? ac : "follow"; }
 var FX_STYLES = { prism: 1, ferrofluid: 1, orbital: 1, oscilloscope: 1, plasma: 1, supernova: 1, swarm: 1 };
 function normalizeSliderStyle(s) { return s && FX_STYLES[s] ? s : "classic"; }
@@ -514,207 +514,185 @@ function _fxRR(ctx, x, y, w, h, r) {
 if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
 else ctx.rect(x, y, w, h);
 }
-function paintFxSlider(ctx, style, w, h, p, vel, count, locked, t, tone) {
-if (!ctx || typeof ctx.beginPath !== "function" || w <= 4 || h <= 4) return;
-var u = clamp01(p), n = Math.max(2, Number(count) || 4), fc = _fxColors(u, tone), accent = fc.accent, pal = fc.pal, cy = h * 0.5, i, s;
-function tierCol(idx) { return pal[Math.min(3, Math.round((idx / Math.max(1, n - 1)) * 3))]; }
-ctx.clearRect(0, 0, w, h);
-ctx.save && ctx.save();
-if (locked) ctx.globalAlpha = 0.5;
+function paintFxSlider(c, style, w, h, p, vel, count, locked, t, tone, isDark) {
+if (!c || typeof c.beginPath !== "function" || w <= 4 || h <= 4) return;
+var M = Math, R = M.round, X = M.max, N = M.min, S = M.sin, C = M.cos, PI = M.PI, P2 = PI * 2;
+var u = clamp01(p), n = X(2, Number(count) || 4), fc = _fxColors(u, tone), ac = fc.accent, pal = fc.pal, cy = h * 0.5, i, s;
+var dk = isDark !== false, trBg = dk ? "#0e1016" : "#e5e9f2", kBg = dk ? "#181a24" : "#fff", dOff = dk ? "#2d3242" : "rgba(15,23,42,.24)";
+function ra(a, b) { return (dk ? "rgba(255,255,255," : "rgba(15,23,42,") + (dk ? a : b) + ")"; }
+var trBd = ra(".08", ".14"), dSub = ra(".22", ".24");
+function tc(idx) { return pal[N(3, R((idx / X(1, n - 1)) * 3))]; }
+function dot(x, y, r) { c.beginPath(); c.arc(x, y, r, 0, P2); c.fill(); }
+function ln(a, b, d, e) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+function lg(a, b, d, e, st) { var g = c.createLinearGradient(a, b, d, e); for (var j = 0; j < st.length; j += 2) g.addColorStop(st[j], st[j + 1]); return g; }
+function rg(a, b, r0, d, e, r1, st) { var g = c.createRadialGradient(a, b, r0, d, e, r1); for (var j = 0; j < st.length; j += 2) g.addColorStop(st[j], st[j + 1]); return g; }
+function pill(x, y, pw, ph, r) { c.fillStyle = trBg; c.strokeStyle = trBd; c.lineWidth = 1; c.beginPath(); _fxRR(c, x, y, pw, ph, r); c.fill(); c.stroke(); }
+c.clearRect(0, 0, w, h);
+c.save && c.save();
+if (locked) c.globalAlpha = 0.5;
 if (style === "prism") {
-var padL = 20, padR = w - 20, px = 28 + Math.max(20, w - 70) * u;
-ctx.strokeStyle = "rgba(255,255,255,0.09)"; ctx.lineWidth = 1;
-ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(padR, cy); ctx.stroke();
+var px = 28 + X(20, w - 70) * u;
+c.strokeStyle = ra(".09", ".14"); c.lineWidth = 1; ln(20, cy, w - 20, cy);
 for (i = 0; i < n; i++) {
-var tx = 28 + Math.max(20, w - 70) * (i / (n - 1)), active = Math.round(u * (n - 1)) === i;
-ctx.fillStyle = active ? tierCol(i) : "rgba(148,163,184,0.34)";
-ctx.beginPath(); ctx.arc(tx, h - 5, active ? 2.2 : 1.5, 0, Math.PI * 2); ctx.fill();
+var tx = 28 + X(20, w - 70) * (i / (n - 1)), act = R(u * (n - 1)) === i;
+c.fillStyle = act ? tc(i) : dk ? "rgba(148,163,184,.34)" : "rgba(71,85,105,.45)";
+dot(tx, h - 5, act ? 2.2 : 1.5);
 }
-var bg = ctx.createLinearGradient(8, cy, px - 8, cy);
-bg.addColorStop(0, "rgba(226,232,240,0.06)"); bg.addColorStop(1, "rgba(248,250,252,0.92)");
-ctx.strokeStyle = bg; ctx.lineWidth = 1.8;
-ctx.beginPath(); ctx.moveTo(8, cy); ctx.lineTo(px - 8, cy); ctx.stroke();
-var spec = ["#38bdf8", "#60a5fa", "#818cf8", "#c084fc", "#f472b6", "#fbbf24"];
-var rc = Math.round(2 + u * 4), spread = 3 + u * 10, bLen = Math.max(18, w - px - 6);
+c.strokeStyle = lg(8, cy, px - 8, cy, [0, dk ? "rgba(226,232,240,.06)" : "rgba(71,85,105,.08)", 1, dk ? "rgba(248,250,252,.92)" : "rgba(51,65,85,.82)"]);
+c.lineWidth = 1.8; ln(8, cy, px - 8, cy);
+var spec = ["#38bdf8", "#60a5fa", "#818cf8", "#c084fc", "#f472b6", "#fbbf24"], rc = R(2 + u * 4), sp = 3 + u * 10, bL = X(18, w - px - 6);
 for (i = 0; i < rc; i++) {
-var frac = rc === 1 ? 0 : (i / (rc - 1)) * 2 - 1, col = spec[Math.min(spec.length - 1, Math.round((i / Math.max(1, rc - 1)) * (1.8 + u * 4)))];
-var ey = cy + frac * spread + Math.sin(t * 2.2 + i) * 0.9;
-var rg = ctx.createLinearGradient(px + 6, cy, px + bLen, ey);
-rg.addColorStop(0, col); rg.addColorStop(1, "rgba(0,0,0,0)");
-ctx.save(); ctx.strokeStyle = rg; ctx.globalAlpha = (locked ? 0.28 : 0.48) + u * 0.4; ctx.lineWidth = 1.2 + u * 0.9;
-ctx.beginPath(); ctx.moveTo(px + 6, cy + frac * 2); ctx.lineTo(px + bLen, ey); ctx.stroke(); ctx.restore();
+var fr = rc === 1 ? 0 : (i / (rc - 1)) * 2 - 1, col = spec[N(5, R((i / X(1, rc - 1)) * (1.8 + u * 4)))];
+var ey = cy + fr * sp + S(t * 2.2 + i) * 0.9;
+c.save(); c.strokeStyle = lg(px + 6, cy, px + bL, ey, [0, col, 1, "rgba(0,0,0,0)"]); c.globalAlpha = (locked ? 0.28 : 0.48) + u * 0.4; c.lineWidth = 1.2 + u * 0.9;
+ln(px + 6, cy + fr * 2, px + bL, ey); c.restore();
 }
-for (i = 0; i < Math.round(4 + u * 7); i++) {
+for (i = 0; i < R(4 + u * 7); i++) {
 var mp = (t * (0.45 + (i % 3) * 0.14) + i * 0.37) % 1;
-ctx.save(); ctx.fillStyle = accent; ctx.globalAlpha = (1 - mp) * 0.65;
-ctx.beginPath(); ctx.arc(px + 9 + mp * Math.max(8, bLen - 12), cy + (((i % 5) - 2) * 0.32) * spread * mp, 1.1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+c.save(); c.fillStyle = ac; c.globalAlpha = (1 - mp) * 0.65;
+dot(px + 9 + mp * X(8, bL - 12), cy + (((i % 5) - 2) * 0.32) * sp * mp, 1.1); c.restore();
 }
-ctx.save(); ctx.translate(px, cy); ctx.shadowColor = accent; ctx.shadowBlur = 8 + u * 8;
-var pg = ctx.createLinearGradient(-9, -11, 9, 11);
-pg.addColorStop(0, "rgba(255,255,255,0.48)"); pg.addColorStop(0.5, "rgba(148,163,184,0.16)"); pg.addColorStop(1, "rgba(56,189,248,0.28)");
-ctx.fillStyle = pg; ctx.strokeStyle = "rgba(255,255,255,0.78)"; ctx.lineWidth = 1.1;
-ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(10, 0); ctx.lineTo(0, 11); ctx.lineTo(-10, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-ctx.strokeStyle = "rgba(255,255,255,0.34)"; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0, 11); ctx.stroke(); ctx.restore();
+c.save(); c.translate(px, cy); c.shadowColor = ac; c.shadowBlur = 8 + u * 8;
+c.fillStyle = lg(-9, -11, 9, 11, [0, dk ? "rgba(255,255,255,.48)" : "rgba(255,255,255,.92)", 0.5, "rgba(148,163,184,.22)", 1, "rgba(56,189,248,.28)"]);
+c.strokeStyle = ra(".78", ".52"); c.lineWidth = 1.1;
+c.beginPath(); c.moveTo(0, -11); c.lineTo(10, 0); c.lineTo(0, 11); c.lineTo(-10, 0); c.closePath(); c.fill(); c.stroke();
+c.strokeStyle = ra(".34", ".25"); ln(0, -11, 0, 11); c.restore();
 } else if (style === "ferrofluid") {
-var pad = 20, bx = pad + Math.max(20, w - pad * 2) * u;
-ctx.fillStyle = "#0e1016"; ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
-ctx.beginPath(); _fxRR(ctx, pad - 10, cy - 7, w - (pad - 10) * 2, 14, 7); ctx.fill(); ctx.stroke();
+var bx = 20 + X(20, w - 40) * u;
+pill(10, cy - 7, w - 20, 14, 7);
 for (i = 0; i < n; i++) {
-var nx = pad + Math.max(20, w - pad * 2) * (i / (n - 1)), act = Math.abs(u * (n - 1) - i) < 0.45;
-ctx.fillStyle = act ? tierCol(i) : "#2d3242";
-ctx.beginPath(); ctx.arc(nx, cy, act ? 3.2 : 2.2, 0, Math.PI * 2); ctx.fill();
+var act2 = M.abs(u * (n - 1) - i) < 0.45;
+c.fillStyle = act2 ? tc(i) : dOff;
+dot(20 + X(20, w - 40) * (i / (n - 1)), cy, act2 ? 3.2 : 2.2);
 }
-var stretch = Math.min(10, Math.abs(vel || 0) * 2.4), sc = Math.round(6 + u * 11), sa2 = 1.1 + u * 4.2, rx = 9 + stretch * 0.45, ry = 8.5 - stretch * 0.12;
-ctx.save(); ctx.fillStyle = accent; ctx.globalAlpha = 0.2;
-ctx.beginPath(); ctx.ellipse(bx - (vel || 0) * 1.4, cy, rx + 3, ry + 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-ctx.save(); ctx.translate(bx, cy); ctx.shadowColor = accent; ctx.shadowBlur = 8 + u * 7;
-ctx.beginPath();
+var st = N(10, M.abs(vel || 0) * 2.4), sc = R(6 + u * 11), sa2 = 1.1 + u * 4.2, rx = 9 + st * 0.45, ry = 8.5 - st * 0.12;
+c.save(); c.fillStyle = ac; c.globalAlpha = 0.2;
+c.beginPath(); c.ellipse(bx - (vel || 0) * 1.4, cy, rx + 3, ry + 2, 0, 0, P2); c.fill(); c.restore();
+c.save(); c.translate(bx, cy); c.shadowColor = ac; c.shadowBlur = 8 + u * 7; c.beginPath();
 for (s = 0; s <= 48; s++) {
-var ang = (s / 48) * Math.PI * 2, spk = Math.max(0, Math.sin(ang * sc + t * (2.6 + u * 3.8))) * sa2;
-var fx = Math.cos(ang) * (rx + spk * 0.6), fy = Math.sin(ang) * (ry + spk);
-if (s === 0) ctx.moveTo(fx, fy); else ctx.lineTo(fx, fy);
+var ang = (s / 48) * P2, spk = X(0, S(ang * sc + t * (2.6 + u * 3.8))) * sa2;
+var fx = C(ang) * (rx + spk * 0.6), fy = S(ang) * (ry + spk);
+if (s === 0) c.moveTo(fx, fy); else c.lineTo(fx, fy);
 }
-ctx.closePath();
-var fg = ctx.createRadialGradient(-3, -3, 1.5, 0, 0, rx + sa2 + 3);
-fg.addColorStop(0, "#f8fafc"); fg.addColorStop(0.3, accent); fg.addColorStop(0.75, "#181a24"); fg.addColorStop(1, "#090a0f");
-ctx.fillStyle = fg; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 0.9; ctx.stroke(); ctx.restore();
+c.closePath();
+c.fillStyle = rg(-3, -3, 1.5, 0, 0, rx + sa2 + 3, [0, dk ? "#f8fafc" : "#fff", 0.3, ac, 0.75, dk ? "#181a24" : "#64748b", 1, dk ? "#090a0f" : "#334155"]);
+c.fill(); c.strokeStyle = ra(".28", ".24"); c.lineWidth = 0.9; c.stroke(); c.restore();
 } else if (style === "orbital") {
-var ocx = 22, rings = 1 + Math.round(u * 3);
+var rings = 1 + R(u * 3);
 for (i = 0; i < 4; i++) {
 var rad = 6 + i * 3.1, vis = i < rings;
-ctx.save(); ctx.translate(ocx, cy); ctx.rotate(t * (0.6 + i * 0.45) * (i % 2 === 0 ? 1 : -1) * (1 + u * 1.2));
-ctx.strokeStyle = vis ? pal[i] : "rgba(255,255,255,0.08)"; ctx.lineWidth = vis ? 1.15 : 0.7;
-ctx.beginPath(); ctx.ellipse(0, 0, rad, rad * 0.62, i * 0.55, 0, Math.PI * 2); ctx.stroke();
+c.save(); c.translate(22, cy); c.rotate(t * (0.6 + i * 0.45) * (i % 2 === 0 ? 1 : -1) * (1 + u * 1.2));
+c.strokeStyle = vis ? pal[i] : trBd; c.lineWidth = vis ? 1.15 : 0.7;
+c.beginPath(); c.ellipse(0, 0, rad, rad * 0.62, i * 0.55, 0, P2); c.stroke();
 if (vis) {
 var sa3 = t * (2 + i * 0.9 + u * 2.2);
-ctx.fillStyle = "#fff"; ctx.shadowColor = pal[i]; ctx.shadowBlur = 5;
-ctx.beginPath(); ctx.arc(Math.cos(sa3) * rad, Math.sin(sa3) * rad * 0.62, 1.6, 0, Math.PI * 2); ctx.fill();
+c.fillStyle = dk ? "#fff" : "#0f172a"; c.shadowColor = pal[i]; c.shadowBlur = 5;
+dot(C(sa3) * rad, S(sa3) * rad * 0.62, 1.6);
 }
-ctx.restore();
+c.restore();
 }
-ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 10 + u * 6; ctx.fillStyle = accent;
-ctx.beginPath(); ctx.arc(ocx, cy, 2.8 + u * 1.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-var sx = 48, ex = w - 14, span = Math.max(24, ex - sx), bend = 2.2 + u * 4.5;
-function cY(v) { return cy + Math.sin(v * Math.PI) * bend; }
-ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
-ctx.beginPath(); for (s = 0; s <= 18; s++) { var vv = s / 18; if (s === 0) ctx.moveTo(sx, cY(0)); else ctx.lineTo(sx + span * vv, cY(vv)); } ctx.stroke();
-var og = ctx.createLinearGradient(sx, 0, ex, 0); og.addColorStop(0, pal[0]); og.addColorStop(1, accent);
-ctx.strokeStyle = og; ctx.lineWidth = 2.6;
-ctx.beginPath(); for (s = 0; s <= 18; s++) { var vu = (s / 18) * u; if (s === 0) ctx.moveTo(sx, cY(0)); else ctx.lineTo(sx + span * vu, cY(vu)); } ctx.stroke();
-for (i = 0; i < n; i++) {
-var nu = i / (n - 1); ctx.fillStyle = u >= nu - 0.05 ? tierCol(i) : "#2b3040";
-ctx.beginPath(); ctx.arc(sx + span * nu, cY(nu), 2.3, 0, Math.PI * 2); ctx.fill();
-}
+c.save(); c.shadowColor = ac; c.shadowBlur = 10 + u * 6; c.fillStyle = ac; dot(22, cy, 2.8 + u * 1.2); c.restore();
+var sx = 48, ex = w - 14, span = X(24, ex - sx), bend = 2.2 + u * 4.5;
+function cY(v) { return cy + S(v * PI) * bend; }
+c.strokeStyle = ra(".12", ".14"); c.lineWidth = 2.4; c.lineCap = "round";
+c.beginPath(); for (s = 0; s <= 18; s++) { var vv = s / 18; if (s === 0) c.moveTo(sx, cY(0)); else c.lineTo(sx + span * vv, cY(vv)); } c.stroke();
+c.strokeStyle = lg(sx, 0, ex, 0, [0, pal[0], 1, ac]); c.lineWidth = 2.6;
+c.beginPath(); for (s = 0; s <= 18; s++) { var vu = (s / 18) * u; if (s === 0) c.moveTo(sx, cY(0)); else c.lineTo(sx + span * vu, cY(vu)); } c.stroke();
+for (i = 0; i < n; i++) { var nu = i / (n - 1); c.fillStyle = u >= nu - 0.05 ? tc(i) : dOff; dot(sx + span * nu, cY(nu), 2.3); }
 var kx = sx + span * u, ky = cY(u);
-ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 10; ctx.fillStyle = "#181a24"; ctx.strokeStyle = accent; ctx.lineWidth = 2;
-ctx.beginPath(); ctx.arc(kx, ky, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(kx, ky, 2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+c.save(); c.shadowColor = ac; c.shadowBlur = 10; c.fillStyle = kBg; c.strokeStyle = ac; c.lineWidth = 2;
+dot(kx, ky, 6.2); c.stroke(); c.fillStyle = dk ? "#fff" : ac; dot(kx, ky, 2); c.restore();
 } else if (style === "oscilloscope") {
-var opad = 14, gxMax = w - opad, gateX = opad + Math.max(16, gxMax - opad) * u;
-ctx.strokeStyle = "rgba(255,255,255,0.045)"; ctx.lineWidth = 1;
-for (i = opad; i <= gxMax; i += 20) { ctx.beginPath(); ctx.moveTo(i, 4); ctx.lineTo(i, h - 4); ctx.stroke(); }
-ctx.beginPath(); ctx.moveTo(opad, cy); ctx.lineTo(gxMax, cy); ctx.stroke();
-var layers = 1 + Math.round(u * 2);
+var gxM = w - 14, gateX = 14 + X(16, gxM - 14) * u;
+c.strokeStyle = ra(".045", ".07"); c.lineWidth = 1;
+for (i = 14; i <= gxM; i += 20) ln(i, 4, i, h - 4);
+ln(14, cy, gxM, cy);
+var layers = 1 + R(u * 2);
 for (i = 0; i < 3; i++) {
 var onL = i < layers;
-ctx.save(); ctx.strokeStyle = onL ? (i === 0 ? accent : pal[Math.min(3, Math.round(u * 3))]) : "rgba(148,163,184,0.12)";
-ctx.globalAlpha = onL ? (1 - i * 0.28) : 0.35; ctx.lineWidth = i === 0 ? 1.8 : 1;
-if (i === 0) { ctx.shadowColor = accent; ctx.shadowBlur = 8; }
-ctx.beginPath();
-for (s = opad; s <= gxMax; s += 2) {
-var xu = (s - opad) / Math.max(1, gxMax - opad), past = s > gateX ? 0.14 : 1, env = Math.sin(xu * Math.PI) * past;
-var fq = 2.4 + u * 6.5 + i * 1.9, amp = (3 + u * 8.2 - i * 1.8) * env, oy = cy + Math.sin(xu * Math.PI * fq - t * (3.2 + u * 4.5 + i)) * amp;
-if (s === opad) ctx.moveTo(s, oy); else ctx.lineTo(s, oy);
+c.save(); c.strokeStyle = onL ? (i === 0 ? ac : pal[N(3, R(u * 3))]) : "rgba(148,163,184,.18)";
+c.globalAlpha = onL ? (1 - i * 0.28) : 0.35; c.lineWidth = i === 0 ? 1.8 : 1;
+if (i === 0) { c.shadowColor = ac; c.shadowBlur = 8; }
+c.beginPath();
+for (s = 14; s <= gxM; s += 2) {
+var xu = (s - 14) / X(1, gxM - 14), env = S(xu * PI) * (s > gateX ? 0.14 : 1);
+var oy = cy + S(xu * PI * (2.4 + u * 6.5 + i * 1.9) - t * (3.2 + u * 4.5 + i)) * (3 + u * 8.2 - i * 1.8) * env;
+if (s === 14) c.moveTo(s, oy); else c.lineTo(s, oy);
 }
-ctx.stroke(); ctx.restore();
+c.stroke(); c.restore();
 }
-ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = 1.6;
-ctx.beginPath(); ctx.moveTo(gateX, 4); ctx.lineTo(gateX, h - 4); ctx.stroke();
-ctx.fillStyle = "#181a24"; ctx.strokeStyle = accent; ctx.lineWidth = 1.8;
-ctx.beginPath(); _fxRR(ctx, gateX - 4.5, cy - 8, 9, 16, 4.5); ctx.fill(); ctx.stroke(); ctx.restore();
+c.save(); c.strokeStyle = ac; c.lineWidth = 1.6; ln(gateX, 4, gateX, h - 4);
+c.fillStyle = kBg; c.lineWidth = 1.8; c.beginPath(); _fxRR(c, gateX - 4.5, cy - 8, 9, 16, 4.5); c.fill(); c.stroke(); c.restore();
 } else if (style === "plasma") {
-var sx2 = 18, ex2 = w - 18, anodeX = sx2 + 16 + Math.max(16, ex2 - sx2 - 16) * u;
-ctx.fillStyle = "#0e1016"; ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
-ctx.beginPath(); _fxRR(ctx, sx2 - 6, cy - 8, ex2 - sx2 + 12, 16, 8); ctx.fill(); ctx.stroke();
+var ex2 = w - 18, aX = 34 + X(16, ex2 - 34) * u;
+pill(12, cy - 8, ex2 - 6, 16, 8);
 for (i = 0; i < n; i++) {
-var exPin = sx2 + 16 + Math.max(16, ex2 - sx2 - 16) * (i / (n - 1));
-ctx.fillStyle = u * (n - 1) >= i - 0.15 ? tierCol(i) : "#2e3345";
-ctx.beginPath(); ctx.arc(exPin, h - 4.5, 1.7, 0, Math.PI * 2); ctx.fill();
+c.fillStyle = u * (n - 1) >= i - 0.15 ? tc(i) : dOff;
+dot(34 + X(16, ex2 - 34) * (i / (n - 1)), h - 4.5, 1.7);
 }
-var arcs = 1 + Math.round(u * 2.6), jit = 2.4 + u * 5.8, segs = 12 + Math.round(u * 10);
+var arcs = 1 + R(u * 2.6), jit = 2.4 + u * 5.8, segs = 12 + R(u * 10);
 for (i = 0; i < arcs; i++) {
-ctx.save(); ctx.strokeStyle = i === 0 ? "#f8fafc" : accent; ctx.shadowColor = accent; ctx.shadowBlur = 9 + u * 6;
-ctx.lineWidth = i === 0 ? 1.5 : 0.95; ctx.globalAlpha = i === 0 ? 0.92 : 0.65;
-ctx.beginPath(); ctx.moveTo(sx2, cy);
+c.save(); c.strokeStyle = i === 0 ? (dk ? "#f8fafc" : "#334155") : ac; c.shadowColor = ac; c.shadowBlur = 9 + u * 6;
+c.lineWidth = i === 0 ? 1.5 : 0.95; c.globalAlpha = i === 0 ? 0.92 : 0.65;
+c.beginPath(); c.moveTo(18, cy);
 for (s = 1; s < segs; s++) {
-var su = s / segs, n1 = Math.sin(s * 3.7 + t * 26 + i * 4.2), n2 = Math.cos(s * 7.1 - t * 34 + i * 2.1);
-ctx.lineTo(sx2 + (anodeX - sx2) * su, cy + (n1 * 0.6 + n2 * 0.4) * jit * Math.sin(su * Math.PI));
+var su = s / segs;
+c.lineTo(18 + (aX - 18) * su, cy + (S(s * 3.7 + t * 26 + i * 4.2) * 0.6 + C(s * 7.1 - t * 34 + i * 2.1) * 0.4) * jit * S(su * PI));
 }
-ctx.lineTo(anodeX, cy); ctx.stroke(); ctx.restore();
+c.lineTo(aX, cy); c.stroke(); c.restore();
 }
-ctx.fillStyle = "#334155"; ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1;
-ctx.beginPath(); ctx.arc(sx2, cy, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 12; ctx.fillStyle = "#181a24"; ctx.strokeStyle = accent; ctx.lineWidth = 2;
-ctx.beginPath(); ctx.arc(anodeX, cy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(anodeX, cy, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+c.fillStyle = dk ? "#334155" : "#94a3b8"; c.strokeStyle = ra(".4", ".3"); c.lineWidth = 1;
+dot(18, cy, 4.4); c.stroke();
+c.save(); c.shadowColor = ac; c.shadowBlur = 12; c.fillStyle = kBg; c.strokeStyle = ac; c.lineWidth = 2;
+dot(aX, cy, 7); c.stroke(); c.fillStyle = dk ? "#fff" : ac; dot(aX, cy, 2.2); c.restore();
 } else if (style === "supernova") {
-var spPad = 14, spSpan = Math.max(18, w - spPad * 2), kx = spPad + spSpan * u;
-ctx.fillStyle = "#0e1016"; ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
-ctx.beginPath(); _fxRR(ctx, spPad - 4, cy - 5, spSpan + 8, 10, 5); ctx.fill(); ctx.stroke();
-for (i = 0; i < n; i++) { ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.beginPath(); ctx.arc(spPad + spSpan * (i / (n - 1)), cy, 1.7, 0, Math.PI * 2); ctx.fill(); }
-var wg = ctx.createLinearGradient(spPad, cy, kx, cy);
-wg.addColorStop(0, pal[0]); wg.addColorStop(0.65, accent); wg.addColorStop(1, "#fff");
-ctx.save(); ctx.globalAlpha = 0.72; ctx.fillStyle = wg;
-ctx.beginPath(); _fxRR(ctx, spPad, cy - 3, Math.max(4, kx - spPad), 6, 3); ctx.fill(); ctx.restore();
-ctx.save(); ctx.globalCompositeOperation = "lighter";
+var spS = X(18, w - 28), kx2 = 14 + spS * u;
+pill(10, cy - 5, spS + 8, 10, 5);
+c.fillStyle = dSub; for (i = 0; i < n; i++) dot(14 + spS * (i / (n - 1)), cy, 1.7);
+c.save(); c.globalAlpha = 0.72; c.fillStyle = lg(14, cy, kx2, cy, [0, pal[0], 0.65, ac, 1, dk ? "#fff" : ac]);
+c.beginPath(); _fxRR(c, 14, cy - 3, X(4, kx2 - 14), 6, 3); c.fill(); c.restore();
+c.save(); if (dk) c.globalCompositeOperation = "lighter";
 for (i = 0; i < 24; i++) {
 var spd = 0.55 + hash01(i, 1, 7) * 1.35, px0 = (hash01(i, 2, 11) - t * (0.75 + u * 1.45) * spd) % 1;
 if (px0 < 0) px0 += 1;
-var sx = spPad + px0 * Math.max(20, kx - spPad), sy = cy + (hash01(i, 3, 13) - 0.5) * (10 + u * 16), sl = 6 + spd * (8 + u * 16);
-var sg = ctx.createLinearGradient(sx, sy, sx + sl, sy);
-sg.addColorStop(0, "rgba(255,255,255,0)"); sg.addColorStop(1, i % 3 === 0 ? "#fff" : accent);
-ctx.strokeStyle = sg; ctx.lineWidth = i % 2 === 0 ? 1.5 : 1; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(Math.min(kx, sx + sl), sy); ctx.stroke();
+var sx3 = 14 + px0 * X(20, kx2 - 14), sy = cy + (hash01(i, 3, 13) - 0.5) * (10 + u * 16), sl = 6 + spd * (8 + u * 16);
+c.strokeStyle = lg(sx3, sy, sx3 + sl, sy, [0, "rgba(255,255,255,0)", 1, i % 3 === 0 ? (dk ? "#fff" : pal[1]) : ac]);
+c.lineWidth = i % 2 === 0 ? 1.5 : 1; ln(sx3, sy, N(kx2, sx3 + sl), sy);
 }
-var pulseW = Math.min(1, Math.abs(vel || 0) * 0.45) + 0.16 * (0.5 + 0.5 * Math.sin(t * 4.2));
-if (pulseW > 0.12) { ctx.strokeStyle = accent; ctx.globalAlpha = 0.45 * pulseW; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(kx, cy, 8 + ((t * 2.2) % 1) * 12, 0, Math.PI * 2); ctx.stroke(); }
-ctx.globalAlpha = 1;
-var hg = ctx.createRadialGradient(kx, cy, 1, kx, cy, 16);
-hg.addColorStop(0, "#fff"); hg.addColorStop(0.32, accent); hg.addColorStop(1, "rgba(0,0,0,0)");
-ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(kx, cy, 16, 0, Math.PI * 2); ctx.fill();
-var spk = 7.5 + Math.sin(t * 6.5) * 2 + u * 5;
-ctx.strokeStyle = "rgba(255,255,255,0.92)"; ctx.lineWidth = 1.4;
-ctx.beginPath(); ctx.moveTo(kx - spk, cy); ctx.lineTo(kx + spk, cy); ctx.moveTo(kx, cy - spk * 0.82); ctx.lineTo(kx, cy + spk * 0.82); ctx.stroke();
-ctx.restore();
+var pw = N(1, M.abs(vel || 0) * 0.45) + 0.16 * (0.5 + 0.5 * S(t * 4.2));
+if (pw > 0.12) { c.strokeStyle = ac; c.globalAlpha = 0.45 * pw; c.lineWidth = 1.6; c.beginPath(); c.arc(kx2, cy, 8 + ((t * 2.2) % 1) * 12, 0, P2); c.stroke(); }
+c.globalAlpha = 1;
+c.fillStyle = rg(kx2, cy, 1, kx2, cy, 16, [0, "#fff", 0.32, ac, 1, "rgba(0,0,0,0)"]); dot(kx2, cy, 16);
+var spk2 = 7.5 + S(t * 6.5) * 2 + u * 5;
+c.strokeStyle = dk ? "rgba(255,255,255,.92)" : ac; c.lineWidth = 1.4;
+c.beginPath(); c.moveTo(kx2 - spk2, cy); c.lineTo(kx2 + spk2, cy); c.moveTo(kx2, cy - spk2 * 0.82); c.lineTo(kx2, cy + spk2 * 0.82); c.stroke();
+c.restore();
 } else if (style === "swarm") {
-var swPad = 14, swSpan = Math.max(18, w - swPad * 2), qx = swPad + swSpan * u, cnt = Math.round(18 + u * 24);
-ctx.fillStyle = "#0e1016"; ctx.strokeStyle = "rgba(255,255,255,0.08)"; ctx.lineWidth = 1;
-ctx.beginPath(); _fxRR(ctx, swPad - 4, cy - 5, swSpan + 8, 10, 5); ctx.fill(); ctx.stroke();
-for (i = 0; i < n; i++) { ctx.fillStyle = "rgba(255,255,255,0.2)"; ctx.beginPath(); ctx.arc(swPad + swSpan * (i / (n - 1)), cy, 1.6, 0, Math.PI * 2); ctx.fill(); }
-ctx.save(); ctx.globalCompositeOperation = "lighter";
+var swS = X(18, w - 28), qx = 14 + swS * u, cnt = R(18 + u * 24);
+pill(10, cy - 5, swS + 8, 10, 5);
+c.fillStyle = dSub; for (i = 0; i < n; i++) dot(14 + swS * (i / (n - 1)), cy, 1.6);
+c.save(); if (dk) c.globalCompositeOperation = "lighter";
 for (i = 0; i < cnt; i++) {
-var ph = hash01(i, 4, 19) * 6.283, fSpd = 0.5 + hash01(i, 5, 23) * 1.2, bx, by, fCol = pal[i % 4];
+var ph = hash01(i, 4, 19) * 6.283, fS = 0.5 + hash01(i, 5, 23) * 1.2, bx2, by, fC = pal[i % 4];
 if (i % 3 === 0) {
-var ang = ph + t * (2.6 + u * 2.4) * fSpd;
-bx = qx + Math.cos(ang) * (7 + hash01(i, 6, 29) * 10); by = cy + Math.sin(ang * 1.4) * (6 + u * 5);
+var a2 = ph + t * (2.6 + u * 2.4) * fS;
+bx2 = qx + C(a2) * (7 + hash01(i, 6, 29) * 10); by = cy + S(a2 * 1.4) * (6 + u * 5);
 } else {
-var sf = (hash01(i, 7, 31) + t * (0.3 + u * 0.45) * fSpd) % 1;
-bx = swPad + sf * Math.max(10, qx - swPad); by = cy + Math.sin(t * 4 * fSpd + ph) * (4.5 + (1 - sf) * 6.5);
-fCol = tierCol(Math.round(sf * (n - 1)));
+var sf = (hash01(i, 7, 31) + t * (0.3 + u * 0.45) * fS) % 1;
+bx2 = 14 + sf * X(10, qx - 14); by = cy + S(t * 4 * fS + ph) * (4.5 + (1 - sf) * 6.5); fC = tc(R(sf * (n - 1)));
 }
-var fr = 1.15 + Math.sin(t * 6 + ph) * 0.45;
-ctx.fillStyle = fCol; ctx.globalAlpha = 0.88; ctx.beginPath(); ctx.arc(bx, by, fr, 0, Math.PI * 2); ctx.fill();
-ctx.globalAlpha = 0.24; ctx.beginPath(); ctx.arc(bx, by, fr * 2.8, 0, Math.PI * 2); ctx.fill();
+var fr2 = 1.15 + S(t * 6 + ph) * 0.45;
+c.fillStyle = fC; c.globalAlpha = 0.88; dot(bx2, by, fr2);
+c.globalAlpha = 0.24; dot(bx2, by, fr2 * 2.8);
 }
-ctx.globalAlpha = 1;
-var qg = ctx.createRadialGradient(qx, cy, 1, qx, cy, 14);
-qg.addColorStop(0, "#fff"); qg.addColorStop(0.38, accent); qg.addColorStop(1, "rgba(0,0,0,0)");
-ctx.fillStyle = qg; ctx.beginPath(); ctx.arc(qx, cy, 14, 0, Math.PI * 2); ctx.fill();
-ctx.restore();
+c.globalAlpha = 1;
+c.fillStyle = rg(qx, cy, 1, qx, cy, 14, [0, dk ? "#fff" : ac, 0.38, ac, 1, "rgba(0,0,0,0)"]); dot(qx, cy, 14);
+c.restore();
 }
-ctx.restore && ctx.restore();
+c.restore && c.restore();
 }
 // ── 样式表注入（对齐 dsh-codex-effort-slider 右向左星尘横穿 + 星云扫光 + Antigravity 面板适配） ──
-var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}100%{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section,.ces-ag-section *{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:rgba(128,128,145,.18);box-shadow:inset 0 1px 2px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.06);cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 16px) rgba(168,85,247,.5),inset 0 1px 2px rgba(0,0,0,.24)}.ces-root[data-energy='0'] .ces-star,.ces-root[data-energy='0'] .ces-energy__sweep{animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px;pointer-events:none}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.3) 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite;pointer-events:none}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;pointer-events:none;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px rgba(216,180,254,.95);opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0;pointer-events:none}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:rgba(255,255,255,.28);pointer-events:none;transition:background-color .12s}.ces-tick.is-on{background:rgba(255,255,255,.65)}.ces-tick.is-dim{background:rgba(255,255,255,.28)}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.34),0 0 0 .5px rgba(0,0,0,.06);pointer-events:none;will-change:transform}.ces-root[data-theme='claude'] .ces-stars,.ces-root[data-theme='claude'] .ces-energy{display:none!important}.ces-root[data-theme='claude'] .ces-track{background:rgba(128,128,145,.16);box-shadow:inset 0 1px 2px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.08)}.ces-root[data-theme='claude'][data-energy='1'] .ces-track{box-shadow:0 0 16px rgba(167,139,250,.45),inset 0 1px 2px rgba(0,0,0,.22)}.ces-root[data-theme='claude'] .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:rgba(0,0,0,.28)}.ces-root[data-theme='claude'] .ces-knob-notch{display:block}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none;pointer-events:none}.ces-root[data-theme='claude'][data-energy='1'] .ces-claude-canvas{display:block}.ces-fx-canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;display:none;pointer-events:none;z-index:2}.ces-root[data-style]:not([data-style='classic']) .ces-track{height:34px!important;border-radius:11px!important;overflow:hidden!important;background:radial-gradient(120% 140% at 50% 0%,#1d202b 0%,#15171e 72%)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.08)!important}.ces-root[data-style]:not([data-style='classic']) .ces-track::after{display:none!important}.ces-root[data-style]:not([data-style='classic']) :is(.ces-fill,.ces-energy,.ces-stars,.ces-ticks,.ces-knob,.ces-claude-canvas,.ag-cs-orch-canvas,.ag-cs-prism-rim-cv){display:none!important}.ces-root[data-style]:not([data-style='classic']) .ces-fx-canvas{display:block!important;inset:0!important;width:100%!important;height:100%!important;border-radius:inherit!important}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}100%{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}.ces-ag-effort-value.is-glowing:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1),ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{max-height:26rem!important}.ces-ag-section,.ces-ag-section *{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%}.ces-ag-section{flex-shrink:0}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:rgba(128,128,145,.08)}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px rgba(139,92,246,.42),0 0 14px -4px rgba(139,92,246,.45)!important;background:rgba(139,92,246,.06)}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:18px;padding:1px 0;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;font-size:12px;font-weight:600;transition:color .15s}.ces-ag-effort-value::after{content:'';position:absolute;top:50%;left:50%;width:52px;height:26px;border-radius:999px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,rgba(168,85,247,.85)),var(--ces-glow-color,rgba(168,85,247,.45)) 45%,rgba(168,85,247,0) 75%);filter:blur(8px);pointer-events:none;opacity:0;z-index:-1}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65);filter:blur(6px)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.15);filter:blur(8px)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5);filter:blur(14px)}}@keyframes ces-text-bloom{0%{text-shadow:0 0 8px var(--ces-glow-color,#c084fc)}30%{text-shadow:0 0 14px var(--ces-glow-color,#c084fc),0 0 3px #fff}100%{text-shadow:none}}.ces-ag-effort-value.is-glowing{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}.ces-ag-effort-value.is-glowing::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}@media (prefers-reduced-motion:reduce){.ces-panel-shaking,.ces-ag-effort-value.is-glowing,.ces-ag-effort-value.is-glowing::after,.ces-ag-effort-value.ces-text-rise,.ces-ag-effort-value.is-claude-changing{animation:none!important}}html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='model-selector-effort-option']):not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] div[role='presentation']:has(>[role='menu'] [data-testid='model-selector-effort-option']):not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not([data-ag-cs-orch-l2='1']),html[data-ces-slider-ready='1'] div[role='presentation']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not(:has([data-ag-cs-orch-l2='1'])),html[data-ces-slider-ready='1'] [data-testid='orchestrator-picker-effort']:not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span:last-child:not(:first-child):has(>svg:only-child:not(.lucide-check)),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>*:last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>.group-hover\\:hidden{display:flex!important}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:rgba(128,128,145,.14)}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:rgba(24,24,28,.96);color:#f4f4f6;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(12px);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:all .12s ease}.ces-set-opt:hover{background:rgba(255,255,255,.1);color:#fff}.ces-set-opt.is-on{background:rgba(139,92,246,.28);border-color:rgba(139,92,246,.75);color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:rgba(255,255,255,.14)}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>[role='separator']{grid-row:1;grid-column:1}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}";
+var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}to{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}to{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section,.ces-ag-section *{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:#8080912e;box-shadow:inset 0 1px 2px #0000003d,inset 0 0 0 1px #ffffff0f;cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 16px) #a855f780,inset 0 1px 2px #0000003d}.ces-root[data-energy='0'] :is(.ces-star,.ces-energy__sweep){animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px;pointer-events:none}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,#ffffff4d 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite;pointer-events:none}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;pointer-events:none;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px #d8b4fef2;opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0;pointer-events:none}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:#ffffff47;pointer-events:none;transition:background-color .12s}.ces-tick.is-on{background:#ffffffa6}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px #00000057,0 0 0 .5px #0000000f;pointer-events:none;will-change:transform}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:#00000047}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none;pointer-events:none}.ces-root[data-theme='claude']{& :is(.ces-stars,.ces-energy){display:none!important}& .ces-track{background:#80809129;box-shadow:inset 0 1px 2px #00000038,inset 0 0 0 1px #ffffff14}&[data-energy='1'] .ces-track{box-shadow:0 0 16px #a78bfa73,inset 0 1px 2px #00000038}& .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 2px 6px #0006,0 0 0 .5px #0000001f;display:flex;align-items:center;justify-content:center}& .ces-knob-notch,&[data-energy='1'] .ces-claude-canvas{display:block}}.ces-fx-canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;display:none;pointer-events:none;z-index:2}.ces-root[data-style]:not([data-style='classic']){& .ces-track{height:34px!important;border-radius:11px!important;overflow:hidden!important;background:radial-gradient(120% 140% at 50% 0%,#1d202b,#15171e 72%)!important;box-shadow:inset 0 1px 0 #ffffff0d,inset 0 0 0 1px #ffffff14!important}& .ces-track::after,& :is(.ces-fill,.ces-energy,.ces-stars,.ces-ticks,.ces-knob,.ces-claude-canvas,.ag-cs-orch-canvas,.ag-cs-prism-rim-cv){display:none!important}& .ces-fx-canvas{display:block!important;inset:0!important;width:100%!important;height:100%!important;border-radius:inherit!important}}html[data-ag-cs-theme='light']{& .ces-tick{background:#0f172a4d}& .ces-tick.is-on{background:#fffd}& .ces-root[data-style]:not([data-style='classic']) .ces-track{background:radial-gradient(120% 140% at 50% 0%,#f8fafc,#eef2f7 72%)!important;box-shadow:inset 0 1px 0 #fffc,inset 0 0 0 1px #0f172a1f!important}}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}to{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}.ces-ag-effort-value.is-glowing:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1),ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{max-height:26rem!important}.ces-ag-section,.ces-ag-section *{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%}.ces-ag-section{flex-shrink:0}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:#80809114}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px #8b5cf66b,0 0 14px -4px #8b5cf673!important;background:#8b5cf60f}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:18px;padding:1px 0;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;font-size:12px;font-weight:600;transition:color .15s}.ces-ag-effort-value::after{content:'';position:absolute;top:50%;left:50%;width:52px;height:26px;border-radius:999px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,#a855f7d9),var(--ces-glow-color,#a855f773) 45%,#a855f700 75%);filter:blur(8px);pointer-events:none;opacity:0;z-index:-1}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65);filter:blur(6px)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.15);filter:blur(8px)}to{opacity:0;transform:translate(-50%,-50%) scale(1.5);filter:blur(14px)}}@keyframes ces-text-bloom{0%{text-shadow:0 0 8px var(--ces-glow-color,#c084fc)}30%{text-shadow:0 0 14px var(--ces-glow-color,#c084fc),0 0 3px #fff}to{text-shadow:none}}.ces-ag-effort-value.is-glowing{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}.ces-ag-effort-value.is-glowing::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}@media (prefers-reduced-motion:reduce){.ces-ag-effort-value:is(.is-glowing,.ces-text-rise,.is-claude-changing),.ces-ag-effort-value.is-glowing::after{animation:none!important}}html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='model-selector-effort-option']):not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] div[role='presentation']:has(>[role='menu'] [data-testid='model-selector-effort-option']):not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] [role='menu']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not([data-ag-cs-orch-l2='1']),html[data-ces-slider-ready='1'] div[role='presentation']:has([data-testid='orchestrator-picker-effort']):not(:has([data-testid='model-selector-panel'])):not(:has([data-testid='orchestrator-picker-row'])):not(:has([data-ag-cs-orch-l2='1'])),html[data-ces-slider-ready='1'] [data-testid='orchestrator-picker-effort']:not(:has([data-testid='model-selector-panel'])),html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span:last-child:not(:first-child):has(>svg:only-child:not(.lucide-check)),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>*:last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem']:has([data-testid='model-selector-effort-group'])>.group-hover\\:hidden{display:flex!important}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:#80809124}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:#18181cf5;color:#f4f4f6;border:1px solid #ffffff1f;box-shadow:0 12px 32px #0000008c;backdrop-filter:blur(12px);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #ffffff14;font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid #ffffff1a;background:#ffffff0a;color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:all .12s ease}.ces-set-opt:hover{background:#ffffff1a;color:#fff}.ces-set-opt.is-on{background:#8b5cf647;border-color:#8b5cf6bf;color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #ffffff14}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid #ffffff1f;background:#ffffff0f;color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:#ffffff24}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto;&>[role='separator']{grid-row:1;grid-column:1}&>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}}";
 function installStyles(doc) {
 var d = doc || (typeof document !== "undefined" ? document : null);
 if (!d || !d.head) return null;
@@ -746,7 +724,6 @@ if (/^fr/.test(s) || s === "french") return "fr";
 if (/^de/.test(s) || s === "german") return "de";
 return "en";
 }
-function _isZhLang(lk) { var n = _normSliderLang(lk); return n === "zh-CN" || n === "zh-TW"; }
 function openSettingsPanel(options) {
 var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
 var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
@@ -754,7 +731,8 @@ if (!d?.body) return () => {};
 installStyles(d);
 var lk = _normSliderLang(getPrismRootAttr(d, w, "data-ag-cs-lang"), w);
 var zh = lk === "zh-CN" || lk === "zh-TW";
-d.querySelector(".ces-set")?.remove?.();
+var prev = d.querySelector(".ces-set");
+if (prev) { if (prev.__cesCls) prev.__cesCls(); else prev.remove?.(); }
 var mk = (t, c, tx) => { var e = d.createElement(t); if (c) e.className = c; if (tx) e.textContent = tx; return e; };
 var p = markNoTranslate(mk("div", "ces-set"));
 p.setAttribute("role", "dialog");
@@ -806,6 +784,7 @@ var offS = onSettingsChange(ref, w);
 var onPd = (ev) => { if (!p.contains(ev.target)) cls(); };
 var onKd = (ev) => { if (ev?.key === "Escape") { ev.stopPropagation(); cls(); } };
 function cls() { offS(); d.removeEventListener("pointerdown", onPd, true); d.removeEventListener("keydown", onKd, true); p.parentNode?.removeChild(p); }
+p.__cesCls = cls;
 d.addEventListener("pointerdown", onPd, true);
 d.addEventListener("keydown", onKd, true);
 d.body.appendChild(p);
@@ -1250,7 +1229,7 @@ if (te) delete te.__cesLastText;
 _clrSibs(doc);
 for (var v of doc.querySelectorAll('[data-ces-part="value"], .ces-ag-effort-value')) { delete v.__cesLastLabel; delete v.__cesLastKey; }
 for (var p of doc.querySelectorAll(".ces-ag-panel-enhanced")) p.classList?.remove("ces-ag-panel-enhanced");
-for (var a of ["data-ces-model-selected", "data-ag-cs-model-submenu", "data-ag-cs-orch-l2", "data-ag-cs-orch-l3", "data-ces-orch-row", "data-ces-orch-b", "data-ces-orch-tunable"]) {
+for (var a of ["data-ces-model-selected", "data-ag-cs-model-submenu", "data-ag-cs-orch-l2", "data-ag-cs-orch-l3", "data-ag-cs-orch-active", "data-ces-orch-row", "data-ces-orch-b", "data-ces-orch-tunable"]) {
 for (var m of doc.querySelectorAll("[" + a + "]")) m.removeAttribute(a);
 }
 doc.documentElement?.removeAttribute?.("data-ces-slider-ready");
@@ -1296,62 +1275,27 @@ dotEl.style.setProperty("--ces-b", bStr);
 starNodes.push({ el: starEl, dot: dotEl, meta: p });
 }
 var ticksEl = _ce("div", "ces-ticks", "ticks", trackEl);
-var claudeCanvasEl = _ce("canvas", "ces-claude-canvas", "claude-canvas", fillEl);
-claudeCanvasEl.width = 280;
-claudeCanvasEl.height = 28;
-var fxCanvasEl = null;
+var clCv = _ce("canvas", "ces-claude-canvas", "claude-canvas", fillEl);
+clCv.width = 280;
+clCv.height = 28;
+var fxCv0 = null;
 function ensureFxCanvas() {
-if (!fxCanvasEl) {
-fxCanvasEl = _ce("canvas", "ces-fx-canvas", "fx-canvas", trackEl);
-fxCanvasEl.width = 280;
-fxCanvasEl.height = 34;
+if (!fxCv0) {
+fxCv0 = _ce("canvas", "ces-fx-canvas", "fx-canvas", trackEl);
+fxCv0.width = 280;
+fxCv0.height = 34;
 }
-return fxCanvasEl;
+return fxCv0;
 }
 var knobEl = _ce("div", "ces-knob", "knob", trackEl);
 _ce("div", "ces-knob-notch", null, knobEl);
 container.appendChild(rootEl);
-// ── 内部状态机 ──────────────────────────────────────────────────────────
-var destroyed = false;
-var rafId = null;
-var lastFrameMs = 0;
-var claudeRafId = null;
-var _clTm = null;
-var _dLW = 0;
-var claudeAnimStart = 0;
-// 点阵流动相位（秒）：按「帧间隔 × 当前速度倍率」累加，而不是 elapsed × 倍率，
-// 这样拖动中速度连续变化时波纹不会因倍率突变而跳帧/倒退
-var claudeFlowTime = 0;
-var claudeLastTs = 0;
-// 当前位置对应的强度与速度（由 applyVisualPct 每次刷新，RAF 循环读取）
-var claudeIntensity = 0;
-var claudeSpeed = 0;
-var dragging = false;
-var buttonDown = false;
-var draftPct = null;
-var draftIndex = null;
-var snapIndex = null;
-var detentIndex = -1;
-var _lastCmtIdx = -1;
-var lastPtrPct = null;
-var lastPtrMs = 0;
-var ptrSpeed = 0;
-var motionState = null;
-var tickNodes = [];
-var _lastTicks = -1;
-var _lastEng = -1;
-var _lastSlow = -1;
-var dragTrackRect = null;
-var dragSnap = null;
-var dragRafId = null;
-var lastSnap = null;
-var _lastShownIdx = -1;
-var _lastFillCss = "";
-var _lastFillBg = "";
-var _knobTf = false;
-var explicitStyle = opts.sliderStyle ? normalizeSliderStyle(opts.sliderStyle) : "";
-var curStyle = resolveSliderStyle(doc, win, explicitStyle);
-var fxRafId = null, _fxTm = null, cachedFxCtx = null, lastFxPaintAt = 0;
+var destroyed = false, rafId = null, lFMs = 0, clRaf = null, _clTm = null, _dLW = 0, clA0 = 0, clFl = 0, clTs = 0, clInt = 0, clSpd = 0;
+var dragging = false, buttonDown = false, draftPct = null, draftIndex = null, snapIndex = null, detentIndex = -1, _lastCmtIdx = -1;
+var lPPct = null, lPMs = 0, ptrSpeed = 0, mSt = null, tickNodes = [], _lastTicks = -1, _lastEng = -1, _lastSlow = -1;
+var dRect = null, dragSnap = null, dragRafId = null, lastSnap = null, _lastShownIdx = -1, _lastFillCss = "", _lastFillBg = "", _knobTf = false;
+var exSt = opts.sliderStyle ? normalizeSliderStyle(opts.sliderStyle) : "", curStyle = resolveSliderStyle(doc, win, exSt);
+var fxRaf = null, cFxCtx = null, fxPAt = 0, _tW = 0, _tH = 0, _ro = null, _sOff = false;
 var _rAF = function (f) { return win && win.requestAnimationFrame ? win.requestAnimationFrame(f) : null; };
 var _cAF = function (id) { if (id !== null && win && win.cancelAnimationFrame) win.cancelAnimationFrame(id); };
 var _st = function (f, ms) { return (win && win.setTimeout || setTimeout)(f, ms); }, _ct = function (id) { if (id) (win && win.clearTimeout || clearTimeout)(id); };
@@ -1359,7 +1303,7 @@ var _cT = function () { if (_clTm !== null) { _ct(_clTm); _clTm = null; } };
 function nowMs() {
 return win && win.performance && typeof win.performance.now === "function" ? win.performance.now() : Date.now();
 }
-function readSeatSnapshot() {
+function _rdS() {
 var _p = seat && typeof seat._read === "function" ? seat._read() : null, _s = _p || seat;
 var rawLevels = (_s && (Array.isArray(_s.effortLevels) ? _s.effortLevels : Array.isArray(_s.levels) ? _s.levels : []) || []).slice();
 var levels = rawLevels.map(function (item) {
@@ -1378,22 +1322,17 @@ levels: levels, count: count, officialIndex: officialIndex, locked: locked,
 energyStart: stops.start, energyEnd: stops.end, hasOffFirst: stops.hasOffFirst
 };
 }
-function currentShownIndex(snap) {
+function _sIdx(snap) {
 if (dragging && draftIndex !== null) return draftIndex;
 if (snapIndex !== null) return snapIndex;
 return snap.officialIndex;
 }
 function ensureMotion(snap) {
-if (!motionState) {
-var initPct = pctFromIndex(currentShownIndex(snap), snap.count);
-motionState = {
-x: initPct,
-v: 0,
-a: 0,
-target: initPct
-};
+if (!mSt) {
+var initPct = pctFromIndex(_sIdx(snap), snap.count);
+mSt = { x: initPct, v: 0, a: 0, target: initPct };
 }
-return motionState;
+return mSt;
 }
 function _rowEl() {
 return opts.row || (container.closest && container.closest('.ces-ag-effort-row,[data-ces-effort-row="true"],[role="menuitem"]'));
@@ -1457,7 +1396,9 @@ count: count,
 label: st.label,
 effort: st.levelItem ? st.levelItem.effort : "",
 isMax: st.isMax,
-locked: snap.locked
+locked: snap.locked,
+hasOffFirst: snap.hasOffFirst,
+isClaude: snap.isClaude
 });
 } catch (err) {}
 }
@@ -1480,113 +1421,117 @@ var node = tickNodes[j], nc = tickMode === "dim" ? "ces-tick is-dim" : effective
 if (node.el.className !== nc) node.el.className = nc;
 }
 }
-var cachedTrackRect = null;
-var cachedTrackRectAt = 0;
-var cachedSurfaceDark = true;
-var cachedSurfaceDarkAt = 0;
-var lastClaudePaintAt = 0;
-var cachedClaudeCtx = null;
-function _stopClRaf() { _cAF(claudeRafId); _cT(); claudeRafId = cachedTrackRect = null; cachedTrackRectAt = lastClaudePaintAt = 0; }
+var cRect = null, cRectAt = 0, cDark = true, cDarkAt = 0, clPAt = 0, cClCtx = null;
+function _stopClRaf() { _cAF(clRaf); _cT(); clRaf = cRect = null; cRectAt = clPAt = 0; }
 function _clOff() { return destroyed || _isBgWin() || isPrismMotionOff(doc, win); }
 function _schedCl(ms) {
-if (_clTm === null && claudeRafId === null) _clTm = _st(function () { _clTm = null; if (!_clOff() && claudeIntensity > 0) _startClRaf(); }, ms);
+if (_clTm === null && clRaf === null) _clTm = _st(function () { _clTm = null; if (!_clOff() && clInt > 0) _startClRaf(); }, ms);
 }
 function _isBgWin() {
 var r = doc && doc.documentElement, k = "data-ag-cs-win-blur", v = r && r.getAttribute && r.getAttribute(k);
 return !!(doc && (doc.hidden || v === "1" || (r && r.hasAttribute && r.hasAttribute(k) && v !== "0")));
 }
 function _trkRect(now) {
-var r = dragging && dragTrackRect && dragTrackRect.width > 0 ? dragTrackRect : cachedTrackRect;
-if (!r || (!dragging && now && now - cachedTrackRectAt > 250)) {
+var r = dragging && dRect && dRect.width > 0 ? dRect : cRect;
+if (!r || (!dragging && now && now - cRectAt > 250)) {
 r = trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : null;
-if (r && r.width > 0) { cachedTrackRect = r; cachedTrackRectAt = now || nowMs(); if (dragging) dragTrackRect = r; }
+if (r && r.width > 0) { cRect = r; cRectAt = now || nowMs(); if (dragging) dRect = r; }
 }
 return r;
 }
 function stepClaudeCanvas(nowTs) {
-claudeRafId = null;
+clRaf = null;
 if (_clOff()) { _stopClRaf(); return; }
-var snap = (dragging && dragSnap) || lastSnap || readSeatSnapshot();
-if (!snap.isClaude || snap.locked || claudeIntensity <= 0) { _stopClRaf(); return; }
+var snap = (dragging && dragSnap) || lastSnap || _rdS();
+if (!snap.isClaude || snap.locked || clInt <= 0) { _stopClRaf(); return; }
 var now = typeof nowTs === "number" && nowTs > 0 ? nowTs : nowMs(), X = Math.max, N = Math.min, R = Math.round;
-var pr = N(1, X(0, now - claudeAnimStart) / CLAUDE_SWEEP_MS), iq = motionMode(win, null, doc) === "quick", idle = !dragging && pr >= 1, gap = idle ? (claudeIntensity >= 0.7 ? 32 : 50) : 15.5;
-if (lastClaudePaintAt > 0 && now - lastClaudePaintAt < gap) {
-if (idle && !iq) _schedCl(X(1, Math.ceil(gap - (now - lastClaudePaintAt))));
-else claudeRafId = _rAF(stepClaudeCanvas);
+var pr = N(1, X(0, now - clA0) / CLAUDE_SWEEP_MS), iq = motionMode(win, null, doc) === "quick", idle = !dragging && pr >= 1, gap = idle ? (clInt >= 0.7 ? 32 : 50) : 15.5;
+if (clPAt > 0 && now - clPAt < gap) {
+if (idle && !iq) _schedCl(X(1, Math.ceil(gap - (now - clPAt))));
+else clRaf = _rAF(stepClaudeCanvas);
 return;
 }
-lastClaudePaintAt = now;
-claudeFlowTime += (claudeLastTs > 0 ? N(0.05, X(0, (now - claudeLastTs) / 1000)) : 0) * claudeSpeed;
-claudeLastTs = now;
-if (now - cachedSurfaceDarkAt > 300 || !cachedSurfaceDarkAt) { cachedSurfaceDark = surfaceIsDark(win, doc); cachedSurfaceDarkAt = now; }
-var rect = _trkRect(now), tW = trackEl.clientWidth || (rect && rect.width > 0 ? rect.width : 280), th = trackEl.clientHeight || (rect && rect.height > 0 ? R(rect.height) : 28);
-var dpr = X(1, N(3, (win && +win.devicePixelRatio) || 1)), fw = X(1, R(tW)), bw = X(1, R(fw * dpr)), bh = X(1, R(th * dpr)), cv = claudeCanvasEl, cs = cv.style;
-var tw = X(1, N(fw, R(KNOB_RADIUS + (tW - KNOB_RADIUS * 2) * (motionState ? clamp01(motionState.x) : 0))));
+clPAt = now;
+clFl += (clTs > 0 ? N(0.05, X(0, (now - clTs) / 1000)) : 0) * clSpd;
+clTs = now;
+if (now - cDarkAt > 300 || !cDarkAt) { cDark = surfaceIsDark(win, doc); cDarkAt = now; }
+var dmC = _trkDims(now, 28), tW = dmC[0], th = dmC[1];
+var dpr = X(1, N(3, (win && +win.devicePixelRatio) || 1)), fw = X(1, R(tW)), bw = X(1, R(fw * dpr)), bh = X(1, R(th * dpr)), cv = clCv, cs = cv.style;
+var tw = X(1, N(fw, R(KNOB_RADIUS + (tW - KNOB_RADIUS * 2) * (mSt ? clamp01(mSt.x) : 0))));
 if (cv.width !== bw) cv.width = bw;
 if (cv.height !== bh) cv.height = bh;
 if (cs.width !== fw + "px") cs.width = fw + "px";
 if (cs.height !== th + "px") cs.height = th + "px";
-var cctx = cachedClaudeCtx || (cv.getContext && (cachedClaudeCtx = cv.getContext("2d")));
+var cctx = cClCtx || (cv.getContext && (cClCtx = cv.getContext("2d")));
 if (cctx) {
 if (cctx.setTransform) cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 var clp = tw < fw && cctx.save && cctx.rect && cctx.clip;
 if (tw < fw) cctx.clearRect(tw, 0, fw - tw + 1, th + 1);
 if (clp) { cctx.save(); cctx.beginPath(); cctx.rect(0, 0, tw, th); cctx.clip(); }
-paintDither(cctx, tw, th, cachedSurfaceDark, pr, claudeFlowTime, claudeIntensity);
+paintDither(cctx, tw, th, cDark, pr, clFl, clInt);
 if (clp) cctx.restore();
 }
 if (idle) { if (iq) _stopClRaf(); else _schedCl(gap); return; }
-claudeRafId = _rAF(stepClaudeCanvas);
+clRaf = _rAF(stepClaudeCanvas);
 }
 function _startClRaf() {
 if (_clOff()) { _stopClRaf(); return; }
 if (dragging) _cT();
-if (claudeRafId !== null || _clTm !== null) return;
-claudeRafId = _rAF(stepClaudeCanvas);
-if (claudeRafId === null) stepClaudeCanvas(nowMs());
+if (clRaf !== null || _clTm !== null) return;
+clRaf = _rAF(stepClaudeCanvas);
+if (clRaf === null) stepClaudeCanvas(nowMs());
+}
+function _trkDims(now, defH) {
+if (_tW > 0 && _tH > 0) return [_tW, _tH];
+var cw = trackEl.clientWidth, ch = trackEl.clientHeight;
+if (cw > 0 && ch > 0) return [_tW = cw, _tH = ch];
+var r = _trkRect(now);
+return [r && r.width > 0 ? r.width : 280, r && r.height > 0 ? Math.round(r.height) : defH];
 }
 function _fxPaused() { return destroyed || curStyle === "classic" || Boolean(doc && doc.hidden) || (!dragging && _isBgWin()); }
-function _stopFxRaf() { _cAF(fxRafId); if (_fxTm !== null) { _ct(_fxTm); _fxTm = null; } fxRafId = null; lastFxPaintAt = 0; }
+function _stopFxRaf() { _cAF(fxRaf); fxRaf = null; fxPAt = 0; }
 function onFxResume() { if (!destroyed && curStyle !== "classic") _startFxRaf(); }
 function paintFxNow(nowTs) {
 if (destroyed || curStyle === "classic") return;
-var fxCv = ensureFxCanvas();
-var snap = (dragging && dragSnap) || lastSnap || readSeatSnapshot();
-var rect = _trkRect(nowTs), tW = trackEl.clientWidth || (rect && rect.width > 0 ? rect.width : 280), th = trackEl.clientHeight || (rect && rect.height > 0 ? Math.round(rect.height) : 34);
-var dpr = Math.max(1, Math.min(2, (win && +win.devicePixelRatio) || 1)), fw = Math.max(1, Math.round(tW)), fh = Math.max(1, Math.round(th));
-var bw = Math.round(fw * dpr), bh = Math.round(fh * dpr);
+var now = typeof nowTs === "number" && nowTs > 0 ? nowTs : nowMs();
+fxPAt = now;
+var fxCv = ensureFxCanvas(), snap = (dragging && dragSnap) || lastSnap || _rdS();
+if (now - cDarkAt > 300 || !cDarkAt) { cDark = surfaceIsDark(win, doc); cDarkAt = now; }
+var dm = _trkDims(now, 34), fw = Math.max(1, Math.round(dm[0])), fh = Math.max(1, Math.round(dm[1]));
+var dpr = Math.max(1, Math.min(2, (win && +win.devicePixelRatio) || 1)), bw = Math.round(fw * dpr), bh = Math.round(fh * dpr);
 if (fxCv.width !== bw) fxCv.width = bw;
 if (fxCv.height !== bh) fxCv.height = bh;
-var fctx = cachedFxCtx || (fxCv.getContext && (cachedFxCtx = fxCv.getContext("2d")));
+var fctx = cFxCtx || (fxCv.getContext && (cFxCtx = fxCv.getContext("2d")));
 if (fctx) {
 if (fctx.setTransform) fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-var p = motionState ? clamp01(motionState.x) : pctFromIndex(snap.officialIndex, snap.count);
-paintFxSlider(fctx, curStyle, fw, fh, p, motionState ? motionState.v : 0, snap.count, snap.locked, (nowTs || nowMs()) * 0.001, resolvePrismAccentTone(doc, win));
+var p = mSt ? clamp01(mSt.x) : pctFromIndex(snap.officialIndex, snap.count);
+paintFxSlider(fctx, curStyle, fw, fh, p, mSt ? mSt.v : 0, snap.count, snap.locked, now * 0.001, resolvePrismAccentTone(doc, win), cDark);
 }
 }
 function stepFxCanvas(nowTs) {
-fxRafId = null;
+fxRaf = null;
 if (_fxPaused()) { _stopFxRaf(); return; }
 var now = typeof nowTs === "number" && nowTs > 0 ? nowTs : nowMs();
 if (isFxMotionOff(doc, win)) { paintFxNow(now); _stopFxRaf(); return; }
-lastFxPaintAt = now;
+if (fxPAt > 0 && now - fxPAt < (dragging ? 15.5 : 33)) { fxRaf = _rAF(stepFxCanvas); return; }
 paintFxNow(now);
-fxRafId = _rAF(stepFxCanvas);
+fxRaf = _rAF(stepFxCanvas);
 }
 function _startFxRaf() {
 if (_fxPaused()) { _stopFxRaf(); return; }
 if (isFxMotionOff(doc, win)) { paintFxNow(nowMs()); _stopFxRaf(); return; }
-if (fxRafId !== null) return;
-fxRafId = _rAF(stepFxCanvas);
-if (fxRafId === null) paintFxNow(nowMs());
+if (fxRaf !== null) return;
+fxRaf = _rAF(stepFxCanvas);
+if (fxRaf === null) paintFxNow(nowMs());
 }
-function applyVisualPct(snap, effectivePct, showIdx) {
+function _apV(snap, effectivePct, showIdx) {
 lastSnap = snap;
 var p = clamp01(effectivePct), count = snap.count, safeIdx = Math.max(0, Math.min(Math.max(0, count - 1), showIdx));
-var levelItem = snap.levels[safeIdx], label = levelItem ? levelItem.label : "", theme = snap.theme || "codex";
+var levelItem = snap.levels[safeIdx], label = levelItem ? levelItem.label : "", theme = snap.theme || "codex", prevStyle = curStyle;
 _sa(rootEl, "data-theme", theme);
 _sa(trackEl, "data-theme", theme);
-if (!explicitStyle) curStyle = resolveSliderStyle(doc, win, "");
+if (!exSt) curStyle = resolveSliderStyle(doc, win, "");
+if (curStyle !== prevStyle) { _tW = _tH = 0; cRect = null; }
 _sa(rootEl, "data-style", curStyle);
 _sa(trackEl, "data-style", curStyle);
 _sa(rootEl, "tabindex", "-1");
@@ -1597,40 +1542,42 @@ _sa(rootEl, "aria-valuetext", label);
 _sa(rootEl, "aria-disabled", snap.locked ? "true" : "false");
 if (snap.locked) { if (!trackEl.classList.contains("is-locked")) trackEl.classList.add("is-locked"); }
 else if (trackEl.classList.contains("is-locked")) trackEl.classList.remove("is-locked");
-var curTone = resolvePrismAccentTone(doc, win), motOff = isPrismMotionOff(doc, win);
+var curTone = resolvePrismAccentTone(doc, win), motOff = isPrismMotionOff(doc, win), isFx = curStyle !== "classic";
 var offsetCss = knobOffsetOf(p, KNOB_RADIUS), fillBg = fillBackgroundFor(p, snap.energyStart, snap.energyEnd, snap.isClaude, curTone);
 if (offsetCss !== _lastFillCss) { _lastFillCss = offsetCss; trackEl.style.setProperty("--ces-fill", offsetCss); }
 if (fillBg !== _lastFillBg) { _lastFillBg = fillBg; trackEl.style.setProperty("--ces-fill-bg", fillBg); }
-var kW = dragging ? (_dLW || trackEl.clientWidth || (dragTrackRect && dragTrackRect.width) || 0) : 0;
+var kW = dragging ? (_dLW || trackEl.clientWidth || (dRect && dRect.width) || 0) : 0;
 if (kW > 0) {
 if (!_knobTf) { knobEl.style.left = "0px"; _knobTf = true; }
 knobEl.style.transform = "translate3d(" + (KNOB_RADIUS + (kW - KNOB_RADIUS * 2) * p).toFixed(1) + "px,0,0)";
 } else if (_knobTf) { knobEl.style.left = knobEl.style.transform = ""; _knobTf = false; }
-if (curStyle !== "classic") {
-claudeIntensity = 0;
-if (claudeCanvasEl.style.display !== "none") claudeCanvasEl.style.display = "none";
+if (isFx) {
+clInt = 0;
+if (clCv.style.display !== "none") clCv.style.display = "none";
 _stopClRaf();
 var fxCv = ensureFxCanvas();
 if (fxCv.style.display !== "block") fxCv.style.display = "block";
 paintFxNow(nowMs());
 _startFxRaf();
 } else {
-if (fxCanvasEl && fxCanvasEl.style.display !== "none") fxCanvasEl.style.display = "none";
+if (fxCv0 && fxCv0.style.display !== "none") fxCv0.style.display = "none";
 _stopFxRaf();
-claudeIntensity = !motOff && curTone !== "mono" && snap.isClaude && !snap.locked && count > 1 ? claudeIntensityFor(p, snap.energyStart) : 0;
-claudeSpeed = claudeSpeedFor(p, snap.energyStart);
-if (claudeIntensity > 0) {
-if (claudeCanvasEl.style.display !== "block") { claudeCanvasEl.style.display = "block"; claudeAnimStart = nowMs(); claudeLastTs = 0; }
+clInt = !motOff && curTone !== "mono" && snap.isClaude && !snap.locked && count > 1 ? claudeIntensityFor(p, snap.energyStart) : 0;
+clSpd = claudeSpeedFor(p, snap.energyStart);
+if (clInt > 0) {
+if (clCv.style.display !== "block") { clCv.style.display = "block"; clA0 = nowMs(); clTs = 0; }
 _startClRaf();
 } else {
-if (claudeCanvasEl.style.display !== "none") claudeCanvasEl.style.display = "none";
+if (clCv.style.display !== "none") clCv.style.display = "none";
 _stopClRaf();
 }
 }
 var energy = snap.locked || motOff ? 0 : energyForPct(p, snap.energyStart), slowdown = motionMode(win, null, doc) === "quick" ? _RM_SLOW : 1;
-if (Math.abs(energy - _lastEng) > 1e-5 || slowdown !== _lastSlow) {
+if (Math.abs(energy - _lastEng) > 1e-5 || slowdown !== _lastSlow || (!isFx && !snap.isClaude && _sOff)) {
 _lastEng = energy; _lastSlow = slowdown;
 _sa(rootEl, "data-energy", energy > 0 ? "1" : "0");
+if (!isFx && !snap.isClaude) {
+_sOff = false;
 rootEl.style.setProperty("--ces-energy", String(Math.round(energy * 1000) / 1000));
 var slo = String(starLayerOpacityFor(energy)), vc = Math.round(energy * PARTICLES.length), sf = speedFor(p, snap.energyStart);
 trackEl.style.setProperty("--ces-star-opacity", slo);
@@ -1642,24 +1589,25 @@ st.display = i < vc ? "" : "none";
 st.animationDuration = dur.toFixed(3) + "s";
 st.animationDelay = starDelayFor(i, dur).toFixed(3) + "s";
 }
+} else _sOff = true;
 }
-renderTicks(snap, p);
+if (!isFx) renderTicks(snap, p);
 _syncHeadTrig(snap, safeIdx);
 }
-function stopFrames() { _cAF(rafId); rafId = null; lastFrameMs = 0; }
+function stopFrames() { _cAF(rafId); rafId = null; lFMs = 0; }
 function stepFrame(ts) {
 rafId = null;
 if (destroyed) return;
-var snap = readSeatSnapshot(), m = ensureMotion(snap), params = motionParamsForMode(motionMode(win, null, doc));
+var snap = _rdS(), m = ensureMotion(snap), params = motionParamsForMode(motionMode(win, null, doc));
 var now = typeof ts === "number" && ts > 0 ? ts : nowMs();
-motionStep(m, lastFrameMs > 0 ? (now - lastFrameMs) / 1000 : 1 / 60, params);
-lastFrameMs = now;
-applyVisualPct(snap, m.x, currentShownIndex(snap));
+motionStep(m, lFMs > 0 ? (now - lFMs) / 1000 : 1 / 60, params);
+lFMs = now;
+_apV(snap, m.x, _sIdx(snap));
 if (!motionSettled(m, params)) startFrames();
 else {
 m.x = clamp01(m.target); m.v = m.a = 0;
 if (!dragging) snapIndex = null;
-applyVisualPct(snap, m.x, currentShownIndex(snap));
+_apV(snap, m.x, _sIdx(snap));
 }
 }
 function startFrames() {
@@ -1683,12 +1631,8 @@ if (valEl.style && valEl.style.setProperty) valEl.style.setProperty("--ces-glow-
 _reAnim(valEl, ["is-glowing"], "_g", 450);
 }
 }
-/**
-* 立即把目标档位写回宿主（Antigravity React Fiber 或 Seat）：
-* 拖过档位边界时同步触发，无需等待 pointerup 松手。
-*/
 function commitAtIndex(targetIndex, reason) {
-var snap = readSeatSnapshot();
+var snap = _rdS();
 if (snap.locked || snap.count <= 1) return;
 var idx = Math.max(0, Math.min(snap.count - 1, targetIndex)), item = snap.levels[idx];
 if (!item) return;
@@ -1704,29 +1648,31 @@ catch (err) { tracePush("commit-error", { message: String(err && err.message ? e
 if (typeof opts.onCommit === "function") try { opts.onCommit(item, idx, reason || "drag"); } catch (err) {}
 }
 function _cancelDragRaf() { _cAF(dragRafId); dragRafId = null; }
+var _FX_PAD = { orbital: [48, 62, 24], prism: [28, 70, 20], plasma: [34, 52, 16], ferrofluid: [20, 40, 20] };
 function pctAtClientX(clientX) {
 var rect = _trkRect(0);
 if (!rect || rect.width <= 0) return null;
-if (curStyle === "orbital") return clamp01((clientX - rect.left - 48) / Math.max(20, rect.width - 62));
+var fp = _FX_PAD[curStyle];
+if (fp) return clamp01((clientX - rect.left - fp[0]) / Math.max(fp[2], rect.width - fp[1]));
 return clamp01((clientX - rect.left - KNOB_RADIUS) / Math.max(1, rect.width - KNOB_RADIUS * 2));
 }
 function _flushDragVisual() {
 dragRafId = null;
 if (destroyed || !dragging) return;
-var ds = dragSnap || readSeatSnapshot(), dm = ensureMotion(ds);
-applyVisualPct(ds, dm.x, draftIndex !== null ? draftIndex : ds.officialIndex);
+var ds = dragSnap || _rdS(), dm = ensureMotion(ds);
+_apV(ds, dm.x, draftIndex !== null ? draftIndex : ds.officialIndex);
 }
 function moveToClientX(clientX, isInitialDown) {
-var snap = (dragging && dragSnap) || readSeatSnapshot();
+var snap = (dragging && dragSnap) || _rdS();
 if (snap.locked || snap.count <= 0) return;
 var ptrPct = pctAtClientX(clientX);
 if (ptrPct === null) ptrPct = pctFromIndex(snap.officialIndex, snap.count);
 var now = nowMs();
-if (lastPtrPct !== null && lastPtrMs > 0) {
-var dt = (now - lastPtrMs) / 1000;
-if (dt > 1e-4 && dt < 0.25) ptrSpeed = ptrSpeed * (1 - _PS_EMA) + ((ptrPct - lastPtrPct) / dt) * _PS_EMA;
+if (lPPct !== null && lPMs > 0) {
+var dt = (now - lPMs) / 1000;
+if (dt > 1e-4 && dt < 0.25) ptrSpeed = ptrSpeed * (1 - _PS_EMA) + ((ptrPct - lPPct) / dt) * _PS_EMA;
 } else ptrSpeed = 0;
-lastPtrPct = ptrPct; lastPtrMs = now;
+lPPct = ptrPct; lPMs = now;
 var nowIndex;
 if (motionMode(win, null, doc) === "fast") {
 nowIndex = isInitialDown ? indexFromPct(ptrPct, snap.count) : detentTargetIndex(detentIndex >= 0 && detentIndex < snap.count ? detentIndex : snap.officialIndex, ptrPct, snap.count);
@@ -1738,7 +1684,7 @@ m.x = m.target = ptrPct; m.v = m.a = 0;
 stopFrames();
 if (isInitialDown || !win || typeof win.requestAnimationFrame !== "function") {
 _cancelDragRaf();
-applyVisualPct(snap, ptrPct, nowIndex);
+_apV(snap, ptrPct, nowIndex);
 } else {
 if (nowIndex !== _lastShownIdx) { _lastShownIdx = nowIndex; _syncValOnly(snap, nowIndex); }
 if (dragRafId === null) dragRafId = _rAF(_flushDragVisual);
@@ -1749,17 +1695,17 @@ var m = ensureMotion(snap), tgt = pctFromIndex(idx, snap.count);
 m.target = tgt;
 if (imm) {
 m.x = tgt; m.v = m.a = 0; snapIndex = null; stopFrames();
-applyVisualPct(snap, m.x, idx);
+_apV(snap, m.x, idx);
 } else {
 if (typeof startX === "number") { m.x = startX; m.v = m.a = 0; }
-applyVisualPct(snap, m.x, idx);
+_apV(snap, m.x, idx);
 startFrames();
 }
 }
 function endDrag(clientX) {
 if (!dragging) return;
 _cancelDragRaf();
-var snap = dragSnap || readSeatSnapshot();
+var snap = dragSnap || _rdS();
 var ptrPct = draftPct !== null ? draftPct : pctFromIndex(snap.officialIndex, snap.count);
 if (typeof clientX === "number") {
 var p = pctAtClientX(clientX);
@@ -1768,30 +1714,30 @@ if (p !== null) ptrPct = p;
 var mode = motionMode(win, null, doc), finalIndex;
 if (mode === "fast") finalIndex = detentTargetIndex(detentIndex >= 0 && detentIndex < snap.count ? detentIndex : snap.officialIndex, ptrPct, snap.count);
 else if (mode === "quick") finalIndex = indexFromPct(ptrPct, snap.count);
-else finalIndex = releaseIndexFor(ptrPct, ptrSpeed, lastPtrMs > 0 ? Math.max(0, (nowMs() - lastPtrMs) / 1000) : 1, snap.count);
+else finalIndex = releaseIndexFor(ptrPct, ptrSpeed, lPMs > 0 ? Math.max(0, (nowMs() - lPMs) / 1000) : 1, snap.count);
 dragging = buttonDown = false;
-dragTrackRect = dragSnap = draftPct = draftIndex = lastPtrPct = null;
+dRect = dragSnap = draftPct = draftIndex = lPPct = null;
 _dLW = 0;
 detentIndex = _lastShownIdx = -1;
 ptrSpeed = 0;
 snapIndex = finalIndex;
 if (finalIndex !== snap.officialIndex) commitAtIndex(finalIndex, "release");
-_settle(readSeatSnapshot(), finalIndex, mode === "quick", ptrPct);
+_settle(_rdS(), finalIndex, mode === "quick", ptrPct);
 }
 function swallowEvent(ev) { if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation(); }
 function onPointerDown(ev) {
 if (ev && typeof ev.button === "number" && ev.button !== 0) return;
-var snap = readSeatSnapshot();
+var snap = _rdS();
 if (snap.locked || snap.count <= 1) return;
 swallowEvent(ev);
 if (typeof ev.preventDefault === "function") ev.preventDefault();
 dragging = buttonDown = true;
 dragSnap = snap;
-dragTrackRect = trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : null;
-_dLW = trackEl.clientWidth || (dragTrackRect && dragTrackRect.width) || 0;
-if (dragTrackRect && dragTrackRect.width > 0) { cachedTrackRect = dragTrackRect; cachedTrackRectAt = nowMs(); }
+dRect = trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : null;
+_dLW = trackEl.clientWidth || (dRect && dRect.width) || 0;
+if (dRect && dRect.width > 0) { cRect = dRect; cRectAt = nowMs(); }
 _lastCmtIdx = detentIndex = snap.officialIndex;
-snapIndex = lastPtrPct = null;
+snapIndex = lPPct = null;
 try { if (trackEl.setPointerCapture && ev.pointerId !== undefined) trackEl.setPointerCapture(ev.pointerId); } catch (err) {}
 moveToClientX(ev.clientX, true);
 }
@@ -1814,9 +1760,9 @@ buttonDown = false;
 endDrag();
 }
 function onKeyDown(ev) {
-var snap = readSeatSnapshot();
+var snap = _rdS();
 if (snap.locked || snap.count <= 1) return;
-var key = ev && ev.key, curIdx = currentShownIndex(snap), nextIdx = null;
+var key = ev && ev.key, curIdx = _sIdx(snap), nextIdx = null;
 if (key === "ArrowLeft" || key === "ArrowDown") nextIdx = Math.max(0, curIdx - 1);
 else if (key === "ArrowRight" || key === "ArrowUp") nextIdx = Math.min(snap.count - 1, curIdx + 1);
 else if (key === "Home") nextIdx = 0;
@@ -1826,13 +1772,14 @@ swallowEvent(ev);
 if (typeof ev.preventDefault === "function") ev.preventDefault();
 snapIndex = nextIdx;
 commitAtIndex(nextIdx, "key");
-_settle(readSeatSnapshot(), nextIdx, motionMode(win, null, doc) === "quick");
+_settle(_rdS(), nextIdx, motionMode(win, null, doc) === "quick");
 }
 function onBlockMenuClose(ev) { swallowEvent(ev); }
 var _trkEvs = [["pointerdown", onPointerDown], ["pointermove", onPointerMove], ["pointerup", onPointerUp], ["pointercancel", onPointerCancel], ["lostpointercapture", onPointerCancel], ["pointerenter", onFxResume], ["click", onBlockMenuClose], ["mouseup", onBlockMenuClose]];
 for (var _ei = 0; _ei < _trkEvs.length; _ei += 1) trackEl.addEventListener(_trkEvs[_ei][0], _trkEvs[_ei][1]);
 rootEl.addEventListener("keydown", onKeyDown);
-function onWinResize() { dragTrackRect = cachedTrackRect = null; _dLW = cachedTrackRectAt = 0; }
+function onWinResize() { dRect = cRect = null; _dLW = cRectAt = _tW = _tH = 0; }
+if (win && typeof win.ResizeObserver === "function") try { _ro = new win.ResizeObserver(function (es) { var r = es?.[0]?.contentRect; if (r?.width > 0) { _tW = Math.round(r.width); _tH = Math.round(r.height); cRect = null; } }); _ro.observe(trackEl); } catch (e) { _ro = null; }
 function _wEv(m) {
 if (win && win[m]) { win[m]("resize", onWinResize); win[m]("blur", onPointerCancel); win[m]("focus", onFxResume); }
 if (doc && doc[m]) doc[m]("visibilitychange", onFxResume);
@@ -1840,44 +1787,31 @@ if (doc && doc[m]) doc[m]("visibilitychange", onFxResume);
 _wEv("addEventListener");
 function syncFromExternal() {
 if (destroyed || dragging) return;
-var snap = readSeatSnapshot(), m = ensureMotion(snap), idx = snap.officialIndex, mode = motionMode(win, null, doc);
+var snap = _rdS(), m = ensureMotion(snap), idx = snap.officialIndex, mode = motionMode(win, null, doc);
 m.target = pctFromIndex(idx, snap.count);
 _settle(snap, idx, snap.locked || mode === "quick" || motionSettled(m, motionParamsForMode(mode)));
 }
-var offSeat =
-seat && typeof seat.subscribe === "function"
-? seat.subscribe(function () {
-syncFromExternal();
-})
-: function () {};
+var offSeat = seat && typeof seat.subscribe === "function" ? seat.subscribe(syncFromExternal) : function () {};
 var offSettings = onSettingsChange(function () {
-var snap = readSeatSnapshot();
-var m = ensureMotion(snap);
-applyVisualPct(snap, m.x, currentShownIndex(snap));
+var snap = _rdS(), m = ensureMotion(snap);
+_apV(snap, m.x, _sIdx(snap));
 }, win);
-// 首次同步渲染
-var initSnap = readSeatSnapshot();
-var initMotion = ensureMotion(initSnap);
-initMotion.x = pctFromIndex(initSnap.officialIndex, initSnap.count);
-initMotion.target = initMotion.x;
-applyVisualPct(initSnap, initMotion.x, initSnap.officialIndex);
+var initSnap = _rdS(), initMotion = ensureMotion(initSnap);
+initMotion.x = initMotion.target = pctFromIndex(initSnap.officialIndex, initSnap.count);
+_apV(initSnap, initMotion.x, initSnap.officialIndex);
 return {
 unmount: function () {
 destroyed = true;
-stopFrames();
-_cancelDragRaf();
-_stopClRaf();
-_stopFxRaf();
-fxCanvasEl = null;
-cachedClaudeCtx = cachedFxCtx = null;
-dragTrackRect = dragSnap = lastSnap = null;
-_dLW = 0;
+stopFrames(); _cancelDragRaf(); _stopClRaf(); _stopFxRaf();
+try { _ro?.disconnect?.(); } catch (e) {}
+_ro = fxCv0 = cClCtx = cFxCtx = dRect = dragSnap = lastSnap = null;
+_dLW = _tW = _tH = 0;
 clearMaxEffects();
 var valEl = opts.valueElement || findValueElement(_rowEl());
 if (valEl) {
 _ct(valEl._ct); valEl._ct = null;
 if (valEl._cr) { _cAF(valEl._cr); valEl._cr = null; }
-if (valEl.classList) { valEl.classList.remove("ces-text-rise", "is-claude-changing"); }
+if (valEl.classList) valEl.classList.remove("ces-text-rise", "is-claude-changing");
 delete valEl.__cesLastLabel;
 delete valEl.__cesLastKey;
 }
@@ -1886,18 +1820,15 @@ if (typeof offSettings === "function") offSettings();
 _wEv("removeEventListener");
 for (var _ri = 0; _ri < _trkEvs.length; _ri += 1) trackEl.removeEventListener(_trkEvs[_ri][0], _trkEvs[_ri][1]);
 rootEl.removeEventListener("keydown", onKeyDown);
-if (rootEl.parentNode === container) {
-container.removeChild(rootEl);
-}
+if (rootEl.parentNode === container) container.removeChild(rootEl);
 },
-refresh: function () {
-syncFromExternal();
-},
+refresh: syncFromExternal,
 setStyle: function (nextStyle) {
-explicitStyle = normalizeSliderStyle(nextStyle);
-curStyle = explicitStyle;
-var snap = readSeatSnapshot(), m = ensureMotion(snap);
-applyVisualPct(snap, m.x, currentShownIndex(snap));
+var ns = normalizeSliderStyle(nextStyle);
+if (ns !== curStyle) { _tW = _tH = 0; cRect = null; }
+exSt = curStyle = ns;
+var snap = _rdS(), m = ensureMotion(snap);
+_apV(snap, m.x, _sIdx(snap));
 }
 };
 }
@@ -2003,7 +1934,6 @@ var activePanel = null;
 var activeSection = null;
 var activeRow = null;
 var activeValueEl = null;
-var activeHostEl = null;
 var _seatLs = new Set();
 var activeBaseOverride = null;
 var _actOptOvr = null;
@@ -2013,6 +1943,9 @@ var _boundSubs = new Set();
 var _hiddenL3 = new Map();
 var observer = null;
 var _intMut = false;
+var _scanCtx = null;
+var _scanProf = null;
+var _inScan = false;
 var trackedTrigger = null;
 var trackedPane = null;
 function _trackTarget(ev) {
@@ -2127,7 +2060,8 @@ if (effortSpan) _setEffTxt(effortSpan, expEff);
 }
 }
 var trigLbl = profile.locked ? (profile.modelOption && parseModelLabel(profile.modelOption.label) ? profile.currentLabel : "") : profile.currentLabel;
-syncTriggerColor(doc, trigLbl, idx, count, isMax, false, Boolean(profile.isClaude), triggerBtn);
+var acTone = resolvePrismAccentTone(doc, win);
+syncTriggerColor(doc, trigLbl, idx, count, isMax, energyStopsFor(profile.levels).hasOffFirst, Boolean(profile.isClaude), triggerBtn);
 var panel = findAntigravityPanel(doc);
 if (!panel) return;
 var _s = (st, c) => { var o = c ? "1" : "", w = c ? "600" : ""; if (st.color !== c) st.color = c; if (st.opacity !== o) st.opacity = o; if (st.fontWeight !== w) st.fontWeight = w; };
@@ -2150,7 +2084,7 @@ _mkSel(gSpan.closest('[role="menuitem"]'), sel);
 if (sib?.tagName === "SPAN") {
 var dE = sel ? profile.currentLabel : rowProf.currentLabel, dI = sel ? profile.currentIndex : rowProf.currentIndex, dC = rowProf.levels.length;
 _setEffTxt(sib, dE);
-_s(sib.style, valueColorFor(dE, dI, dC, dC > 1 && dI === dC - 1, false) || "");
+_s(sib.style, valueColorFor(dE, dI, dC, dC > 1 && dI === dC - 1 && !isOffLevel(dE), energyStopsFor(rowProf.levels).hasOffFirst, Boolean(rowProf.isClaude), acTone) || "");
 }
 }
 for (var sItem of panel.querySelectorAll('[data-testid="model-selector-item"]')) {
@@ -2158,7 +2092,7 @@ var sLabel = sItem.getAttribute("data-model-label") || (sItem.textContent || "")
 _mkSel(sItem, !profile.isOrchestrator && (profile.modelOption?.label === sLabel || profile.baseName === sLabel));
 }
 }
-function _curProf() { return getActiveProfile(getLiveContext()); }
+function _curProf() { return _scanProf || getActiveProfile(_scanCtx || getLiveContext()); }
 function _syP() { try { win?.__agPrism?.sync?.(); } catch {} }
 var agSeatAdapter = {
 _read: function () { var p = _curProf(); return p && _isTrigLocked(doc, _resolveCurTrigger()) ? Object.assign({}, p, { locked: true }) : p; },
@@ -2571,7 +2505,7 @@ if (activeValueEl) { delete activeValueEl.__cesLastLabel; delete activeValueEl._
 _clrSibs(activePanel);
 if (activeMount) { activeMount.unmount(); activeMount = null; }
 if (activeSection && activeSection.parentNode) activeSection.parentNode.removeChild(activeSection);
-activeSection = activeRow = activeValueEl = activeHostEl = activePanel = activeBaseOverride = _actOptOvr = _orchPlanOvr = null;
+activeSection = activeRow = activeValueEl = activePanel = activeBaseOverride = _actOptOvr = _orchPlanOvr = null;
 }
 function _mntSec(panel, ctx) {
 doc.documentElement?.setAttribute?.("data-ag-cs-model-menu", "1");
@@ -2616,7 +2550,6 @@ activePanel = panel;
 activeSection = section;
 activeRow = row;
 activeValueEl = valueEl;
-activeHostEl = hostEl;
 activeMount = mountCodexEffortSlider({
 container: hostEl,
 panel: panel,
@@ -2627,11 +2560,11 @@ document: doc,
 window: win,
 sliderStyle: curSliderStyle || undefined,
 onVisualChange: function (vState) {
-if (vState && vState.dragging) return;
+if (_inScan) return;
 _withMut(function () {
 var liveCtx = getLiveContext();
 if (liveCtx) _syncAgDom(liveCtx, getActiveProfile(liveCtx));
-else syncTriggerColor(doc, vState.label, vState.index, vState.count, vState.isMax, false);
+else syncTriggerColor(doc, vState.label, vState.index, vState.count, vState.isMax, Boolean(vState.hasOffFirst), Boolean(vState.isClaude));
 });
 }
 });
@@ -2681,14 +2614,19 @@ if (ctx) _syncAgDom(ctx, getActiveProfile(ctx));
 return;
 }
 if (!_hasValidCtx(ctx)) { activeSection || activePanel ? _unmntSec() : _setReady(false); return; }
-if (activePanel !== panel || !activeSection || !panel.contains(activeSection)) { _unmntSec(); _mntSec(panel, ctx); }
+var liveProf = getActiveProfile(ctx), mounted = activePanel !== panel || !activeSection || !panel.contains(activeSection);
+_scanCtx = ctx; _scanProf = liveProf; _inScan = true;
+try {
+if (mounted) { _unmntSec(); _mntSec(panel, ctx); }
 else {
 _setTxt(activeSection.querySelector(".ces-ag-effort-title"), resolveEffortTitle(doc, win));
-activeMount?.refresh?.();
+notifySeatListeners();
 }
 _setReady(Boolean(activeMount && activeSection));
-var liveProf = getActiveProfile(ctx);
-_syncAgDom(ctx, liveProf); _sySubs(panel, ctx, liveProf); notifySeatListeners();
+_syncAgDom(ctx, liveProf); _sySubs(panel, ctx, liveProf);
+} finally {
+_scanCtx = _scanProf = null; _inScan = false;
+}
 });
 }
 var onMemCk = null;
@@ -2744,14 +2682,13 @@ observer = new MO((recs) => {
 if (_intMut) return;
 if (Array.isArray(recs) && recs.length) {
 if (!memOnly && activeSection && activePanel?.contains(activeSection) && recs.every((sr) => { var st = sr?.target, sel = st && (st.nodeType === 1 ? st : st.parentElement); return sel && activeSection.contains(sel); })) return;
-if (!activePanel) {
 var rel = recs.some((r) => {
 var t = r?.target, el = t && (t.nodeType === 1 ? t : t.parentElement);
 if (!el?.closest) return true;
+if (activePanel) return !el.closest(noiseSel) || Boolean(el.closest(ctrlSel));
 return (r.type === "characterData" || r.type === "attributes") ? Boolean(el.closest(ctrlSel)) : Boolean(el.closest(ctrlSel) || !el.closest(noiseSel));
 });
 if (!rel) return;
-}
 }
 scan();
 });

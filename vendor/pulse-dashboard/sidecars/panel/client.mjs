@@ -1,7 +1,7 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
 // Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
 // Enhanced with cdpPort multi-instance lineage resolution and backward-compatible _fetchMetadataOnly().
-import { readFile, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { request, Agent as HttpAgent } from 'node:http';
 import { setImmediate as yieldStream } from 'node:timers/promises';
 import { platformPaths } from '../../compat/platform.mjs';
@@ -48,10 +48,6 @@ export function serverFromPorts(logPorts, processes) {
   throw new Error('检测到多个 Antigravity 实例，等待窗口归属解析');
 }
 
-export function serverFromDiscovery(log, processes) {
-  return serverFromPorts(httpLogPorts(log), processes);
-}
-
 export class AntigravityClient {
   constructor({ paths = platformPaths, readLog = readFile, logStat = stat, processes = discoverProcesses, now = Date.now, onRpc = null, cdpPort = null, debugPort = null, rendererRpc = null, scopeResolver = null } = {}) {
     this.paths = paths;
@@ -66,11 +62,13 @@ export class AntigravityClient {
     this._scopedDiscovery = new Map();
     this._proxyTrajCache = new Map();
     this._proxyTrajInFlight = new Map();
+    this._logPortCache = new Map();
     this.agent = new HttpAgent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 2, maxFreeSockets: 2, timeout: 25000 });
     this.reader = new TrajectoryReader(this);
   }
   server = null;
   discoveredAt = 0;
+  lastProxyOkAt = 0;
   discovering = null;
   lastScanAt = -Infinity;
   retryAt = 0;
@@ -104,6 +102,7 @@ export class AntigravityClient {
       slot = {
         server: null,
         discoveredAt: 0,
+        lastProxyOkAt: 0,
         discovering: null,
         lastScanAt: -Infinity,
         retryAt: 0,
@@ -159,11 +158,50 @@ export class AntigravityClient {
     return slot.discovering;
   }
 
+  async _readLogPorts(file) {
+    let info = null;
+    try { info = await this.logStat(file); } catch {}
+    const hasStat = Number.isFinite(info?.mtimeMs) && Number.isFinite(info?.size);
+    const modifiedAt = hasStat ? info.mtimeMs : null;
+    if (hasStat) {
+      const cached = this._logPortCache.get(file);
+      if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+        return { ports: cached.ports, modifiedAt };
+      }
+    }
+    const TAIL_BYTES = 256 * 1024;
+    let ports = null;
+    if (this.readLog === readFile && hasStat && info.size > TAIL_BYTES) {
+      let handle;
+      try {
+        handle = await open(file, 'r');
+        const buf = Buffer.allocUnsafe(TAIL_BYTES);
+        const { bytesRead } = await handle.read(buf, 0, TAIL_BYTES, info.size - TAIL_BYTES);
+        const tailPorts = httpLogPorts(buf.subarray(0, bytesRead).toString('utf8'));
+        if (tailPorts.length > 0) ports = tailPorts;
+      } finally {
+        if (handle) await handle.close().catch(() => {});
+      }
+    }
+    if (!ports) {
+      ports = httpLogPorts(await this.readLog(file, 'utf8'));
+    }
+    if (hasStat) {
+      this._logPortCache.delete(file);
+      this._logPortCache.set(file, { mtimeMs: info.mtimeMs, size: info.size, ports });
+      while (this._logPortCache.size > 16) {
+        this._logPortCache.delete(this._logPortCache.keys().next().value);
+      }
+    }
+    return { ports, modifiedAt };
+  }
+
   async discoverNow(scope = 'local', slot = this) {
-    slot.server = null;
+    const prevServer = slot.server;
     const cdpPort = this._resolveCdpPort();
     // 远程/独立 scope 严禁扫描本机日志或连接本机 HTTP LS，仅通过对应渲染器通道探测
     if (scope && scope !== 'local') {
+      slot.server = null;
       if (typeof this.rendererRpc === 'function') {
         try {
           const probe = await this.rendererRpc('Probe', {});
@@ -176,17 +214,23 @@ export class AntigravityClient {
       }
       throw new Error(`远程窗口 ${scope} 渲染器通道暂不可用`);
     }
+    // 已在 renderer-proxy 模式且近期有活跃 RPC 响应时，优先轻量 Probe 复核，避免每 120s 触发全量日志读取 + PowerShell/csc.exe 进程扫描
+    if (prevServer?.mode === 'renderer-proxy' && typeof this.rendererRpc === 'function' && slot.lastProxyOkAt > 0 && this.now() - slot.lastProxyOkAt < 120000) {
+      try {
+        const probe = await this.rendererRpc('Probe', {});
+        if (probe && probe.available) {
+          slot.server = prevServer;
+          slot.discoveredAt = this.now();
+          slot.lastProxyOkAt = this.now();
+          return slot.server;
+        }
+      } catch {}
+    }
+    slot.server = null;
     const paths = this.paths(), logs = [], files = [...new Set(paths.logCandidates || [paths.log])];
     for (const file of files) {
       try {
-        let modifiedAt = null;
-        if (files.length > 1) {
-          try {
-            const info = await this.logStat(file);
-            if (Number.isFinite(info?.mtimeMs)) modifiedAt = info.mtimeMs;
-          } catch {}
-        }
-        logs.push({ ports: httpLogPorts(await this.readLog(file, 'utf8')), modifiedAt });
+        logs.push(await this._readLogPorts(file));
       } catch (error) {
         logs.push({ error });
       }
@@ -441,10 +485,19 @@ export class AntigravityClient {
     const server = await this.discover(false, scope);
     if (server && server.mode === 'renderer-proxy') {
       try {
-        return await this._callRendererProxy(method, body);
+        const res = await this._callRendererProxy(method, body);
+        slot.lastProxyOkAt = this.now();
+        return res;
       } catch (error) {
+        const msg = String(error?.message || '');
+        const proxyLost =
+          [401, 403].includes(error?.status) ||
+          ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ENOTCONN'].includes(error?.code) ||
+          /renderer_ls_unavailable|renderer_rpc_failed|closed|disconnected|session.*closed|target.*closed|凭据|不可用/i.test(msg);
+        if (!proxyLost) throw error;
         if (slot.server === server) {
           slot.server = null;
+          slot.lastProxyOkAt = 0;
           slot.discoveryError = error;
           slot.retryAt = Math.max(slot.retryAt, slot.lastScanAt + 3000);
         }
@@ -639,10 +692,13 @@ export class AntigravityClient {
   }
 
   // Backward-compatible lightweight metadata-only fetcher used by PrismDaemon.fetchUsageRollupBatch
-  async _fetchMetadataOnly(id) {
+  async _fetchMetadataOnly(id, { maxPages = 512 } = {}) {
     const generatorMetadata = [];
     let total = null;
-    while (true) {
+    let pages = 0;
+    let done = false;
+    while (pages < maxPages) {
+      pages += 1;
       const page = await this.call('GetCascadeTrajectoryGeneratorMetadata', {
         cascadeId: id,
         generatorMetadataOffset: generatorMetadata.length,
@@ -655,11 +711,16 @@ export class AntigravityClient {
       if (!items.length) {
         if (generatorMetadata.length === 0 && total === null) throw new Error('会话暂时没有可用统计');
         if (total !== null && generatorMetadata.length < total) throw new Error('完整会话统计分页暂不可用');
+        done = true;
         break;
       }
       generatorMetadata.push(...items);
-      if (total !== null && generatorMetadata.length >= total) break;
+      if (total !== null && generatorMetadata.length >= total) {
+        done = true;
+        break;
+      }
     }
+    if (!done) throw new Error('完整会话统计分页超过上限');
     const inferredSteps = generatorMetadata.reduce((max, g) => {
       for (const i of g.stepIndices || []) if (Number.isInteger(i) && i >= max) max = i + 1;
       return max;
@@ -683,6 +744,7 @@ export class AntigravityClient {
   }
   async trajectory(id, options = {}) {
     const scope = this._resolveScopeKey(options?.scopeKey || '');
+    const slot = this._discoverySlot(scope);
     const server = await this.discover(false, scope);
     if (server && server.mode === 'renderer-proxy') {
       if (options?.isCurrent && options.isCurrent() !== true) {
@@ -692,6 +754,7 @@ export class AntigravityClient {
         summary: options?.summary || null,
         scopeKey: scope,
       });
+      slot.lastProxyOkAt = this.now();
       if (options?.isCurrent && options.isCurrent() !== true) {
         throw new Error('后台已重新连接，请等待刷新');
       }
@@ -704,6 +767,7 @@ export class AntigravityClient {
     this._scopedDiscovery?.clear?.();
     this._proxyTrajCache?.clear?.();
     this._proxyTrajInFlight?.clear?.();
+    this._logPortCache?.clear?.();
     this.reader?.reset?.();
   }
 }

@@ -77,8 +77,6 @@ export function isLabEnabled(env = process.env) {
   return Boolean(env && env[ADDONS_LAB_ENV_VAR] === '1');
 }
 
-export { isLabEnabled as isAddonsLabEnabled };
-
 /**
  * 校验严格 SemVer 字符串（拒绝空预发布段或非法构建元数据段）。
  */
@@ -750,9 +748,9 @@ export class AddonRegistry {
 
     if (createIfMissing && !fs.existsSync(this.addonsDir)) {
       fs.mkdirSync(this.addonsDir, { recursive: true, mode: 0o700 });
-    }
-    if (hasSymlinkInChain(this.addonsDir, stopRoot, this.lstatSyncFn)) {
-      throw new Error('refused_symlink_addons_dir');
+      if (hasSymlinkInChain(this.addonsDir, stopRoot, this.lstatSyncFn)) {
+        throw new Error('refused_symlink_addons_dir');
+      }
     }
     if (fs.existsSync(this.addonsDir)) {
       const st = this.lstatSyncFn(this.addonsDir);

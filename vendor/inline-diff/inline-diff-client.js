@@ -25,7 +25,7 @@
     '@keyframes ag-cs-diff-pulse{0%,100%{opacity:.45;}50%{opacity:.95;}}',
     '@keyframes ag-cs-diff-in{from{opacity:0;transform:translate3d(0,-3px,0);}to{opacity:1;transform:translate3d(0,0,0);}}',
     'html[data-ag-cs-style]{',
-    '& .ag-cs-inline-diff-body{&::-webkit-scrollbar{width:4px;height:4px;display:block;}&::-webkit-scrollbar-track{background:transparent;}&::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;}&:hover::-webkit-scrollbar-thumb{background:var(--_s8,rgba(255,255,255,.18));&:hover{background:var(--_s9,rgba(255,255,255,.32));}}}',
+    '& .ag-cs-inline-diff-body{&::-webkit-scrollbar{width:4px;height:4px;display:block;}&::-webkit-scrollbar-track{background:transparent;}&::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;}&:hover::-webkit-scrollbar-thumb{background:var(--_s8,rgba(255,255,255,.18));}&::-webkit-scrollbar-thumb:hover{background:var(--_s9,rgba(255,255,255,.32));}}',
     '& [data-testid="autoscroll-viewport"] .bleed-contain .ag-cs-inline-diff-body{margin-right:14px !important;padding-right:8px !important;overscroll-behavior-y:auto !important;}',
     '& [data-testid="autoscroll-viewport"] .bleed-contain .overflow-y-auto .ag-cs-inline-diff-body{margin-right:12px !important;overscroll-behavior-y:auto !important;}',
     '& [data-ag-diff-chip-row="1"]{overflow-y:visible !important;}',
@@ -35,9 +35,9 @@
     '& .ag-cs-inline-diff-card{position:relative;margin:6px 0 12px 0;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.082);background-color:rgba(10,11,14,.90);background-image:radial-gradient(85% 48px at 50% 0%,rgba(255,255,255,.036),transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.095),0 14px 34px -12px rgba(0,0,0,.62);overflow:hidden;}',
     '& .ag-cs-inline-diff-body{max-height:320px;overflow:auto;padding:6px 0;font-family:var(--ag-cs-mono-stack);font-size:12px;line-height:1.64;tab-size:2;}',
     '& [data-ag-has-inline-diff="1"]{-webkit-mask-image:none !important;mask-image:none !important;max-height:none !important;overflow-y:visible !important;}',
-    '& .ag-cs-inline-diff-note{padding:4px 14px 6px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.06);font-family:var(--font-sans);font-size:11px;line-height:1.45;color:var(--muted-foreground);opacity:.78;}',
+    '& .ag-cs-inline-diff-note{position:sticky;left:0;z-index:2;box-sizing:border-box;padding:4px 14px 6px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.06);font-family:var(--font-sans);font-size:11px;line-height:1.45;color:var(--muted-foreground);opacity:.78;}',
     '& .ag-cs-inline-diff-wrap-tag{display:inline-flex;align-items:center;height:15px;padding:0 5px;margin:auto 12px auto 4px;border-radius:3px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:var(--muted-foreground);font-family:var(--font-sans);font-size:10px;line-height:1;flex-shrink:0;}',
-    '& .ag-cs-inline-diff-more-bar{appearance:none;display:flex;align-items:center;justify-content:center;width:100%;padding:6px 12px 2px;margin-top:4px;border:0;border-top:1px solid rgba(255,255,255,.055);background:transparent;color:var(--muted-foreground);font-family:var(--font-sans);font-size:11px;cursor:pointer;transition:color 120ms ease;&:hover{color:var(--foreground);}}',
+    '& .ag-cs-inline-diff-more-bar{position:sticky;left:0;z-index:2;box-sizing:border-box;appearance:none;display:flex;align-items:center;justify-content:center;width:100%;padding:6px 12px 2px;margin-top:4px;border:0;border-top:1px solid rgba(255,255,255,.055);background:transparent;color:var(--muted-foreground);font-family:var(--font-sans);font-size:11px;cursor:pointer;transition:color 120ms ease;&:hover{color:var(--foreground);}}',
     '& .ag-cs-inline-diff-line{display:flex;align-items:stretch;min-width:100%;width:max-content;box-sizing:border-box;white-space:pre;color:color-mix(in srgb,var(--secondary-foreground) 86%,transparent);&:is(.is-add,.is-del) .ag-cs-inline-diff-sign{font-weight:600;opacity:1;&.is-cont{opacity:.42;font-weight:400;text-shadow:none !important;}}&.is-add{background:linear-gradient(90deg,rgba(46,184,92,.16) 0%,rgba(46,184,92,.09) 42%,rgba(46,184,92,.045) 100%) !important;color:var(--foreground);& .ag-cs-inline-diff-ln{background-color:rgba(18,44,28,.96);color:rgba(134,239,172,.86);box-shadow:inset 2px 0 0 #4ADE80,inset 7px 0 12px -4px rgba(74,222,128,.32);}& .ag-cs-inline-diff-sign{color:#6EE7B7 !important;text-shadow:0 0 9px rgba(74,222,128,.62),0 0 2px rgba(167,243,208,.45);}}&.is-del{background:linear-gradient(90deg,rgba(239,68,68,.15) 0%,rgba(239,68,68,.085) 42%,rgba(239,68,68,.04) 100%) !important;color:color-mix(in srgb,var(--foreground) 92%,transparent);& .ag-cs-inline-diff-ln{background-color:rgba(48,20,24,.96);color:rgba(252,165,165,.86);box-shadow:inset 2px 0 0 #F87171,inset 7px 0 12px -4px rgba(248,113,113,.30);}& .ag-cs-inline-diff-sign{color:#FCA5A5 !important;text-shadow:0 0 9px rgba(248,113,113,.60),0 0 2px rgba(254,202,202,.42);}}&.is-hunk{align-items:center;height:22px;margin:3px 0;background-color:rgba(255,255,255,.02);border-top:1px solid rgba(255,255,255,.045);border-bottom:1px solid rgba(255,255,255,.045);& .ag-cs-inline-diff-ln{height:100%;display:inline-flex;align-items:center;justify-content:center;background-color:rgba(14,15,19,.96);color:rgba(255,255,255,.38);padding:0 8px;}}}',
     '& .ag-cs-inline-diff-gap-rule{flex:1 1 auto;height:1px;margin:0 16px;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.02));pointer-events:none;}',
     '& .ag-cs-inline-diff-ln{position:sticky;left:0;z-index:1;flex:none;width:46px;box-sizing:border-box;padding:0 10px 0 8px;text-align:right;background-color:rgba(12,13,17,.96);border-right:1px solid rgba(255,255,255,.06);color:rgba(255,255,255,.34);user-select:none;font-variant-numeric:tabular-nums;font-size:11px;}',
@@ -52,6 +52,7 @@
     '& [data-ag-diff-chip="1"]{background:transparent !important;border-color:transparent !important;box-shadow:none !important;& [data-ag-diff-chip-file="1"]{text-decoration-color:rgba(15,23,42,.20);}&:hover{background-color:rgba(15,23,42,.048) !important;& [data-ag-diff-chip-file="1"]{text-decoration-color:rgba(15,23,42,.42) !important;}}&[data-ag-inline-diff-open="1"]{background-color:rgba(15,23,42,.068) !important;box-shadow:inset 0 -1px 0 rgba(15,23,42,.24) !important;}}',
     '& [data-testid="diff-line-count"]{& [data-ag-diff-stat="add"]{color:#15803D !important;text-shadow:none;}& [data-ag-diff-stat="del"]{color:#B91C1C !important;text-shadow:none;}& [data-ag-diff-stat="zero"]{color:rgba(15,23,42,.34) !important;text-shadow:none;}}',
     '& .ag-cs-inline-diff-card{background:#FAFBFD;border-color:rgba(15,23,42,.09);box-shadow:0 8px 22px -10px rgba(15,23,42,.10);}',
+    '& .ag-cs-inline-diff-note{border-bottom-color:rgba(15,23,42,.08);}',
     '& .ag-cs-inline-diff-more-bar{border-top-color:rgba(15,23,42,.07);}',
     '& .ag-cs-inline-diff-wrap-tag{background:rgba(15,23,42,.045);border-color:rgba(15,23,42,.10);}',
     '& .ag-cs-inline-diff-ln{background-color:#F3F5F9;border-right-color:rgba(15,23,42,.08);color:rgba(71,85,105,.62);}',
@@ -237,6 +238,9 @@
     const inlineDiffInflight = new Map();
     const inlineDiffAnimTimers = new Set();
     let inlineDiffHoverTimer = 0;
+    let hoveredDiffBadge = null;
+    let hoveredDiffChip = null;
+    let lsMissAt = 0;
     let chipSyncDebounceTimer = 0;
     let inlineDiffReqSeq = 1;
     let allowNativeDiffClick = false;
@@ -266,16 +270,6 @@
         es: 'Abrir diff completo en la barra lateral',
         fr: 'Ouvrir le diff complet dans la barre latérale',
         de: 'Vollständigen Diff in Seitenleiste öffnen',
-      },
-      inlineDiffCollapse: {
-        'zh-CN': '收起',
-        'zh-TW': '收合',
-        en: 'Collapse',
-        ja: '閉じる',
-        ko: '접기',
-        es: 'Contraer',
-        fr: 'Réduire',
-        de: 'Einklappen',
       },
       inlineDiffLoading: {
         'zh-CN': '正在读取差异...',
@@ -593,29 +587,34 @@
         if (p === doc?.documentElement || cur === doc?.body || cur === doc?.documentElement) break;
         const tid = ga(cur, 'data-testid') || '';
         if (tid === 'conversation-view' || tid === 'autoscroll-viewport') break;
-        if (qa(cur, '[data-testid="diff-line-count"]').length > 1) break;
+        if ((cur.children?.length || 0) > 1 && qa(cur, '[data-testid="diff-line-count"]').length > 1) break;
         if (cur.classList?.contains?.('flex-col') && (cur.children?.length || 0) > 1) break;
         const pt = tagU(p);
         if (pt === 'SPAN' || pt === 'BUTTON' || pt === 'A') continue;
-        let disp = '',
-          dir = '';
-        try {
-          const cs = win?.getComputedStyle?.(p);
-          if (cs) {
-            disp = String(cs.display || cs.getPropertyValue?.('display') || '').toLowerCase();
-            dir = String(cs.flexDirection || cs.getPropertyValue?.('flex-direction') || '').toLowerCase();
-          }
-        } catch {}
-        if (!(disp ? (disp === 'flex' && dir === 'column') || disp === 'block' || disp === 'grid' : Boolean(p.classList?.contains?.('flex-col')))) {
-          continue;
+        let okParent = Boolean(
+          p.classList?.contains?.('flex-col') || p.classList?.contains?.('block') || p.classList?.contains?.('grid')
+        );
+        if (!okParent) {
+          let disp = '',
+            dir = '';
+          try {
+            const cs = win?.getComputedStyle?.(p);
+            if (cs) {
+              disp = String(cs.display || cs.getPropertyValue?.('display') || '').toLowerCase();
+              dir = String(cs.flexDirection || cs.getPropertyValue?.('flex-direction') || '').toLowerCase();
+            }
+          } catch {}
+          okParent = Boolean(disp && ((disp === 'flex' && dir === 'column') || disp === 'block' || disp === 'grid'));
         }
+        if (!okParent) continue;
         if (tagU(cur) === 'SPAN') {
           if (!spanHost) spanHost = cur;
           continue;
         }
         cands.push(cur);
       }
-      if (cands.length) {
+      if (cands.length === 1) return cands[0];
+      if (cands.length > 1) {
         let best = cands[cands.length - 1],
           bestW = -1;
         for (let i = 0; i < cands.length; i++) {
@@ -690,14 +689,17 @@
               deletions: Math.max(0, Math.trunc(Number(hints.deletions) || 0)),
             }
           : undefined;
+      let settled = false;
       const promise = new Promise((resolve) => {
         const timer = setTimeout(() => {
           if (!inlineDiffPending.delete(reqId)) return;
+          settled = true;
           inlineDiffInflight.delete(key);
           resolve({ ok: false, error: 'timeout' });
         }, INLINE_DIFF_TIMEOUT_MS);
         inlineDiffPending.set(reqId, {
           resolve: (resp) => {
+            settled = true;
             inlineDiffInflight.delete(key);
             if (resp) putCachedInlineDiff(key, resp);
             resolve(resp);
@@ -714,11 +716,12 @@
             inlineDiffPending.delete(reqId);
             if (r.timer) clearTimeout(r.timer);
           }
+          settled = true;
           inlineDiffInflight.delete(key);
           resolve({ ok: false, error: 'rpc-error' });
         }
       });
-      if (inlineDiffInflight.size < 16) inlineDiffInflight.set(key, promise);
+      if (!settled && inlineDiffInflight.size < 16) inlineDiffInflight.set(key, promise);
       return { reqId, promise };
     }
 
@@ -728,21 +731,31 @@
         const cached = ref && typeof ref.deref === 'function' ? ref.deref() : ref;
         if (cached && typeof cached.getCodeActionDiff === 'function') return cached;
       } catch {}
+      const now = Date.now();
+      if (lsMissAt && now - lsMissAt < 2000) return null;
       try {
         const root = doc?.getElementById?.('root') || doc?.body;
-        if (!root) return null;
+        if (!root) {
+          lsMissAt = now;
+          return null;
+        }
         const fk = Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
-        if (!fk || !root[fk]) return null;
+        if (!fk || !root[fk]) {
+          lsMissAt = now;
+          return null;
+        }
         const q = [root[fk]];
         const seen = new Set();
+        let head = 0;
         let visited = 0;
-        while (q.length && visited < 4000) {
-          const f = q.shift();
+        while (head < q.length && visited < 4000) {
+          const f = q[head++];
           if (!f || seen.has(f)) continue;
           seen.add(f);
           visited++;
           const v = f.memoizedProps?.value;
           if (v && typeof v === 'object' && typeof v.getCodeActionDiff === 'function') {
+            lsMissAt = 0;
             try {
               const box = typeof WeakRef === 'function' ? new WeakRef(v) : v;
               Object.defineProperty(win, '__agPrismLsRef', { value: box, configurable: true, writable: true, enumerable: false });
@@ -753,6 +766,7 @@
           if (f.sibling) q.push(f.sibling);
         }
       } catch {}
+      lsMissAt = now;
       return null;
     }
 
@@ -850,14 +864,16 @@
       return { reqId, promise };
     }
 
-    function renderInlineDiffBody(bodyEl, lines, stateKind, metaMode, stepStats, totalStats, onOpenSidebar) {
+    function renderInlineDiffBody(bodyEl, lines, stateKind, metaMode, totalStats, onOpenSidebar) {
       if (!doc || !bodyEl) return;
       while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
       const P = 'ag-cs-inline-diff-';
 
       if (Array.isArray(lines) && lines.length > 0) {
+        const frag = typeof doc.createDocumentFragment === 'function' ? doc.createDocumentFragment() : null;
+        const dst = frag || bodyEl;
         if (metaMode === 'snapshot') {
-          bodyEl.appendChild(mk('div', P + 'note', getUiText('inlineDiffSnapshotNotice')));
+          dst.appendChild(mk('div', P + 'note', getUiText('inlineDiffSnapshotNotice')));
         }
         const rows = [];
         let seen = false,
@@ -886,17 +902,15 @@
         for (let i = 0; i < rows.length; i++) {
           const r = rows[i];
           if (r.kind === 'hunk') {
-            bodyEl.appendChild(mk('div', P + 'line is-hunk', null, mk('span', P + 'ln', '⋯'), mk('span', P + 'gap-rule')));
+            dst.appendChild(mk('div', P + 'line is-hunk', null, mk('span', P + 'ln', '⋯'), mk('span', P + 'gap-rule')));
             continue;
           }
           const chg = r.kind === 'add' || r.kind === 'del';
           const pSame = chg && i > 0 && rows[i - 1].kind === r.kind;
-          const nSame = chg && i + 1 < rows.length && rows[i + 1].kind === r.kind;
-          const gc = chg && (pSame || nSame) ? (!pSame ? ' is-grp-start' : !nSame ? ' is-grp-end' : ' is-grp-mid') : '';
-          bodyEl.appendChild(
+          dst.appendChild(
             mk(
               'div',
-              `${P}line is-${r.kind}${gc}`,
+              `${P}line is-${r.kind}`,
               null,
               mk('span', P + 'ln', r.ln),
               mk('span', pSame ? P + 'sign is-cont' : P + 'sign', pSame ? '┆' : r.sign),
@@ -913,8 +927,9 @@
             ev.stopPropagation?.();
             onOpenSidebar();
           });
-          bodyEl.appendChild(mb);
+          dst.appendChild(mb);
         }
+        if (frag) bodyEl.appendChild(frag);
         return;
       }
       if (stateKind === 'loading') {
@@ -969,13 +984,34 @@
           if (!b || cl(b, '[data-testid="changed-files-card"]')) continue;
           const bTxt = String(b.textContent || '');
           const prevChip = b._agSyncedChip;
-          if (
-            b._agSyncedTxt === bTxt &&
-            !ga(b, 'data-tooltip-id') &&
-            (!prevChip || (prevChip.isConnected !== false && ga(prevChip, 'data-ag-diff-chip') === '1'))
-          ) {
-            continue;
+          let needSync = b._agSyncedTxt !== bTxt || Boolean(ga(b, 'data-tooltip-id'));
+          if (!needSync) {
+            for (const sp of b.children || []) {
+              if (!isElementLike(sp)) continue;
+              if (!ga(sp, 'data-ag-diff-stat') && /^[+-]?\d+/.test(String(sp.textContent || '').trim())) {
+                needSync = true;
+                break;
+              }
+            }
           }
+          if (!needSync) {
+            if (prevChip) {
+              if (prevChip.isConnected === false || ga(prevChip, 'data-ag-diff-chip') !== '1') {
+                needSync = true;
+              } else {
+                for (const ch of prevChip.children || []) {
+                  if (!isElementLike(ch) || ch === b || ch.contains?.(b)) continue;
+                  if (ga(ch, 'data-ag-diff-chip-file') !== '1' || ga(ch, 'data-tooltip-id')) {
+                    needSync = true;
+                    break;
+                  }
+                }
+              }
+            } else if (findDiffChipContainer(b)) {
+              needSync = true;
+            }
+          }
+          if (!needSync) continue;
           const tip = ga(b, 'data-tooltip-id');
           if (tip) {
             b._agOrigTooltipId = tip;
@@ -1075,12 +1111,20 @@
         });
       }
       const vw = Number(win?.innerWidth) || 1280,
-        vh = Number(win?.innerHeight) || 800;
+        vh = Number(win?.innerHeight) || 800,
+        rawX = Math.round(Number(ev?.clientX) || 0),
+        rawY = Math.round(Number(ev?.clientY) || 0);
       if (menu.style) {
-        menu.style.left = `${Math.max(8, Math.min(vw - 208, Math.round(Number(ev?.clientX) || 0)))}px`;
-        menu.style.top = `${Math.max(8, Math.min(vh - 124, Math.round(Number(ev?.clientY) || 0)))}px`;
+        menu.style.left = `${Math.max(8, Math.min(vw - 208, rawX))}px`;
+        menu.style.top = `${Math.max(8, Math.min(vh - 124, rawY))}px`;
       }
       mut(() => doc.body.appendChild(menu));
+      if (menu.style) {
+        const mw = Math.max(184, Number(menu.offsetWidth) || 208);
+        const mh = Math.max(60, Number(menu.offsetHeight) || 124);
+        menu.style.left = `${Math.max(8, Math.min(vw - mw - 8, rawX))}px`;
+        menu.style.top = `${Math.max(8, Math.min(vh - mh - 8, rawY))}px`;
+      }
       diffCtxMenuEl = menu;
       return true;
     }
@@ -1241,7 +1285,7 @@
       };
       const applyResp = (resp) => {
         if (resp?.ok && Array.isArray(resp.lines) && resp.lines.length > 0) {
-          renderInlineDiffBody(body, resp.lines, 'lines', resp.mode, stepStats, resp, openSb);
+          renderInlineDiffBody(body, resp.lines, 'lines', resp.mode, resp, openSb);
           return true;
         }
         if (resp?.ok && resp.mode === 'binary') {
@@ -1263,7 +1307,7 @@
         } catch {}
       };
       if (payload.lines.length) {
-        renderInlineDiffBody(body, payload.lines, 'lines', null, stepStats, null, openSb);
+        renderInlineDiffBody(body, payload.lines, 'lines', null, null, openSb);
       } else if (pendingRpc?.cached) {
         applyResp(pendingRpc.cached);
         pendingRpc = null;
@@ -1278,6 +1322,12 @@
         if (nextSib?.classList?.contains(BC)) {
           clearBoxAnimTimers(nextSib);
           nextSib._agDiffReqId = 0;
+          const oldB = nextSib._agDiffBadge;
+          if (oldB && oldB !== badgeEl) {
+            ra(oldB, AO);
+            const oldChip = oldB._agSyncedChip || cl(oldB, '[data-ag-diff-chip="1"]');
+            if (oldChip && oldChip !== chipEl) ra(oldChip, AO);
+          }
           nextSib.remove();
         }
         rowEl.parentNode.insertBefore(box, rowEl.nextElementSibling || null);
@@ -1321,11 +1371,16 @@
       return hit._agDiffBadge || null;
     }
 
+    const DIFF_SYNC_SCOPE_SEL =
+      '[data-testid="autoscroll-viewport"],[data-testid="conversation-view"],[data-testid="tool-call-row"],[data-ag-tool-row="1"],[data-testid="agent-response"],[data-testid="planner-response-text"]';
+
     function clearHoverPrefetchTimer() {
       if (inlineDiffHoverTimer) {
         clearTimeout(inlineDiffHoverTimer);
         inlineDiffHoverTimer = 0;
       }
+      hoveredDiffBadge = null;
+      hoveredDiffChip = null;
     }
 
     function scheduleChipSyncDebounce() {
@@ -1351,7 +1406,8 @@
             return;
           }
         }
-        if (cl(t, 'button, [role="button"]')) {
+        const btn = cl(t, 'button, [role="button"]');
+        if (btn && cl(btn, DIFF_SYNC_SCOPE_SEL)) {
           scheduleChipSyncDebounce();
         }
       } catch {}
@@ -1410,6 +1466,8 @@
       try {
         const t = ev?.target;
         if (isDead() || !t?.closest) return;
+        const curHost = hoveredDiffChip || hoveredDiffBadge;
+        if (curHost && (t === curHost || curHost.contains?.(t))) return;
         const hit = cl(t, DIFF_OVER_SEL);
         if (!hit || hit.classList?.contains?.('ag-cs-inline-diff-box') || ga(hit, 'data-testid') === 'conversation-row-sidebar' || hit.hasAttribute?.('data-hover-card-popup')) {
           clearHoverPrefetchTimer();
@@ -1420,7 +1478,10 @@
           clearHoverPrefetchTimer();
           return;
         }
+        if (db === hoveredDiffBadge && inlineDiffHoverTimer) return;
         clearHoverPrefetchTimer();
+        hoveredDiffBadge = db;
+        hoveredDiffChip = hit;
         inlineDiffHoverTimer = setTimeout(() => {
           inlineDiffHoverTimer = 0;
           if (isDead() || db.isConnected === false) return;
@@ -1503,6 +1564,7 @@
       if (hooks && typeof hooks === 'object') {
         bindHooks(hooks);
       }
+      lsMissAt = 0;
       ensureStyleMounted();
       syncInlineDiffChips();
     }
@@ -1528,6 +1590,7 @@
       for (const tid of inlineDiffAnimTimers) clearTimeout(tid);
       inlineDiffAnimTimers.clear();
       clearHoverPrefetchTimer();
+      lsMissAt = 0;
       if (chipSyncDebounceTimer) {
         clearTimeout(chipSyncDebounceTimer);
         chipSyncDebounceTimer = 0;

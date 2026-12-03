@@ -107,7 +107,8 @@
     let streamObs = null;
     const streamRoots = new Set();
     const paneRunState = new WeakMap();
-    let streamMutating = false;
+    let streamArtifactsDirty = false;
+    let lastStreamFlushSig = '';
     let lastCodeAt = -1000;
     let scannedNodes = new WeakSet();
     let seenBlocks = new WeakSet();
@@ -790,7 +791,7 @@
         if (NON_STOP_RE.test(rawTid + ' ' + label)) continue;
         if (rawTid && (STOP_TID_RE.test(rawTid) || STOP_CAMEL_RE.test(rawTid))) return true;
         if (label && STOP_LABEL_RE.test(label)) return true;
-        if (qs(b, '.lucide-square, .lucide-circle-stop')) return true;
+        if ((!b.children || b.children.length > 0) && qs(b, '.lucide-square, .lucide-circle-stop')) return true;
       }
       return false;
     };
@@ -846,8 +847,8 @@
       }, wait);
     };
 
-    const resolveSidebarRowRunning = (row, domRunning, now) => {
-      const cid = getSidebarRowCid(row);
+    const resolveSidebarRowRunning = (row, domRunning, now, preCid) => {
+      const cid = preCid !== undefined ? preCid : getSidebarRowCid(row);
       if (domRunning) {
         runningRowMap.set(row, now);
         if (cid) runningCidMap.set(cid, now);
@@ -898,22 +899,16 @@
       if (!rows.length) return { e: true };
       const now = nowOf();
       pruneRunningCidMap(now);
-      let selIdx = -1;
-      let selRow = null;
-      let selRun = false;
+      let selIdx = -1, selRow = null, selRun = false, selCid = '';
       const states = [];
       for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        const run = resolveSidebarRowRunning(r, isSidebarRowRunning(r), now);
-        if (selIdx < 0 && ga(r, 'data-selected') === 'true') {
-          selIdx = i;
-          selRow = r;
-          selRun = run;
-        }
+        const r = rows[i], cid = getSidebarRowCid(r);
+        const run = resolveSidebarRowRunning(r, isSidebarRowRunning(r), now, cid);
+        if (selIdx < 0 && ga(r, 'data-selected') === 'true') { selIdx = i; selRow = r; selRun = run; selCid = cid; }
         states.push([r, run]);
       }
       if (!selRow) return { e: false, i: -1, cid: '', r: null, rn: false, s: null, l: null, t: 0, st: states };
-      const curCid = getSidebarRowCid(selRow);
+      const curCid = selCid;
       if (sbInit && sbRect && (curCid && sbCid ? curCid === sbCid : selIdx === sbIndex)) return { e: false, i: selIdx, cid: curCid, r: selRow, rn: selRun, s: sbRect, st: states };
       const list = peOf(selRow);
       const rr = rectOf(selRow);
@@ -1068,7 +1063,7 @@
       }
     };
 
-    const syncHeroCCaustics = (measuredHeaders) => {
+    const syncHeroCCaustics = (measuredHeaders, preViews) => {
       const d = docOf();
       const now = nowOf();
       syncHeaderOpenStates(d);
@@ -1082,7 +1077,7 @@
       if (sawNew) notifyMascot('files-changed');
 
       const PANE_RUN_SEL = '[data-testid="input-cancel-button"],[data-testid="stop-button"],[data-testid="cancel-button"],[data-testid="agent-loading"],[data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]';
-      const views = findFormalConvViews();
+      const views = preViews || findFormalConvViews();
       let paneCausticHit = false;
       if (views.length > 1) {
         for (let i = 0; i < views.length; i++) {
@@ -1252,7 +1247,7 @@
         } else liftoffBubbleUntil = 0;
       }
       if (measured?.sidebarSnap) syncSidebarSelectionGlide(measured.sidebarSnap);
-      if (!measured || measured.checkCaustics !== false) syncHeroCCaustics(measured?.visibleChangedHeaders);
+      if (!measured || measured.checkCaustics !== false) syncHeroCCaustics(measured?.visibleChangedHeaders, formalViews);
     };
 
     const isBlockCode = (el, stopAt) => {
@@ -1288,6 +1283,7 @@
     };
 
     const flushAllStreamArtifacts = (immediate = true) => {
+      streamArtifactsDirty = false;
       scannedNodes = new WeakSet();
       seenBlocks = new WeakSet();
       const force = immediate || !canStreamMotion() || isDestroyed();
@@ -1306,8 +1302,10 @@
           }
           expirableClasses.clear();
           if (d) {
-            for (const cls of ['ag-cs-stream-chunk', 'ag-cs-thought-chunk', 'ag-cs-code-scan']) {
-              for (const el of qsa(d, '.' + cls)) clRm(el, cls);
+            for (const el of qsa(d, '.ag-cs-stream-chunk,.ag-cs-thought-chunk,.ag-cs-code-scan')) {
+              clRm(el, 'ag-cs-stream-chunk');
+              clRm(el, 'ag-cs-thought-chunk');
+              clRm(el, 'ag-cs-code-scan');
             }
           }
         }
@@ -1318,15 +1316,16 @@
         }
         if (!isMotionUltra()) {
           for (const el of qsa(d, '.ag-cs-liftoff-veil')) el.remove();
-          for (const attr of [
+          const ultraAttrs = [
             'data-ag-cs-liftoff-bubble',
             'data-ag-cs-caustic',
             'data-ag-cs-fiber-camp',
             'data-ag-cs-stage-glide',
             'data-ag-cs-glide-item',
             'data-ag-cs-sonar',
-          ]) {
-            for (const el of qsa(d, `[${attr}]`)) ra(el, attr);
+          ];
+          for (const el of qsa(d, '[data-ag-cs-liftoff-bubble],[data-ag-cs-caustic],[data-ag-cs-fiber-camp],[data-ag-cs-stage-glide],[data-ag-cs-glide-item],[data-ag-cs-sonar]')) {
+            for (let i = 0; i < ultraAttrs.length; i++) if (ha(el, ultraAttrs[i])) ra(el, ultraAttrs[i]);
           }
         }
         if (!isMotionStandardOrUltra()) {
@@ -1394,7 +1393,7 @@
     };
 
     const onStreamMutations = (mutations) => {
-      if (isDestroyed() || streamMutating || !canStreamMotion()) return;
+      if (isDestroyed() || !canStreamMotion()) return;
       const now = nowOf();
       let newBlocks = 0;
 
@@ -1552,15 +1551,22 @@
       const active = canStreamMotion() && running;
       const views = active ? findFormalConvViews() : [];
       if (!active || views.length === 0) {
+        const hadObs = streamRoots.size > 0;
         if (streamObs) {
           try {
             streamObs.disconnect();
           } catch {}
           streamRoots.clear();
         }
-        flushAllStreamArtifacts(!canStreamMotion());
+        const motionSig = `${canStreamMotion() ? 1 : 0}|${isMotionUltra() ? 1 : 0}|${isMotionStandardOrUltra() ? 1 : 0}`;
+        if (hadObs || streamArtifactsDirty || fadeItems.length > 0 || expirableClasses.size > 0 || lastStreamFlushSig !== motionSig) {
+          lastStreamFlushSig = motionSig;
+          flushAllStreamArtifacts(!canStreamMotion());
+        }
         return;
       }
+      streamArtifactsDirty = true;
+      lastStreamFlushSig = '';
 
       const trigByView = [];
       for (let v = 0; v < views.length; v++) {
@@ -1631,22 +1637,26 @@
 
     const measureNewLensOverlays = () => {
       const d = docOf();
-      if (!isMotionStandardOrUltra() || !d) return [];
-      const cands = new Set([
-        ...qsa(d, '.agy-overlay, .agy-fastpick, [data-testid="context-menu-popup"], [data-testid="context-menu-submenu-popup"]'),
-      ]);
+      if (!d) return [];
+      const ovShells = [];
       for (const el of qsa(d, '[data-testid="overview-panel"]')) {
         const p = peOf(el);
-        if (p && tagOf(p) === 'DIV') cands.add(p);
+        if (p && tagOf(p) === 'DIV') ovShells.push(p);
       }
+      const out = [];
+      out._ovShells = ovShells;
+      if (!isMotionStandardOrUltra()) return out;
+      const cands = new Set([
+        ...qsa(d, '.agy-overlay, .agy-fastpick, [data-testid="context-menu-popup"], [data-testid="context-menu-submenu-popup"]'),
+        ...ovShells,
+      ]);
       const freshNew = [];
       for (const ov of cands) {
         if (!ha(ov, 'data-hover-card-popup') && !seenOverlays.has(ov)) freshNew.push(ov);
       }
-      if (freshNew.length === 0) return [];
+      if (freshNew.length === 0) return out;
       // 仅在真有新浮层弹出时才懒测距点击源，消除普通正文点击时的同步回流
       const trig = resolveTriggerOriginCoords(heroState.lastTriggerOrigin);
-      const out = [];
       for (const ov of freshNew) {
         out.push({ ov, rect: trig ? rectOf(ov) : null });
       }
@@ -1656,13 +1666,12 @@
     const syncLensOverlayOrigins = (measuredOverlays) => {
       const d = docOf();
       if (!d) return;
-      for (const el of qsa(d, '[data-testid="overview-panel"]')) {
-        const p = peOf(el);
-        if (p && tagOf(p) === 'DIV') {
-          setAttrIfChanged(p, 'data-ag-cs-overview-shell', '1');
-          setAttrIfChanged(p, 'data-ag-cs-prism-box', '1');
-          setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1');
-        }
+      const shells = measuredOverlays?._ovShells || AF(qsa(d, '[data-testid="overview-panel"]')).map(peOf).filter((p) => p && tagOf(p) === 'DIV');
+      for (let i = 0; i < shells.length; i++) {
+        const p = shells[i];
+        setAttrIfChanged(p, 'data-ag-cs-overview-shell', '1');
+        setAttrIfChanged(p, 'data-ag-cs-prism-box', '1');
+        setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1');
       }
       if (!isMotionStandardOrUltra()) return;
       const list = measuredOverlays || measureNewLensOverlays();
@@ -1767,7 +1776,7 @@
         if (d) for (const n of qsa(d, '.ag-cs-liftoff-veil,.ag-cs-sidebar-glide-pill')) n.remove();
       },
       isEntryMotionSuppressed: () => suppressEntryMotionUntil > nowOf(),
-      isStreamMutating: () => streamMutating,
+      isStreamMutating: () => false,
       hasStreamObserver: () => !!(streamObs && streamRoots.size > 0),
       stepHighlightFade,
       clearHighlightFade,

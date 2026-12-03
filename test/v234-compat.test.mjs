@@ -2271,3 +2271,236 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
     else globalThis.localStorage = prevStorage;
   }
 });
+
+test('Conversation bar cache hit accuracy: Vertex/Evergreen enums, proto3 zero input, streaming completeness, taskUsage & CID isolation', async () => {
+  const { normalizeApiProvider } = await import('../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs');
+  const { requestCacheMetrics } = await import('../vendor/pulse-dashboard/sidecars/panel/metrics.mjs');
+  const { taskRecords, aggregateTaskUsage } = await import('../vendor/pulse-dashboard/sidecars/panel/task-usage.mjs');
+  const { reconcileMetrics } = await import('../vendor/pulse-dashboard/sidecars/panel/history.mjs');
+  const { delegatedIds } = await import('../vendor/pulse-dashboard/sidecars/panel/delegation.mjs');
+  const inlineFallback = require('../vendor/pulse-dashboard/inline-fallback.js');
+
+  assert.equal(normalizeApiProvider(3), 'API_PROVIDER_GOOGLE_VERTEX');
+  assert.equal(normalizeApiProvider(26n), 'API_PROVIDER_ANTHROPIC_VERTEX');
+  assert.equal(normalizeApiProvider('30'), 'API_PROVIDER_GOOGLE_EVERGREEN');
+  assert.equal(normalizeApiProvider(31), 'API_PROVIDER_OPENAI_VERTEX');
+  assert.equal(normalizeApiProvider(32), 'API_PROVIDER_OPENAI_RESPONSES_VERTEX');
+
+  assert.deepEqual(
+    requestCacheMetrics({ cacheReadTokens: '10000', apiProvider: 'API_PROVIDER_GOOGLE_VERTEX' }),
+    { inputTokens: 10000, cachedTokens: 10000, cacheWriteTokens: 0, uncachedTokens: 0 }
+  );
+  assert.equal(requestCacheMetrics({ outputTokens: '100', apiProvider: 'API_PROVIDER_GOOGLE_GEMINI' }), null);
+
+  const mainCid = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const subCid = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const norm = normalizeRendererTrajectory(
+    {
+      status: 2,
+      numTotalSteps: 2,
+      numTotalGeneratorMetadata: 3,
+      trajectory: {
+        cascadeId: mainCid,
+        steps: [{ type: 14, stepCase: 'userInput' }, { type: 15, stepCase: 'plannerResponse', hasResponseText: true }],
+        generatorMetadata: [
+          { stepIndices: [0], metadata: { case: 'plannerConfig', value: {} } },
+          {
+            stepIndices: [1],
+            chatModel: {
+              usage: { inputTokens: '1000', cacheReadTokens: '9000', outputTokens: '200', apiProvider: 26, responseId: 'r1' },
+            },
+          },
+          { stepIndices: [1], chatModel: { modelDisplayName: 'streaming-no-usage' } },
+        ],
+      },
+    },
+    mainCid
+  );
+  assert.equal(norm.numTotalGeneratorMetadata, 1);
+  const tm = trajectoryMetrics(norm);
+  assert.equal(tm.complete, true);
+  assert.equal(tm.cache.hitRate, 0.9);
+  assert.equal(tm.cache.missingRequests, 0);
+
+  const savedOld = { ...tm, requests: 1, counts: { ...tm.counts, output: 100 }, cache: { ...tm.cache, hitRate: 0.4 } };
+  assert.equal(reconcileMetrics(savedOld, tm).cache.hitRate, 0.9);
+
+  const rootRows = taskRecords(norm, mainCid);
+  const childRows = taskRecords(
+    {
+      trajectory: {
+        generatorMetadata: [
+          {
+            stepIndices: [0],
+            chatModel: {
+              usage: { cacheReadTokens: '10000', outputTokens: '100', apiProvider: 'API_PROVIDER_ANTHROPIC_VERTEX', responseId: 'r2' },
+            },
+          },
+        ],
+      },
+    },
+    subCid
+  );
+  const agg = aggregateTaskUsage(rootRows, [childRows], { subagents: 1, loadedSubagents: 1, state: 'ready' });
+  assert.equal(agg.cache.hitRate, 19000 / 20000);
+  assert.equal(agg.cache.missingRequests, 0);
+
+  assert.deepEqual(delegatedIds(mainCid, { trajectory: { steps: [] } }, { [subCid]: { parentId: mainCid } }), [subCid]);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cache-store-'));
+  const fetchedCids = [];
+  const fakeClient = {
+    server: { port: 0, csrf: '', pid: 7, mode: 'renderer-proxy' },
+    reader: { summaries: null },
+    async discover() { return this.server; },
+    async call(method) {
+      if (method === 'GetUserStatus') return { userStatus: { email: 'a@b.c' } };
+      if (method === 'RetrieveUserQuotaSummary') return { response: { groups: [] } };
+      if (method === 'GetAllCascadeTrajectories') {
+        return {
+          trajectorySummaries: {
+            [subCid]: { summary: 'Sub', subagent: true, parentId: mainCid, lastModifiedTime: '2026-12-03T18:05:00Z' },
+            [mainCid]: { summary: 'Main', lastModifiedTime: '2026-12-03T18:00:00Z' },
+          },
+        };
+      }
+      throw new Error(`Unexpected ${method}`);
+    },
+    async trajectory(id) {
+      fetchedCids.push(id);
+      return id === mainCid ? norm : { status: 1, trajectory: { cascadeId: id, steps: [], generatorMetadata: [] } };
+    },
+    dispose() {},
+  };
+  const store = new MetricsStore(fakeClient, { dataDir: tmpDir, transcripts: null });
+  try {
+    const snap = await store.snapshot({ conversationId: null, force: true, selectLatest: true });
+    assert.equal(fetchedCids[0], mainCid, 'selectLatest must prefer main conversation over newer subagent');
+    assert.equal(snap.speed.conversationId, mainCid);
+    assert.ok(snap.speed.delegatedConversations.includes(subCid), 'renderer-proxy must discover subagents from store summaries');
+  } finally {
+    store.dispose();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const mk = (tag, attrs = {}) => {
+    const a = new Map(Object.entries(attrs));
+    const el = {
+      nodeType: 1, tagName: tag.toUpperCase(), children: [], parentNode: null, parentElement: null,
+      shadowRoot: null, isConnected: true, hidden: false, textContent: '', className: attrs.class || '',
+      style: { setProperty() {}, getPropertyValue() { return ''; }, removeProperty() {} },
+      get id() { return a.get('id') || ''; }, set id(v) { a.set('id', String(v)); },
+      setAttribute(k, v) { a.set(k, String(v)); }, getAttribute(k) { return a.has(k) ? a.get(k) : null; },
+      hasAttribute(k) { return a.has(k); }, removeAttribute(k) { a.delete(k); },
+      appendChild(c) { c.parentNode = el; c.parentElement = el.tagName === '#SHADOW-ROOT' ? null : el; el.children.push(c); return c; },
+      insertBefore(c) { return el.appendChild(c); }, remove() {}, addEventListener() {}, removeEventListener() {},
+      matches(sel) {
+        if (sel.includes('agent-input-box') && a.get('data-testid') === 'agent-input-box') return true;
+        if (sel.includes('conversation-view') && a.get('data-testid') === 'conversation-view') return true;
+        return false;
+      },
+      closest(sel) {
+        for (let cur = el; cur; cur = cur.parentElement) {
+          if (sel === '[data-cascade-id]' && cur.hasAttribute('data-cascade-id')) return cur;
+          if (sel === '[data-testid="conversation-view"]' && cur.getAttribute('data-testid') === 'conversation-view') return cur;
+          if (sel === '[data-testid="agent-input-box"]' && cur.getAttribute('data-testid') === 'agent-input-box') return cur;
+        }
+        return null;
+      },
+      querySelector(sel) {
+        for (const c of el.children) {
+          if ((sel.includes('data-cascade-id') && c.hasAttribute('data-cascade-id')) ||
+              (sel === '[data-card="cache"]' && c.getAttribute('data-card') === 'cache')) return c;
+          const r = c.querySelector(sel);
+          if (r) return r;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => {
+          for (const c of n.children) {
+            if ((sel.includes('agy-composer-footer') && /\bagy-composer-footer\b/.test(c.className)) ||
+                (sel.includes('conversation-view') && c.getAttribute('data-testid') === 'conversation-view' && c.hasAttribute('data-cascade-id'))) {
+              out.push(c);
+            }
+            walk(c);
+          }
+        };
+        walk(el);
+        return out;
+      },
+      getElementById(id) {
+        const find = (n) => {
+          if (n.id === id) return n;
+          for (const c of n.children) { const r = find(c); if (r) return r; }
+          return null;
+        };
+        return find(el);
+      },
+      attachShadow() { el.shadowRoot = mk('#shadow-root'); return el.shadowRoot; },
+      getBoundingClientRect() { return { width: 720, height: 32 }; },
+    };
+    return el;
+  };
+  const body = mk('body');
+  const pane = mk('div');
+  const msgArea = mk('div', { 'data-testid': 'subagent-tab-conversation', 'data-cascade-id': mainCid });
+  const inputBox = mk('div', { 'data-testid': 'agent-input-box' });
+  const footer = mk('div', { class: 'agy-composer-footer' });
+  inputBox.appendChild(footer);
+  pane.appendChild(msgArea);
+  pane.appendChild(inputBox);
+  body.appendChild(pane);
+  const doc = {
+    body, documentElement: mk('html'),
+    createElement: (t) => mk(t),
+    querySelector: (s) => (s.includes('conversation-view') || s.includes('data-cascade-id') ? msgArea : s.includes('agy-composer-footer') ? footer : null),
+    querySelectorAll: (s) => body.querySelectorAll(s),
+    getElementById: (id) => body.getElementById(id),
+    addEventListener() {}, removeEventListener() {},
+  };
+  const reqs = [];
+  const win = {
+    document: doc, location: { pathname: '/' },
+    __agPrismMetricsCall(payloadStr) {
+      const p = JSON.parse(payloadStr);
+      reqs.push(p.input);
+      win.__agPrismMetricsResolve(p.id, {
+        connection: 'live',
+        groups: [{ id: 'gemini', name: 'Gemini', windows: { '5h': { remaining: 0.9 } } }],
+        speed: {
+          conversationId: mainCid,
+          cache: { hitRate: 0.398, cachedTokens: 17612, inputTokens: 44242 },
+          taskUsage: { subagents: 2, loadedSubagents: 2, cache: { hitRate: 0.948, cachedTokens: 4999225, inputTokens: 5275078 }, tokens: { totalTokens: 5361847 } },
+          context: { usedFraction: 0.25, usedTokens: 128000, maxTokens: 512000, model: 'Gemini 4 Neon' },
+        },
+      });
+    },
+  };
+  const ctl = inlineFallback.createTelemetryController({ window: win, document: doc });
+  try {
+    ctl.sync({ telemetryModule: 'on', language: 'en' });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(reqs.at(-1)?.conversationId, mainCid, 'detCid must resolve sibling conversation container ID when URL is /');
+    const bar = ctl.getPrimaryBar();
+    assert.equal(bar._cid, mainCid);
+    assert.equal(bar.shadowRoot.getElementById('cache-rate').textContent, '94.8%', 'cache-rate must use taskUsage.cache.hitRate when subagents are present');
+    assert.ok((bar.shadowRoot.querySelector('[data-card="cache"]')?.getAttribute('title') || '').includes('94.8%'));
+
+    // Switching to another conversation must not render stale mainCid speed on subCid bar
+    msgArea.setAttribute('data-cascade-id', subCid);
+    win.__agPrismMetricsCall = (payloadStr) => {
+      const p = JSON.parse(payloadStr);
+      win.__agPrismMetricsResolve(p.id, {
+        connection: 'live',
+        groups: [{ id: 'gemini', name: 'Gemini', windows: { '5h': { remaining: 0.9 } } }],
+        speed: { conversationId: mainCid, cache: { hitRate: 0.111 } },
+      });
+    };
+    await ctl.refresh();
+    assert.equal(bar.shadowRoot.getElementById('cache-rate').textContent, '—', 'Mismatched speed.conversationId must not overwrite new conversation cache-rate');
+  } finally {
+    ctl.destroy();
+  }
+});
