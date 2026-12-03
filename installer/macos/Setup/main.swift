@@ -972,9 +972,9 @@ enum InstallerCore {
     }
 
     static func generateLauncherInfoPlist(version: String) -> String {
-        let safeShort = xmlEscape(version.isEmpty ? "1.0.8-beta.3" : version)
-        let numericParts = version.split(separator: "-").first.map(String.init) ?? "1.0.8"
-        let safeBundleVer = xmlEscape(numericParts.isEmpty ? "1.0.8" : numericParts)
+        let safeShort = xmlEscape(version.isEmpty ? "2.0.0" : version)
+        let numericParts = version.split(separator: "-").first.map(String.init) ?? "2.0.0"
+        let safeBundleVer = xmlEscape(numericParts.isEmpty ? "2.0.0" : numericParts)
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -2850,64 +2850,91 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                         "配置: \(res.configSummary)",
                         "Config: \(res.configSummary)"
                     )
-                    self.openDirBtn.isEnabled = FileManager.default.fileExists(atPath: self.activePluginDir) || FileManager.default.fileExists(atPath: self.activeInstallDir)
-                    self.uninstallBtn.isEnabled = true
-                    self.launcherCheckbox.isEnabled = true
+                    let canOpenDir = FileManager.default.fileExists(atPath: self.activePluginDir) || FileManager.default.fileExists(atPath: self.activeInstallDir)
                     let showLaunch = (self.antigravityApp != nil && res.injectedPages.isEmpty && !res.bareHostDetected)
                     self.launchAgBtn.isHidden = !showLaunch
-                    self.launchAgBtn.isEnabled = showLaunch
                     self.installBtn.isHidden = showLaunch
                     if !showLaunch {
                         self.installBtn.title = InstallerI18n.tr("重新安装", "Reinstall")
-                        self.installBtn.isEnabled = true
                         self.installBtn.keyEquivalent = ""
                     }
-                    self.busy = false
                     self.closeBtn.title = InstallerI18n.tr("完成并关闭", "Done & Close")
                     self.closeBtn.keyEquivalent = "\r"
-                    self.closeBtn.isEnabled = true
+
+                    let restoreReadyButtons = {
+                        self.busy = false
+                        self.openDirBtn.isEnabled = canOpenDir
+                        self.uninstallBtn.isEnabled = true
+                        self.launcherCheckbox.isEnabled = true
+                        self.launchAgBtn.isEnabled = showLaunch
+                        self.installBtn.isEnabled = !showLaunch
+                        self.closeBtn.isEnabled = true
+                    }
 
                     let env = ProcessInfo.processInfo.environment
-                    if res.bareHostDetected &&
+                    let shouldCheckBareHost = res.bareHostDetected &&
                        !self.opts.silent &&
                        !self.opts.noRelaunchPrompt &&
                        env["PRISM_NO_RELAUNCH_PROMPT"] != "1" &&
-                       env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1",
-                       let bare = CdpHelper.findBareAntigravityMainProcess() {
-                        let alert = NSAlert()
-                        alert.messageText = InstallerI18n.tr(
-                            "立即激活 Obsidian Prism",
-                            "Activate Obsidian Prism Now"
-                        )
-                        alert.informativeText = InstallerI18n.tr(
-                            "检测到正在运行的 Antigravity (v2.33.0+) 未开启本地光学桥接端口（--remote-debugging-port=0）。\n\n是否立即重新打开 Antigravity 使黑曜棱镜（Obsidian Prism）界面当场生效？",
-                            "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to activate the Obsidian Prism UI immediately?"
-                        )
-                        alert.alertStyle = .informational
-                        alert.addButton(withTitle: InstallerI18n.tr("立即重新打开", "Relaunch Now"))
-                        alert.addButton(withTitle: InstallerI18n.tr("稍后手动重开", "Later"))
-                        let confirmed = (alert.runModal() == .alertFirstButtonReturn)
-                        CdpHelper.recordPromptedForHost(
-                            pid: bare.pid,
-                            startTimeMs: bare.startTimeMs,
-                            decision: confirmed ? "yes" : "no",
-                            installDir: res.installDir,
-                            pluginDir: res.pluginDir
-                        )
-                        if confirmed {
-                            let prevOpenDirEnabled = self.openDirBtn.isEnabled
-                            self.busy = true
-                            self.closeBtn.isEnabled = false
-                            self.uninstallBtn.isEnabled = false
-                            self.openDirBtn.isEnabled = false
-                            self.installBtn.isEnabled = false
-                            self.launchAgBtn.isEnabled = false
-                            self.launcherCheckbox.isEnabled = false
+                       env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1"
+                    if !shouldCheckBareHost {
+                        restoreReadyButtons()
+                        return
+                    }
+
+                    self.busy = true
+                    self.closeBtn.isEnabled = false
+                    self.uninstallBtn.isEnabled = false
+                    self.openDirBtn.isEnabled = false
+                    self.installBtn.isEnabled = false
+                    self.launchAgBtn.isEnabled = false
+                    self.launcherCheckbox.isEnabled = false
+
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let bareOpt = CdpHelper.findBareAntigravityMainProcess()
+                        DispatchQueue.main.async {
+                            guard let bare = bareOpt else {
+                                restoreReadyButtons()
+                                return
+                            }
+                            let alert = NSAlert()
+                            alert.messageText = InstallerI18n.tr(
+                                "立即激活 Obsidian Prism",
+                                "Activate Obsidian Prism Now"
+                            )
+                            alert.informativeText = InstallerI18n.tr(
+                                "检测到正在运行的 Antigravity (v2.33.0+) 未开启本地光学桥接端口（--remote-debugging-port=0）。\n\n是否立即重新打开 Antigravity 使黑曜棱镜（Obsidian Prism）界面当场生效？",
+                                "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to activate the Obsidian Prism UI immediately?"
+                            )
+                            alert.alertStyle = .informational
+                            alert.addButton(withTitle: InstallerI18n.tr("立即重新打开", "Relaunch Now"))
+                            alert.addButton(withTitle: InstallerI18n.tr("稍后手动重开", "Later"))
+                            let confirmed = (alert.runModal() == .alertFirstButtonReturn)
+                            if !confirmed {
+                                DispatchQueue.global(qos: .utility).async {
+                                    CdpHelper.recordPromptedForHost(
+                                        pid: bare.pid,
+                                        startTimeMs: bare.startTimeMs,
+                                        decision: "no",
+                                        installDir: res.installDir,
+                                        pluginDir: res.pluginDir
+                                    )
+                                }
+                                restoreReadyButtons()
+                                return
+                            }
                             self.statusHeadline.stringValue = InstallerI18n.tr(
                                 "正在带参重新打开 Antigravity 并激活界面...",
                                 "Relaunching Antigravity with optical bridge flag..."
                             )
                             DispatchQueue.global(qos: .userInitiated).async {
+                                CdpHelper.recordPromptedForHost(
+                                    pid: bare.pid,
+                                    startTimeMs: bare.startTimeMs,
+                                    decision: "yes",
+                                    installDir: res.installDir,
+                                    pluginDir: res.pluginDir
+                                )
                                 let ok = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in
                                     self.appendLog(m)
                                 }
@@ -2937,13 +2964,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                                             "Relaunched Antigravity with --remote-debugging-port=0 and activated the local plugin and background daemon."
                                         )
                                     }
-                                    self.busy = false
-                                    self.openDirBtn.isEnabled = prevOpenDirEnabled
-                                    self.uninstallBtn.isEnabled = true
-                                    self.launcherCheckbox.isEnabled = true
-                                    self.launchAgBtn.isEnabled = !self.launchAgBtn.isHidden
-                                    self.installBtn.isEnabled = !self.installBtn.isHidden
-                                    self.closeBtn.isEnabled = true
+                                    restoreReadyButtons()
                                 }
                             }
                         }

@@ -140,7 +140,7 @@ final class PluginManifest {
         let manifestPath = (baseDir as NSString).appendingPathComponent("manifest.json")
         let text = try String(contentsOfFile: manifestPath, encoding: .utf8)
         let raw = try MiniJson.parseObject(text)
-        let version = raw["version"]?.stringValue ?? "1.0.8-beta.3"
+        let version = raw["version"]?.stringValue ?? "2.0.0"
         let styleId = raw["styleId"]?.stringValue ?? "ag-prism-css"
         let settingBinding = raw["settingBinding"]?.stringValue ?? "__agPrismSetting"
         let removeExpression = raw["removeExpression"]?.stringValue ?? ""
@@ -226,6 +226,18 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
             throw err
         }
         return session
+    }
+
+    func setOnClose(_ handler: (() -> Void)?) {
+        lock.lock()
+        let alreadyClosed = closed
+        if !alreadyClosed {
+            onClose = handler
+        }
+        lock.unlock()
+        if alreadyClosed {
+            handler?()
+        }
     }
 
     func on(_ method: String, callback: @escaping ([String: JsonValue]) -> Void) {
@@ -678,6 +690,8 @@ enum CdpHelper {
         return false
     }
 
+    private static let configWriteLock = NSLock()
+
     static func updateConfigBatch(baseDir: String, manifest: PluginManifest, entries: [String: JsonValue]) -> Bool {
         var validPatch: [String: JsonValue] = [:]
         for (k, v) in entries {
@@ -688,21 +702,32 @@ enum CdpHelper {
         if validPatch.isEmpty { return false }
 
         let reconciledPatch = reconcileConfigAliases(validPatch)
+        configWriteLock.lock()
+        defer { configWriteLock.unlock() }
+
         var next = readConfig(baseDir: baseDir, manifest: manifest)
         for (k, v) in reconciledPatch {
             next[k] = v
         }
         let cfgPath = (baseDir as NSString).appendingPathComponent("config.json")
-        let tmpPath = cfgPath + ".tmp"
+        if isSymbolicLinkOrUnsafePath(cfgPath) {
+            return false
+        }
+        let tmpPath = cfgPath + ".tmp.\(getpid()).\(UUID().uuidString)"
         let content = MiniJson.stringify(.object(next), pretty: true) + "\n"
         do {
             try content.write(toFile: tmpPath, atomically: false, encoding: .utf8)
             if rename(tmpPath, cfgPath) != 0 {
+                if isSymbolicLinkOrUnsafePath(cfgPath) {
+                    try? FileManager.default.removeItem(atPath: tmpPath)
+                    return false
+                }
                 try content.write(toFile: cfgPath, atomically: true, encoding: .utf8)
                 try? FileManager.default.removeItem(atPath: tmpPath)
             }
             return true
         } catch {
+            try? FileManager.default.removeItem(atPath: tmpPath)
             return false
         }
     }

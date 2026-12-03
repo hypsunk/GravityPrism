@@ -11,10 +11,12 @@ struct FrameContextMeta {
 
 final class AttachedEntry {
     let session: CdpSession
+    let scriptLock = NSLock()
     var scriptId: String?
     var omniScriptId: String?
     var thoughtScriptId: String?
     var inlineDiffScriptId: String?
+    var skippedNonHost: Bool = false
     let title: String
     private let ctxLock = NSLock()
     var mainFrameId: String = ""
@@ -190,7 +192,10 @@ final class WatcherApp {
             for page in pages {
                 let session = try CdpSession.connect(wsUrl: page.webSocketDebuggerUrl, timeoutMs: 4000)
                 defer { session.close() }
-                _ = try session.evaluate(expr, awaitPromise: false)
+                let mainVal = try session.evaluate(expr, awaitPromise: false)
+                if mainVal.objectValue?["status"]?.stringValue == "skipped-non-host" {
+                    continue
+                }
                 if !omniExpr.isEmpty {
                     _ = try? session.evaluate(omniExpr, awaitPromise: false)
                 }
@@ -373,6 +378,8 @@ final class WatcherApp {
         intSource.resume()
 
         let applyToEntry: (AttachedEntry, String, String, String, String) throws -> JsonValue = { entry, exprToUse, omniExprToUse, thoughtExprToUse, inlineDiffExprToUse in
+            entry.scriptLock.lock()
+            defer { entry.scriptLock.unlock() }
             if let oldId = entry.scriptId, !oldId.isEmpty {
                 _ = try? entry.session.send(
                     "Page.removeScriptToEvaluateOnNewDocument",
@@ -390,6 +397,7 @@ final class WatcherApp {
             }
             let mainVal = try entry.session.evaluate(exprToUse, awaitPromise: false)
             if mainVal.objectValue?["status"]?.stringValue == "skipped-non-host" {
+                entry.skippedNonHost = true
                 if let revId = entry.scriptId, !revId.isEmpty {
                     _ = try? entry.session.send(
                         "Page.removeScriptToEvaluateOnNewDocument",
@@ -425,6 +433,7 @@ final class WatcherApp {
                 return mainVal
             }
 
+            entry.skippedNonHost = false
             if let oldOmniId = entry.omniScriptId, !oldOmniId.isEmpty {
                 _ = try? entry.session.send(
                     "Page.removeScriptToEvaluateOnNewDocument",
@@ -506,7 +515,7 @@ final class WatcherApp {
                 let title = CdpHelper.shortTitle(page)
                 let entry = AttachedEntry(session: s, scriptId: nil, title: title)
 
-                s.onClose = {
+                s.setOnClose {
                     stateLock.lock()
                     let removed = attached.removeValue(forKey: page.id)
                     stateLock.unlock()
@@ -675,6 +684,11 @@ final class WatcherApp {
                 var n = 0
                 for entry in entries {
                     if let fastExpr = fastCfgExpr {
+                        entry.scriptLock.lock()
+                        defer { entry.scriptLock.unlock() }
+                        if entry.skippedNonHost {
+                            continue
+                        }
                         if let oldId = entry.scriptId, !oldId.isEmpty {
                             _ = try? entry.session.send("Page.removeScriptToEvaluateOnNewDocument", params: ["identifier": .string(oldId)], timeoutMs: 5000)
                             entry.scriptId = nil
@@ -730,7 +744,20 @@ final class WatcherApp {
                             n += 1
                             continue
                         }
-                        if (try? entry.session.evaluate(nextExpr, awaitPromise: false)) != nil {
+                        if let fbVal = try? entry.session.evaluate(nextExpr, awaitPromise: false) {
+                            if fbVal.objectValue?["status"]?.stringValue == "skipped-non-host" {
+                                entry.skippedNonHost = true
+                                for idOpt in [entry.scriptId, entry.omniScriptId, entry.thoughtScriptId, entry.inlineDiffScriptId] {
+                                    if let rid = idOpt, !rid.isEmpty {
+                                        _ = try? entry.session.send("Page.removeScriptToEvaluateOnNewDocument", params: ["identifier": .string(rid)], timeoutMs: 5000)
+                                    }
+                                }
+                                entry.scriptId = nil
+                                entry.omniScriptId = nil
+                                entry.thoughtScriptId = nil
+                                entry.inlineDiffScriptId = nil
+                                continue
+                            }
                             if !nextOmniExpr.isEmpty {
                                 _ = try? entry.session.evaluate(nextOmniExpr, awaitPromise: false)
                             }
