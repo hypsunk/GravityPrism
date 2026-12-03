@@ -30,11 +30,13 @@ export function tokenCount(value) {
 }
 
 export function requestCacheMetrics(usage) {
-  const input = tokenCount(usage.inputTokens);
   if ((usage.cacheReadTokens !== undefined && tokenCount(usage.cacheReadTokens) === null) ||
       (usage.cacheWriteTokens !== undefined && tokenCount(usage.cacheWriteTokens) === null)) return null;
-  const read = tokenCount(usage.cacheReadTokens) ?? 0;
-  const write = tokenCount(usage.cacheWriteTokens) ?? 0;
+  const rawRead = tokenCount(usage.cacheReadTokens);
+  const rawWrite = tokenCount(usage.cacheWriteTokens);
+  const input = usage.inputTokens === undefined && (rawRead !== null || rawWrite !== null) ? 0 : tokenCount(usage.inputTokens);
+  const read = rawRead ?? 0;
+  const write = rawWrite ?? 0;
   const provider = String(usage.apiProvider || '');
   if (input === null) return null;
   // Antigravity ModelUsageStats normalizes inputTokens to uncached input,
@@ -47,7 +49,7 @@ export function requestCacheMetrics(usage) {
   if (!Number.isSafeInteger(total) || total < 0 || read + write > total) return null;
   // A provider label is unnecessary for a validated zero denominator: it
   // contributes neither numerator nor denominator and never invents a ratio.
-  if (total > 0 && !/GOOGLE_GEMINI|OPENAI|ANTHROPIC/.test(provider)) return null;
+  if (total > 0 && !/GOOGLE_GEMINI|GOOGLE_VERTEX|GOOGLE_EVERGREEN|OPENAI|ANTHROPIC/i.test(provider)) return null;
   return { inputTokens:total, cachedTokens:read, cacheWriteTokens:write, uncachedTokens:total-read-write };
 }
 
@@ -414,9 +416,11 @@ export function trajectoryMetrics(response, storage = null) {
     // These fields come from the local normalized ModelUsageStats contract,
     // not upstream prompt_tokens. Account for each readable component even
     // when another component (or the cache-ratio provider) is unavailable.
-    const input = tokenCount(usage.inputTokens);
-    const read = usage.cacheReadTokens === undefined && input !== null ? 0 : tokenCount(usage.cacheReadTokens);
-    const write = usage.cacheWriteTokens === undefined && input !== null ? 0 : tokenCount(usage.cacheWriteTokens);
+    const rawRead = tokenCount(usage.cacheReadTokens);
+    const rawWrite = tokenCount(usage.cacheWriteTokens);
+    const input = usage.inputTokens === undefined && (rawRead !== null || rawWrite !== null) ? 0 : tokenCount(usage.inputTokens);
+    const read = usage.cacheReadTokens === undefined && input !== null ? 0 : rawRead;
+    const write = usage.cacheWriteTokens === undefined && input !== null ? 0 : rawWrite;
     const parts = [['uncachedTokens','uncachedRequests',input],['cachedTokens','cachedRequests',read],['cacheWriteTokens','cacheWriteRequests',write]];
     for (const [field,coverage,value] of parts) if (value !== null) {
       tokens[field] = tokens[field] === null ? null : tokenCount(tokens[field]+value);

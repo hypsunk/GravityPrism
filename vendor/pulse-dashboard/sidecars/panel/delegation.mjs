@@ -17,7 +17,7 @@ export function delegatedIds(id,raw,summaries={}){
  }
  if(summaries&&typeof summaries==='object'&&!Array.isArray(summaries))for(const [child,summary]of Object.entries(summaries)){
   const metadata=summary?.trajectoryMetadata;
-  if(normalizeConversationId(metadata?.parentConversationId)===parent||normalizeConversationId(metadata?.rootConversationId)===parent)add(child);
+  if([metadata?.parentConversationId,metadata?.parentCascadeId,metadata?.rootConversationId,summary?.parentConversationId,summary?.parentId,summary?.parentCascadeId,summary?.rootConversationId].some(v=>normalizeConversationId(v)===parent))add(child);
  }
  return [...ids];
 }

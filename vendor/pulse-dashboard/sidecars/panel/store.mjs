@@ -309,7 +309,12 @@ export class MetricsStore {
     this.summaries = Object.entries(response.trajectorySummaries || {})
       .map(([id, value]) => {
         const meta = value?.trajectoryMetadata || {};
-        const subagent = Boolean(meta.parentConversationId) || Number(meta.nestingDepth || 0) > 0;
+        const subagent =
+          value?.subagent === true ||
+          value?.isSubagent === true ||
+          meta.isSubagent === true ||
+          Boolean(meta.parentConversationId || meta.parentCascadeId || value?.parentConversationId || value?.parentId || value?.parentCascadeId) ||
+          Number(meta.nestingDepth || 0) > 0;
         const modMs = toEpochMs(value?.lastModifiedTime);
         const modIso = typeof value?.lastModifiedTime === 'string'
           ? value.lastModifiedTime
@@ -325,8 +330,14 @@ export class MetricsStore {
           lastUserInputStepIndex: value?.lastUserInputStepIndex,
           trajectoryMetadata: meta,
           subagent,
-          parentConversationId: meta.parentConversationId || null,
-          rootConversationId: meta.rootConversationId || null,
+          parentConversationId:
+            meta.parentConversationId ||
+            meta.parentCascadeId ||
+            value?.parentConversationId ||
+            value?.parentId ||
+            value?.parentCascadeId ||
+            null,
+          rootConversationId: meta.rootConversationId || value?.rootConversationId || null,
           workspace: extractWorkspaceName(value),
           _sortMs: toEpochMs(value?.lastModifiedTime),
         };
@@ -453,7 +464,14 @@ export class MetricsStore {
       entry.collection = null;
       entry.lastSuccessAt = new Date().toISOString();
       const fresh = trajectoryMetrics(raw);
-      fresh.delegatedConversations = [...new Set([...delegatedIds(id, raw, this.client.reader?.summaries || {}), ...(entry.data?.delegatedConversations || [])])].slice(0, 128);
+      const readerSummaries = this.client.reader?.summaries;
+      const summaryMap =
+        readerSummaries && Object.keys(readerSummaries).length
+          ? readerSummaries
+          : this.summaries.length
+            ? Object.fromEntries(this.summaries.map((s) => [s.id, s]))
+            : {};
+      fresh.delegatedConversations = [...new Set([...delegatedIds(id, raw, summaryMap), ...(entry.data?.delegatedConversations || [])])].slice(0, 128);
       fresh.taskUsage = this.delegated.request(scope, id, raw, { saved: entry.data?.taskUsage, knownIds: fresh.delegatedConversations, force, isCurrent: current });
       try {
         if (this.transcripts) fresh.transcriptStats = this.transcripts.request(scope, id, raw);
@@ -522,7 +540,7 @@ export class MetricsStore {
           error ||= e.message;
         }
       }
-      const selected = conversationId || (selectLatest !== false ? summaries[0]?.id : null);
+      const selected = conversationId || (selectLatest !== false ? (summaries.find((s) => !s?.subagent)?.id || summaries[0]?.id || null) : null);
       if (selected) {
         try {
           speed = await this.session(selected, force);

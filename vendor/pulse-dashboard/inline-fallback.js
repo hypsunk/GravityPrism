@@ -294,6 +294,9 @@
       }
     };
 
+    const lc = (s) => String(s || '').toLowerCase(), gId = (v) => (typeof v === 'string' && GUID_RE.test((v = v.trim())) ? v : null);
+    const spC = (s) => lc(gId(s?.speed?.conversationId)), cOk = (k, s) => !k || !(s = spC(s)) || s === k;
+    const pS = (k, s) => { snapByCid.set(k, s); if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value); };
     const bindHook = () => {
       const w = gW();
       if (!w) return;
@@ -304,17 +307,11 @@
           clearTimeout(it.timer);
           pend.delete(id);
           if (pl && pl.connection !== 'local-estimate' && pl.groups?.length > 0) {
-            const prev = (it.cid && snapByCid.get(it.cid)) || lastSnap;
-            const keepSpeed = !pl.speed && prev?.speed;
-            const keepConvs = !pl.conversations?.length && prev?.conversations?.length;
-            const merged = keepSpeed || keepConvs
-              ? { ...pl, ...(keepSpeed ? { speed: prev.speed } : {}), ...(keepConvs ? { conversations: prev.conversations } : {}) }
-              : pl;
-            if (it.cid) {
-              snapByCid.set(it.cid, merged);
-              if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
-            }
-            if (!lastSnap || !it.cid || resolveActiveInst()?.cid === it.cid) lastSnap = merged;
+            const k = lc(it.cid), p = k ? (snapByCid.get(k) || (spC(lastSnap) === k ? lastSnap : null)) : lastSnap;
+            const kS = !pl.speed && p?.speed && cOk(k, p), kC = !pl.conversations?.length && p?.conversations?.length;
+            const m = kS || kC ? { ...pl, ...(kS ? { speed: p.speed } : {}), ...(kC ? { conversations: p.conversations } : {}) } : pl;
+            if (k && cOk(k, m)) pS(k, m);
+            if (!lastSnap || !k || lc(resolveActiveInst()?.cid) === k) lastSnap = m;
           }
           it.resolve(pl);
         };
@@ -560,20 +557,59 @@
       activeHost = null;
     };
 
-    const detCid = (node, multiPane = false) => {
+    const rG = (e) => gId(e?.getAttribute?.('data-cascade-id'));
+    const rF = (e, t, m) => {
+      const k = e && Object.keys(e).find((x) => /^__reactFiber\$/.test(x));
+      if (k) for (let f = e[k], sf = t?.[k], h = 0; f && f !== sf && h < 75; f = f.return, h++) {
+        const p = f.memoizedProps;
+        let s = m ? p?.store : gId(p?.cascadeId || p?.conversationId);
+        if (!m) { if (s) return s; }
+        else {
+          for (let d = f.dependencies?.firstContext; !s?.getState && d; d = d.next) s = d.memoizedValue?.store;
+          if (isFn(s?.getState)) { const c = s.getState()?.conversation?.convoState; return gId(c?.type === 'subagent' ? c.childConversationId : c?.cascadeId); }
+        }
+      }
+      return null;
+    };
+    const detCid = (n, mp = false) => {
       try {
-        const cid = node?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id');
-        if (cid && GUID_RE.test(cid)) return cid;
-        const cv = node?.closest?.('[data-testid="conversation-view"]');
-        const cvCid = cv?.getAttribute?.('data-cascade-id') || cv?.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id');
-        if (cvCid && GUID_RE.test(cvCid)) return cvCid;
-        if (!multiPane) {
-          const m = gW()?.location?.pathname?.match?.(/\/c\/([0-9a-f-]{36})/i);
-          if (m) return m[1];
+        const G = (e) => rG(e) || rG(e?.querySelector?.('[data-cascade-id]'));
+        let cv = n?.closest?.('[data-testid="conversation-view"]'), c0 = rG(n?.closest?.('[data-cascade-id]')) || G(cv);
+        if (c0) return c0;
+        const bx = n?.closest?.('[data-testid="agent-input-box"]') || n?.parentElement || n, d = gD();
+        let st = null;
+        for (let b = bx, c = bx?.parentElement, h = 0; c && c !== d?.body && h < 10; b = c, c = c.parentElement, h++) {
+          let f = rG(c), o = 0;
+          if (f) return f;
+          for (const s of c.children || []) if (s && s !== b && !s.hidden) {
+            if (s.matches?.('[data-testid="agent-input-box"]') || s.querySelector?.('[data-testid="agent-input-box"]')) { o = 1; break; }
+            const m = G(s);
+            if (m) { if (f && f !== m) { o = 1; break; } f = m; }
+          }
+          if (o) break;
+          if (f) return f;
+          if (c.matches?.('aside,[role="tabpanel"]')) { st = c; break; }
+        }
+        if ((c0 = rF(bx || cv, st || (mp ? cv : null)))) return c0;
+        if (!mp) {
+          if ((c0 = gW()?.location?.pathname?.match?.(/\/c\/([0-9a-f-]{36})/i)?.[1])) return c0;
+          const sr = rG(d?.querySelector?.('[data-selected="true"][data-cascade-id]'));
+          let o = '', u = 0;
+          for (const v of d?.querySelectorAll?.('[data-testid="conversation-view"][data-cascade-id]') || []) {
+            const x = !v.hidden && v.style?.display !== 'none' && rG(v);
+            if (x) {
+              if (sr && lc(x) === lc(sr)) return sr;
+              u |= o && o !== x; o = x;
+            }
+          }
+          return (!u && o) || rF(bx || cv, null, 1) || sr;
         }
         return null;
       } catch { return null; }
     };
+    const sC = (i, c) => { if (c && i.cid && lc(c) !== lc(i.cid)) i.snap = null; return (i.cid = i.host._cid = c); };
+    const fC = (i, m, r) => reqSnap({ conversationId: r, force: false, ...(m && !r ? { selectLatest: false } : {}) }, i.host);
+    const aC = (i, r, s) => { const c = detCid(i.host, insts.size > 1); if (insts.get(i.anc) === i && isConn(gD(), i.host) && (!c || !r || lc(c) === lc(r))) applySnapToInst(i, s); };
 
     const estSnap = (node = null) => {
       const doc = gD();
@@ -613,8 +649,8 @@
       bindHook();
       const si = inp && typeof inp === 'object' ? { ...inp } : {};
       if (si.usageSync) delete si.usageSync;
-      const cid = typeof si.conversationId === 'string' ? si.conversationId : null;
-      const fallbackSnap = () => (cid && snapByCid.get(cid)) || (!cid && lastSnap) || estSnap(scopeNode);
+      const cid = gId(si.conversationId), ck = lc(cid);
+      const fallbackSnap = () => (ck && snapByCid.get(ck)) || (!ck && lastSnap) || estSnap(scopeNode);
       if (w && typeof w[METRICS_BINDING] === 'function') {
         return new Promise((resolve) => {
           const cap = Math.max(8, insts.size * 3);
@@ -681,26 +717,27 @@
 
     const applySnapToInst = (it, snap) => {
       if (!it || !it.sr || !it.host) return;
-      if (snap && typeof snap === 'object') {
-        it.snap = snap;
-        if (it.cid) {
-          snapByCid.set(it.cid, snap);
-          if (snapByCid.size > 32) snapByCid.delete(snapByCid.keys().next().value);
+      const ck = lc(it.cid), sm = !cOk(ck, snap), eff = sm ? { ...snap, speed: null } : snap;
+      if (eff && typeof eff === 'object') {
+        it.snap = eff;
+        if (!sm) {
+          if (ck) pS(ck, eff);
+          const act = resolveActiveInst();
+          if (!lastSnap || !act || act === it) lastSnap = eff;
         }
-        const act = resolveActiveInst();
-        if (!lastSnap || !act || act === it) lastSnap = snap;
       }
       const sr = it.sr, fbEl = it.host;
-      const sp = snap?.speed || {}, ctx = sp.context || {};
+      const sp = eff?.speed || {}, ctx = sp.context || {};
       const maxTok = ctx.maxTokens > 0 ? ctx.maxTokens : 512000;
       const uf = isFin(ctx.usedFraction) ? Math.max(0, Math.min(1, ctx.usedFraction)) : 0.04;
       const uTok = isFin(ctx.usedTokens) ? ctx.usedTokens : Math.round(uf * maxTok);
       const pct = Math.round(uf * 100), rem = Math.max(0, 100 - pct);
       const model = ctx.model || sp.model || 'Antigravity Model';
-      const tot = sp.taskUsage?.total?.totalTokens ?? sp.tokens?.totalTokens ?? sp.cache?.totalTokens ?? sp.totalTokens ?? 0;
-      const hit = isFin(sp.cache?.hitRate) ? sp.cache.hitRate : sp.cacheHitRate;
-      const subs = Number(sp.taskUsage?.subagents || 0);
-      const proc = snap?.collection?.state === 'processing';
+      const subs = Number(sp.taskUsage?.subagents || 0), tu = Number.isSafeInteger(subs) && subs > 0 ? sp.taskUsage : null, cO = tu?.cache || sp.cache;
+      const tot = tu?.tokens?.totalTokens ?? sp.tokens?.totalTokens ?? sp.cache?.totalTokens ?? sp.totalTokens ?? 0;
+      const rH = cO?.hitRate ?? sp.cache?.hitRate ?? sp.cacheHitRate;
+      const hP = isFin(rH) && rH >= 0 ? Math.min(100, rH <= 1 ? rH * 100 : rH) : null;
+      const proc = eff?.collection?.state === 'processing';
 
       if (proc) fbEl.setAttribute('data-collection', 'processing');
       else fbEl.removeAttribute('data-collection');
@@ -711,7 +748,9 @@
       sT('rounds', sp.rounds > 0 ? `${sp.rounds}r` : '—');
       sT('tps', isFin(sp.tps) && sp.tps > 0 ? sp.tps.toFixed(1) : '—');
       sT('cache-total', `${fmtTok(tot > 0 ? tot : uTok)} tok`);
-      sT('cache-rate', isFin(hit) ? `${(hit * 100).toFixed(1)}%` : '—');
+      const hT = hP !== null ? `${hP.toFixed(1)}%` : '—';
+      sT('cache-rate', hT);
+      it.cChip?.setAttribute('title', hP !== null && isFin(cO?.cachedTokens) && cO?.inputTokens > 0 ? `${t.cache}: ${fmtTok(cO.cachedTokens)} / ${fmtTok(cO.inputTokens)} (${hT})` : '');
 
       const sb = sr.getElementById('subagent-badge');
       if (sb) {
@@ -728,7 +767,7 @@
       sT('context-summary', t.summary(pct, rem));
       sT('context-tokens', `${fmtTok(uTok)} / ${fmtTok(maxTok)} tok`);
       sT('context-model', model);
-      const gs = Array.isArray(snap?.groups) ? snap.groups : [];
+      const gs = Array.isArray(eff?.groups) ? eff.groups : [];
       const qg = pickQuotaGroup(gs, model);
       const r5 = qRem(qg?.windows?.['5h'] || qg?.fiveHour);
       const rW = qRem(qg?.windows?.weekly || qg?.weekly);
@@ -753,7 +792,7 @@
       if (fl?.style) fl.style.width = `${pct}%`;
       const rg = sr.getElementById('context-ring');
       rg?.style?.setProperty?.('--used-angle', `${Math.round(uf * 360)}deg`);
-      try { gW()?.__agPulseExternalBridge?.({ event: 'render', data: snap, host: fbEl, conversationId: it.cid }); } catch {}
+      try { gW()?.__agPulseExternalBridge?.({ event: 'render', data: eff, host: fbEl, conversationId: it.cid }); } catch {}
     };
 
     const isHidAnc = (el) => {
@@ -869,11 +908,9 @@
     const refreshInst = async (it) => {
       const doc = gD();
       if (!it || !doc || !isConn(doc, it.host) || mode === 'off') return null;
-      const cid = detCid(it.host, insts.size > 1);
-      it.cid = cid;
-      const snap = await reqSnap({ conversationId: cid, force: false }, it.host);
-      if (insts.get(it.anc) === it && isConn(gD(), it.host)) applySnapToInst(it, snap);
-      return snap;
+      const mp = insts.size > 1, rc = sC(it, detCid(it.host, mp)), s = await fC(it, mp, rc);
+      aC(it, rc, s);
+      return s;
     };
 
     const createBarInst = (doc, anc) => {
@@ -1143,23 +1180,18 @@
       ensTierObs();
       const live = Array.from(insts.values()).filter((it) => isConn(doc, it.host));
       if (live.length === 0) return null;
-      const multi = live.length > 1;
-      const reqByKey = new Map();
+      const mp = live.length > 1, rK = new Map(), rC = [];
       for (let i = 0; i < live.length; i++) {
-        const it = live[i];
-        it.cid = detCid(it.host, multi);
-        const key = it.cid || `__pane_${i}`;
-        if (!reqByKey.has(key)) reqByKey.set(key, reqSnap({ conversationId: it.cid, force: false }, it.host));
+        const it = live[i], rc = (rC[i] = sC(it, detCid(it.host, mp))), k = lc(rc) || i;
+        if (!rK.has(k)) rK.set(k, fC(it, mp, rc));
       }
       const snaps = new Map();
-      await Promise.all(Array.from(reqByKey.entries()).map(async ([k, p]) => { snaps.set(k, await p); }));
+      await Promise.all([...rK.entries()].map(async ([k, p]) => { snaps.set(k, await p); }));
       let actSnap = null;
       const act = resolveActiveInst();
       for (let i = 0; i < live.length; i++) {
-        const it = live[i];
-        const key = it.cid || `__pane_${i}`;
-        const snap = snaps.get(key) || null;
-        if (insts.get(it.anc) === it && isConn(gD(), it.host)) applySnapToInst(it, snap);
+        const it = live[i], rc = rC[i], snap = snaps.get(lc(rc) || i) || null;
+        aC(it, rc, snap);
         if (it === act || (!act && i === 0)) actSnap = snap;
       }
       return actSnap ?? lastSnap;
@@ -1229,9 +1261,9 @@
 
     const getSnapshotForBar = (hostOrCid) => {
       if (!hostOrCid) return resolveActiveInst()?.snap || lastSnap;
-      if (typeof hostOrCid === 'string') return snapByCid.get(hostOrCid) || lastSnap;
+      if (typeof hostOrCid === 'string') return snapByCid.get(lc(hostOrCid)) || lastSnap;
       const it = instByHost.get(hostOrCid) || instByHost.get(getBarForView(hostOrCid));
-      return it?.snap || (it?.cid && snapByCid.get(it.cid)) || lastSnap;
+      return it?.snap || (it?.cid && snapByCid.get(lc(it.cid))) || lastSnap;
     };
 
     const getState = () => {
@@ -1261,7 +1293,8 @@
       if (insts.size > 0 && mode !== 'off') {
         for (const it of insts.values()) {
           syncLblsFor(it.sr);
-          if (it.snap || lastSnap) applySnapToInst(it, it.snap || lastSnap);
+          const cc = detCid(it.host, insts.size > 1), cs = (cc && sC(it, cc), it.snap || (it.cid ? snapByCid.get(lc(it.cid)) : lastSnap));
+          if (cs) applySnapToInst(it, cs);
         }
       }
       if (mode === 'off') {
