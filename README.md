@@ -11,7 +11,7 @@
 **English** · [Türkçe](./README.tr.md) · [Changelog](./CHANGELOG.md) · [Releases](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v2.0.0-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.0" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v2.0.7-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.7" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6366f1?style=for-the-badge" alt="License: GPL-3.0" /></a>
@@ -38,10 +38,10 @@ GravityPrism elevates Antigravity with a layered **Dark Graphite** glass aesthet
 
 | Surface | Design & Behavior |
 | :--- | :--- |
-| **Layered Dark Graphite** | Replaces harsh pitch-black surfaces with calibrated graphite elevation (`#121318` sidebar · `#16171D` shell · `#191B22` content · `#21232C` glass cards) plus **Daylight Crystal** & **Alabaster** light presets. |
-| **Twin-Glass 900px Layout** | Centers both the conversation stream and floating composer in matching specular glass cards with synchronized Overview panel alignment and unclipped Markdown tables. |
-| **4-Color Gemini Spark** | Hardware-composited 4-color prismatic Spark icon on Gemini & Orchestrator models, paired with unclipped full model names and symmetrical `28×28` icon pills. |
-| **Zero-Jank Typing & Hover** | Isolates composer input mutations, caches pointer walks, and guards dual-pane / floating composer frames so typing and sidebar navigation stay silky smooth. |
+| **Layered Dark Graphite** | Replaces harsh pitch-black surfaces with calibrated graphite elevation (`#121318` sidebar · `#16171D` shell · `#191B22` content · `#21232C` glass cards), blended top-right aux-sidebar controls, plus **Daylight Crystal** & **Alabaster** light presets. |
+| **Twin-Glass 900px Layout** | Centers both the conversation stream and floating composer in matching specular glass cards with clean fullscreen artifact floating composer pills, synchronized Overview alignment, and unclipped Markdown tables. |
+| **4-Color Gemini Spark** | Zero-layout GPU-composited 4-color prismatic Spark icon on Gemini & Orchestrator models with single-icon deduplication (`Antigravity v2.38.0+`), unclipped full model names, and symmetrical `28×28` icon pills. |
+| **Zero-Jank 240Hz Typing & Hover** | Isolates composer input mutations and Base UI / Floating UI portals (`#ag-prism-portal-host`) to eliminate full-document `BODY` style recalcs during rapid sidebar HoverCard sweeps and keep idle SVG layout overhead at zero. |
 
 ---
 
@@ -53,7 +53,7 @@ Choose from **7 animated HTML5 Canvas effort sliders** with real-time previews, 
   <img src="assets/screenshots/gp-composer-effort.png" width="92%" alt="GravityPrism Model Selector, Supernova Canvas Effort Slider, 4-color Gemini Spark, and live 5h/7d telemetry" />
 </div>
 
-- **7 Selectable Canvas Effort Sliders:** `Classic`, `Prism Beam`, `Ferrofluid`, `Gravity Well`, `Oscilloscope`, `Plasma Arc`, `Supernova`, and `Firefly Swarm` — switchable with live previews inside Settings.
+- **7 Animated Canvas Effort Sliders (+ Classic):** `Classic` plus `Prism Beam`, `Ferrofluid`, `Gravity Well`, `Oscilloscope`, `Plasma Arc`, `Supernova`, and `Firefly Swarm` — switchable with live dark/light previews, `60 / 120 / 180 / native` target-FPS pacing, and explicit Prism motion support even when OS reduced-motion is enabled.
 - **Color-Coded Live Pool Quota:** Compact `c %` cache readout alongside live `5h` and `7d` quota gauges that automatically shift to amber below `35%` and crimson below `15%`, expanding into a pool breakdown on click.
 - **Per-Model Effort Memory:** Remembers your preferred reasoning effort level independently for every model and Orchestrator profile.
 
@@ -78,8 +78,9 @@ Organize busy workspaces effortlessly without touching Antigravity's internal st
   </tr>
 </table>
 
-- **Pin & Collapse Cleanly:** Pin favorite projects to the top of the sidebar with native expand/collapse and child conversations preserved; unpinning restores their exact original position.
-- **0px Virtualized Hiding & Smooth Drag:** Hide unused projects with zero layout gaps, restore individually or all at once via the `👁 N` glass popover, and reorder projects smoothly with a floating drag ghost. State persists atomically in the plugin's own `sidebar-projects.json`.
+- **Pin Projects & One-Click Chat Unpin:** Pin favorite projects to the top of the sidebar with native expand/collapse preserved (unpinning restores original order), and hover pinned conversations for a direct **Unpin** button in place of Archive while keeping unpinned rows and `⋮` menu actions intact.
+- **0px Virtualized Hiding, Always-Visible Actions & Smooth Drag:** Hide unused projects with zero layout gaps, restore via the `👁 N` glass popover beside the always-visible **Create New Project** button, and reorder smoothly with a floating drag ghost. State persists atomically in the plugin's own `sidebar-projects.json`.
+- **Antigravity v2.38.0+ Compatibility:** Preserves native inline toggle switches and hover contrast inside Customize Sidebar menus (`menuitemcheckbox` / `role="switch"`), deduplicates model selector icons, and keeps all 9 locale Channel 1 bundles under `580 KB`.
 - **Universal Inline Diff:** Preview unified diffs directly inside chat steps for **both Git and non-Git / `.gemini` files** via `getCodeActionDiff`, with automatic sidebar fallback when no diff payload exists.
 - **Omni Media & Workspace Tools:** Streamed previews for PDF, SVG, CSV, and video files, automatic long code-block folding, conversation outline navigator, smooth typing caret, and `/btw` context menu.
 
@@ -87,9 +88,13 @@ Organize busy workspaces effortlessly without touching Antigravity's internal st
 
 ## Installation
 
-### Windows One-Click Installer (Recommended)
+### Prebuilt Installers & Packages (Recommended)
 
-Download **`gravity-prism-installer.exe`** from the [**Latest Release**](https://github.com/hypsunk/GravityPrism/releases/latest) page and run it. Integrity hashes are published in `SHA256SUMS.txt` alongside each release.
+Download your platform package from the [**Latest Release**](https://github.com/hypsunk/GravityPrism/releases/latest) page (with `SHA256SUMS.txt` integrity hashes included in every release):
+
+- **Windows:** `gravity-prism-installer.exe` (one-click standalone installer)
+- **macOS (Universal):** `Obsidian-Prism-macOS-universal.dmg`
+- **Linux (Portable):** `obsidian-prism-linux-portable.tar.gz`
 
 ### Install from Source
 

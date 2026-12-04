@@ -11,7 +11,7 @@
 [English](./README.md) · **Türkçe** · [Değişiklik Günlüğü](./CHANGELOG.md) · [Sürümler](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-v2.0.0-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.0" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-v2.0.7-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.7" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/Lisans-GPL--3.0-6366f1?style=for-the-badge" alt="Lisans: GPL-3.0" /></a>
@@ -38,10 +38,10 @@ GravityPrism; katmanlı **Koyu Grafit** cam estetiği, `900px` ikiz cam sohbet d
 
 | Yüzey | Tasarım ve Davranış |
 | :--- | :--- |
-| **Katmanlı Koyu Grafit** | Sert zift siyahı yerine göz yormayan kalibre edilmiş grafit derinliği (`#121318` kenar çubuğu · `#16171D` ana kabuk · `#191B22` içerik · `#21232C` cam kartlar) ile **Daylight Crystal** ve **Alabaster** aydınlık tema seçenekleri. |
-| **İkiz Cam 900px Düzen** | Sohbet akışı ve yüzen composer kartını aynı cam çerçevede ortalar; sağ Overview paneli açıkken dahi Markdown tabloları kırpılmadan tam hizalanır. |
-| **4 Renkli Gemini Spark** | Gemini ve Orchestrator modellerinde GPU hızlandırmalı 4 renkli Spark simgesi, kırpılmayan tam model adları ve simetrik `28×28` simge hapları. |
-| **Sıfır Kasma Yazım & Hover** | Yazma mutasyonlarını erken ayıklar, çift yan panel / yüzen composer katmanlarını izole eder ve kenar çubuğu gezinmesini tamamen akıcı tutar. |
+| **Katmanlı Koyu Grafit** | Sert zift siyahı yerine göz yormayan kalibre edilmiş grafit derinliği (`#121318` kenar çubuğu · `#16171D` ana kabuk · `#191B22` içerik · `#21232C` cam kartlar), başlıkla bütünleşik sağ üst yan panel düğmesi, **Daylight Crystal** ve **Alabaster** aydınlık tema seçenekleri. |
+| **İkiz Cam 900px Düzen** | Sohbet akışı ve yüzen composer kartını aynı cam çerçevede ortalar; tam ekran artifact yüzen composer hapını düzenli tutar, Overview paneli açıkken dahi Markdown tabloları kırpılmadan hizalanır. |
+| **4 Renkli Gemini Spark** | Gemini ve Orchestrator modellerinde sıfır layout maliyetli GPU-composited 4 renkli Spark simgesi, tekil simge tekilleştirmesi (`Antigravity v2.38.0+`), kırpılmayan tam model adları ve simetrik `28×28` simge hapları. |
+| **Sıfır Kasma 240Hz Yazım & Hover** | Yazma mutasyonlarını ve Base UI / Floating UI portallarını (`#ag-prism-portal-host`) izole ederek hızlı kenar çubuğu HoverCard geçişlerindeki tam sayfa `BODY` stil yeniden hesaplamalarını ve boşta SVG layout yükünü ortadan kaldırır. |
 
 ---
 
@@ -53,7 +53,7 @@ Canlı önizlemeli **7 animasyonlu HTML5 Canvas Effort Slider** stilinden diledi
   <img src="assets/screenshots/gp-composer-effort.png" width="92%" alt="GravityPrism Model Seçici, Supernova Canvas Effort Slider, 4 renkli Gemini Spark ve canlı 5h/7d telemetri" />
 </div>
 
-- **7 Seçilebilir Canvas Effort Slider:** `Classic`, `Prism Beam`, `Ferrofluid`, `Gravity Well`, `Oscilloscope`, `Plasma Arc`, `Supernova` ve `Firefly Swarm` — ayarlar panelinden canlı önizlemeyle anında değiştirilebilir.
+- **7 Animasyonlu Canvas Effort Slider (+ Classic):** `Classic` yanında `Prism Beam`, `Ferrofluid`, `Gravity Well`, `Oscilloscope`, `Plasma Arc`, `Supernova` ve `Firefly Swarm` — açık/koyu canlı önizleme, `60 / 120 / 180 / native` hedef FPS hızı ve işletim sistemi reduced-motion açıkken dahi açık Prism hareket desteğiyle.
 - **Renk Kodlu Canlı Kota Göstergesi:** Sade `c %` önbellek oranı yanında `%35` altında sarıya, `%15` altında kırmızıya dönen canlı `5h` / `7d` göstergeleri; tıklandığında detaylı havuz kartını açar.
 - **Model Bazlı Effort Belleği:** Her model ve Orchestrator profili için son seçtiğin akıl yürütme seviyesini ayrı ayrı hatırlar.
 
@@ -78,8 +78,9 @@ Antigravity'nin dahili depolamasına dokunmadan projelerini düzenli tut; tüm t
   </tr>
 </table>
 
-- **Doğal Pinleme & Geri Yükleme:** Önemli projeleri içindeki sohbetleriyle birlikte en üste sabitle; pin kaldırıldığında proje eski konumuna otomatik döner.
-- **0px Boşluksuz Gizleme & Akıcı Sürükle-Bırak:** Kullanmadığın projeleri boşluk bırakmadan gizle, `👁 N` cam penceresinden tek tek veya topluca geri aç ve projeleri yüzen kartla pürüzsüz sırala. Durum eklentinin kendi `sidebar-projects.json` dosyasında güvenle saklanır.
+- **Proje Pinleme & Tek Tık Sohbet Pini Kaldırma:** Önemli projeleri yerel aç/kapa davranışıyla en üste sabitle (pin kaldırıldığında eski konumuna döner); pinli sohbetlerin üzerine gelindiğinde Arşiv yerine doğrudan **Pini Kaldır (Unpin)** düğmesini kullan (pinsiz satırlar ve `⋮` menüsü korunur).
+- **0px Boşluksuz Gizleme, Sabit Proje Ekle & Akıcı Sürükle-Bırak:** Kullanmadığın projeleri boşluk bırakmadan gizle, her zaman görünür **Yeni Proje Oluştur** düğmesinin yanındaki `👁 N` cam penceresinden geri aç ve projeleri yüzen kartla sırala. Durum eklentinin kendi `sidebar-projects.json` dosyasında güvenle saklanır.
+- **Antigravity v2.38.0+ Uyumluluğu:** Kenar çubuğu özelleştirme menülerindeki satır içi anahtarları (`menuitemcheckbox` / `role="switch"`) ve kontrastı korur, çift model simgelerini tekilleştirir ve 9 dilde Channel 1 paketini `580 KB` altında tutar.
 - **Evrensel Sohbet İçi (Inline) Diff:** Yalnızca Git depolarında değil, `.gemini` ve Git dışı tüm adımlarda `getCodeActionDiff` ile doğrudan sohbet içinde diff önizlemesi açar; veri yoksa otomatik yan panel görünümüne devreder.
 - **Omni Önizleme & Çalışma Araçları:** PDF, SVG, CSV ve video dosyaları için akışlı önizleme, uzun kod bloklarını katlama, konuşma taslağı (outline), akıcı yazma imleci ve sağ tık `/btw` menüsü.
 
@@ -87,9 +88,13 @@ Antigravity'nin dahili depolamasına dokunmadan projelerini düzenli tut; tüm t
 
 ## Kurulum
 
-### Windows Tek Tık Kurulum (Önerilen)
+### Hazır Kurulum Paketleri (Önerilen)
 
-[**Son Sürüm**](https://github.com/hypsunk/GravityPrism/releases/latest) sayfasından **`gravity-prism-installer.exe`** dosyasını indirip çalıştırabilirsiniz. Bütünlük doğrulaması için her sürümle birlikte `SHA256SUMS.txt` paylaşılır.
+[**Son Sürüm**](https://github.com/hypsunk/GravityPrism/releases/latest) sayfasından platformunuza uygun paketi indirip çalıştırabilirsiniz (her sürümde bütünlük doğrulaması için `SHA256SUMS.txt` yer alır):
+
+- **Windows:** `gravity-prism-installer.exe` (tek tık bağımsız kurulum)
+- **macOS (Universal):** `Obsidian-Prism-macOS-universal.dmg`
+- **Linux (Taşınabilir):** `obsidian-prism-linux-portable.tar.gz`
 
 ### Kaynaktan Kurulum
 
