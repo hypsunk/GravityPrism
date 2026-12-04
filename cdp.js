@@ -8,7 +8,7 @@ const { execFile, execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-prism-css';
 const LEGACY_STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '2.0.4';
+const PLUGIN_VERSION = '2.0.5';
 const SETTING_BINDING = '__agPrismSetting';
 const LEGACY_SETTING_BINDING = '__agClaudeStyleSetting';
 const OMNI_BINDING = '__agPrismOmniCall';
@@ -12766,12 +12766,13 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-proj-id',
     'data-ag-proj-menu-id',
     'data-ag-proj-drag-src',
+    'data-ag-conv-arch-hidden',
   ].forEach((attr) => {
     document.querySelectorAll('[' + attr + ']').forEach((el) => el.removeAttribute(attr));
   });
   document
     .querySelectorAll(
-      '.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu, .ag-cs-sb-more-wrap, .ag-cs-proj-act-btn, .ag-cs-proj-pin-badge, .ag-cs-proj-hidden-btn, .ag-cs-proj-hidden-pop, .ag-cs-proj-ctx-menu, .ag-cs-proj-native-item, .ag-cs-proj-ctx-sep, .ag-cs-proj-drag-ghost, .ag-cs-proj-drop-line'
+      '.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu, .ag-cs-sb-more-wrap, .ag-cs-proj-act-btn, .ag-cs-proj-pin-badge, .ag-cs-proj-hidden-btn, .ag-cs-proj-hidden-pop, .ag-cs-proj-ctx-menu, .ag-cs-proj-native-item, .ag-cs-proj-ctx-sep, .ag-cs-proj-drag-ghost, .ag-cs-proj-drop-line, .ag-cs-conv-unpin-btn'
     )
     .forEach((n) => n.remove());
   const _sbProjList = document.querySelector?.('[data-testid="conversation-list-sidebar"]')?.firstElementChild;

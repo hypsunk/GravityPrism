@@ -2929,3 +2929,123 @@ test('Sidebar projects: virtualizer 0px collapse never double-clips Conversation
     ctl.destroy();
   }
 });
+
+test('Pinned conversation rows swap hover archive button for unpin button with fiber/menu handlers and clean teardown', async () => {
+  const env = createMockEnv();
+  const cdp = require(path.join(__dirname, '..', 'cdp.js'));
+  const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  let curLang = 'en';
+
+  const sb = env.createElement('div', { 'data-testid': 'conversation-list-sidebar' });
+  const list = env.createElement('div');
+  sb.appendChild(list);
+  env.body.appendChild(sb);
+
+  const mkRow = (id, pinned, { nativePin = false, section = pinned ? 'pinned' : 'proj-1' } = {}) => {
+    const wrap = env.createElement('div', { 'data-sidebar-section-id': section, 'data-sidebar-row-id': id });
+    const row = env.createElement('div', { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': id });
+    if (pinned !== null) row.setAttribute('data-pinned', pinned ? 'true' : 'false');
+    const acts = env.createElement('div', { class: 'agy-row-actions' });
+    const arch = env.createElement('button', { 'data-testid': 'conversation-archive-button', 'aria-label': 'Archive conversation' });
+    acts.appendChild(arch);
+    if (nativePin) acts.appendChild(env.createElement('button', { 'data-testid': 'conversation-pin-button', 'aria-label': 'Unpin conversation' }));
+    const kebab = env.createElement('button', { 'data-testid': 'conversation-kebab', 'aria-label': 'More options' });
+    acts.appendChild(kebab);
+    row.appendChild(acts);
+    wrap.appendChild(row);
+    list.appendChild(wrap);
+    return { wrap, row, acts, arch, kebab };
+  };
+
+  const r1 = mkRow('c-1', true);
+  const r2 = mkRow('c-2', true);
+  const r3 = mkRow('c-3', true);
+  const rNative = mkRow('c-native', true, { nativePin: true });
+  const rUnpin = mkRow('c-unpin', false);
+
+  const calls = [];
+  const otherMxd = { memoizedProps: { cascadeId: 'other-id', callbacks: { onPinClick: () => calls.push('wrong') } }, child: null, sibling: null };
+  const r1Mxd = { memoizedProps: { cascadeId: 'c-1', callbacks: { onPinClick: () => calls.push('c-1-direct') } }, child: null, sibling: null };
+  otherMxd.sibling = r1Mxd;
+  const r1Frag = { child: otherMxd, sibling: null };
+  const r1Fi = { memoizedProps: { items: () => [] }, return: r1Frag };
+  r1.row['__reactFiber$t'] = { return: r1Fi };
+
+  let r2ItemsCalled = 0;
+  const r2Fi = {
+    memoizedProps: {
+      items: () => {
+        r2ItemsCalled += 1;
+        return [
+          { id: 'pin-workspace', testId: 'conversation-pin-workspace-menu-item', label: 'Pin Entire Project', onClick: () => calls.push('wrong-ws') },
+          { id: 'pin', testId: 'conversation-pin-menu-item', label: 'Unpin This Conversation', onClick: () => calls.push('c-2-item') },
+        ];
+      },
+    },
+    return: { child: null },
+  };
+  r2.row['__reactFiber$t'] = { return: r2Fi };
+
+  r3.kebab.click = () => {
+    const mi = env.createElement('button', { 'data-testid': 'conversation-pin-menu-item' });
+    mi.textContent = 'Unpin';
+    mi.click = () => { calls.push('c-3-kebab'); mi.remove(); };
+    env.body.appendChild(mi);
+  };
+
+  const ctl = enhancerMod.createHostEnhancerController({ doc: env.doc, win: env.win, getConfig: () => ({}), getLang: () => curLang });
+  try {
+    ctl.sync();
+
+    const u1 = r1.acts.querySelector('.ag-cs-conv-unpin-btn');
+    assert.ok(u1, 'Pinned row must receive .ag-cs-conv-unpin-btn');
+    assert.equal(r1.acts.children[0], u1, 'Unpin button must sit in archive slot before archive button');
+    assert.equal(u1.getAttribute('aria-label'), 'Unpin');
+    assert.equal(u1.getAttribute('title'), 'Unpin');
+    assert.equal(u1.getAttribute('data-ag-owned'), '1');
+    assert.equal(u1.getAttribute('data-no-drag'), '');
+    assert.ok(u1.querySelector('svg path')?.getAttribute('d')?.includes('M8 4h8'));
+    assert.equal(r1.arch.getAttribute('data-ag-conv-arch-hidden'), '1');
+
+    assert.equal(rNative.row.querySelector('.ag-cs-conv-unpin-btn'), null, 'Must skip row with native conversation-pin-button');
+    assert.equal(rNative.arch.getAttribute('data-ag-conv-arch-hidden'), null);
+    assert.equal(rUnpin.row.querySelector('.ag-cs-conv-unpin-btn'), null, 'Unpinned row must remain untouched');
+    assert.equal(rUnpin.arch.getAttribute('data-ag-conv-arch-hidden'), null);
+
+    let prevDef = false;
+    let stopProp = false;
+    u1.dispatchEvent({ type: 'click', preventDefault() { prevDef = true; }, stopPropagation() { stopProp = true; } });
+    u1.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+    assert.equal(prevDef, true);
+    assert.equal(stopProp, true);
+    assert.deepEqual(calls, ['c-1-direct'], 'Must call matching cascadeId onPinClick once and debounce rapid double-click');
+
+    r2.acts.querySelector('.ag-cs-conv-unpin-btn').dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+    assert.equal(r2ItemsCalled, 1);
+    assert.deepEqual(calls, ['c-1-direct', 'c-2-item']);
+
+    r3.acts.querySelector('.ag-cs-conv-unpin-btn').dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 40));
+    assert.deepEqual(calls, ['c-1-direct', 'c-2-item', 'c-3-kebab']);
+
+    curLang = 'zh-CN';
+    ctl.sync();
+    assert.equal(u1.getAttribute('aria-label'), '取消置顶');
+
+    r1.row.setAttribute('data-pinned', 'false');
+    rUnpin.row.setAttribute('data-pinned', 'true');
+    ctl.sync();
+    assert.equal(r1.row.querySelector('.ag-cs-conv-unpin-btn'), null);
+    assert.equal(r1.arch.getAttribute('data-ag-conv-arch-hidden'), null);
+    assert.ok(rUnpin.row.querySelector('.ag-cs-conv-unpin-btn'));
+    assert.equal(rUnpin.arch.getAttribute('data-ag-conv-arch-hidden'), '1');
+
+    assert.ok(cssSrc.includes('[data-ag-conv-arch-hidden="1"]){display:none !important;}'));
+    assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-conv-arch-hidden'));
+    assert.ok(cdp.REMOVE_EXPRESSION.includes('.ag-cs-conv-unpin-btn'));
+  } finally {
+    ctl.destroy();
+    assert.equal(sb.querySelectorAll('.ag-cs-conv-unpin-btn').length, 0);
+    assert.equal(r2.arch.getAttribute('data-ag-conv-arch-hidden'), null);
+  }
+});

@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.5] - 2026-12-04
+
+> **GravityPrism `v2.0.5`**: Replaces the hover **Archive** button on pinned sidebar conversations (`data-pinned="true"`) with a direct **Unpin** button while keeping unpinned rows and the kebab (`⋮`) menu actions intact.
+
+### Features
+- **Pinned Conversation Hover Unpin Button ([host-workbench-enhancer.js](./host-workbench-enhancer.js), [style.css](./style.css), [cdp.js](./cdp.js), [test/host-enhancer.test.mjs](./test/host-enhancer.test.mjs)):**
+  - Hides `[data-testid="conversation-archive-button"]` on pinned sidebar rows via `data-ag-conv-arch-hidden="1"` (`display: none !important`, preserving React DOM reconciliation and keyboard Tab order) and inserts `.ag-cs-conv-unpin-btn` in the same slot with the native button classes, localized `Unpin` label/tooltip, and `keepOff` SVG icon.
+  - Invokes the row's native `callbacks.onPinClick` (guarded by `cascadeId`) with fallback to `items()` `conversation-pin-menu-item` and the kebab menu, guarded by a 400ms per-row double-click debounce and `data-no-drag` to prevent accidental navigation, drag hijack, or re-pinning.
+  - Tracks live `data-pinned` flips via the existing sidebar `MutationObserver`, skips rows that already render a native `conversation-pin-button`, leaves unpinned rows untouched, and strips injected elements/attributes cleanly on `destroy()` and `REMOVE_EXPRESSION` while keeping all 9 locale Channel 1 bundles under `580,000 B`.
+
 ## [2.0.4] - 2026-12-04
 
 > **GravityPrism `v2.0.4`**: Fixes the fullscreen artifact floating composer bar (`aux-pane-floating-composer`) where an overly broad wildcard selector painted full-width translucent borders across `-host`/`-presence` wrappers and stacked the collapsed pill vertically.

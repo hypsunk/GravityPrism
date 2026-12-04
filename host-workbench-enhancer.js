@@ -397,32 +397,23 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         return sp;
       }
       const svg = doc.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('width', String(size));
-      svg.setAttribute('height', String(size));
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('fill', 'none');
-      svg.setAttribute('stroke', 'currentColor');
-      svg.setAttribute('stroke-width', '1.6');
-      svg.setAttribute('stroke-linecap', 'round');
-      svg.setAttribute('stroke-linejoin', 'round');
-      svg.setAttribute('aria-hidden', 'true');
-      const addNode = (tag, attrs) => {
-        const n = doc.createElementNS(SVG_NS, tag);
-        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-        svg.appendChild(n);
+      const addNode = (tag, attrs, target = doc.createElementNS(SVG_NS, tag)) => {
+        for (const k in attrs) sa(target, k, attrs[k]);
+        return target === svg ? svg : svg.appendChild(target);
       };
+      addNode(0, { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg);
       if (kind === 'chevDown') {
         addNode('polyline', { points: '6 9 12 15 18 9' });
       } else if (kind === 'moreDots') {
-        addNode('circle', { cx: '6', cy: '12', r: '1.2', fill: 'currentColor', stroke: 'none' });
-        addNode('circle', { cx: '12', cy: '12', r: '1.2', fill: 'currentColor', stroke: 'none' });
-        addNode('circle', { cx: '18', cy: '12', r: '1.2', fill: 'currentColor', stroke: 'none' });
+        for (const cx of [6, 12, 18]) addNode('circle', { cx, cy: 12, r: 1.2, fill: 'currentColor', stroke: 'none' });
       } else if (kind === 'pin') {
         addNode('path', { d: 'M12 17v5M9 11l-3 3v2h12v-2l-3-3V6l1-2H8l1 2z' });
       } else if (kind === 'eyeOff') {
         addNode('path', { d: 'M9.9 9.9a3 3 0 1 0 4.2 4.2M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20' });
       } else if (kind === 'folder') {
         addNode('path', { d: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z' });
+      } else if (kind === 'keepOff') {
+        addNode('path', { d: 'M8 4h8M15 4v8M9 4v2M9 12l-2 3h6M12 15v6M3 4l17 17' });
       }
       return svg;
     }
@@ -2324,6 +2315,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
     const S_PH = '[data-testid="project-header"]';
     const S_PHA = '[data-testid="project-header-actions"]';
     const S_SH = '[data-testid="section-header"]';
+    const S_CR = '[data-testid="conversation-row-sidebar"]';
     const D_DROP = 'data-sidebar-section-drop-id';
     const D_SEC = 'data-sidebar-section-id';
     const P_ORD = 'projectsOrder';
@@ -2460,10 +2452,13 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       } catch {}
       return m;
     };
+    const rfOf = (e) => {
+      const k = e && Object.keys(e).find((x) => x.startsWith('__reactFiber$'));
+      return k ? e[k] : null;
+    };
     const getRfd = (sb) => {
       try {
-        const fk = sb && Object.keys(sb).find((k) => k.startsWith('__reactFiber$'));
-        for (let f = fk && sb[fk], i = 0; f && i < 8; f = f.return, i++) {
+        for (let f = rfOf(sb), i = 0; f && i < 8; f = f.return, i++) {
           if (Array.isArray(f.memoizedProps?.items)) {
             let virt = null;
             for (let h = f.memoizedState, j = 0; h && j < 45; h = h.next, j++) {
@@ -2522,8 +2517,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       const id = ga(cl(c, `[${D_DROP}]`), D_DROP);
       if (id && !/^(?:standalone|main-section-header|all)$/.test(id)) return id;
       try {
-        const fk = Object.keys(c).find((k) => k.startsWith('__reactFiber$'));
-        for (let u = fk && c[fk], i = 0; i < 6 && u; i++, u = u.return) {
+        for (let u = rfOf(c), i = 0; i < 6 && u; i++, u = u.return) {
           const p = u.memoizedProps?.projectId || u.memoizedProps?.brandedProjectId;
           if (p) return p;
         }
@@ -2742,7 +2736,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         qa(pop, `.${P}native-item, .${P}ctx-sep`).forEach((n) => n.remove());
         const sep = own(mk('div', P + 'ctx-sep'), 'separator');
         ct.insertBefore(sep, f || null);
-        addMenuActs(ct, sep, P + 'native-item', id, label, () => { try { const K = win?.KeyboardEvent; if (K) doc?.dispatchEvent?.(new K('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch {} });
+        addMenuActs(ct, sep, P + 'native-item', id, label, sendEsc);
         setA(pop, DA + 'menu-id', id);
       });
       return true;
@@ -2773,7 +2767,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         const sId = ga(ch, D_SEC) || '';
         const rawIdx = ga(ch, 'data-index');
         const idx = rawIdx != null && rawIdx !== '' ? parseInt(rawIdx, 10) : NaN;
-        out.push({ el: ch, y, idx, ord: k, rect, isH: Boolean(phc), isSH: Boolean(sh), isSp: !phc && !sh && !sId && !dId && !qs(ch, '[data-testid="conversation-row-sidebar"], button, a'), hId: phc ? (dId || getProjId(phc)) : '', dId, sId, oId: '', h: 0 });
+        out.push({ el: ch, y, idx, ord: k, rect, isH: Boolean(phc), isSH: Boolean(sh), isSp: !phc && !sh && !sId && !dId && !qs(ch, S_CR + ',button,a'), hId: phc ? (dId || getProjId(phc)) : '', dId, sId, oId: '', h: 0 });
       }
       return out.sort((a, b) => (!useR && Number.isFinite(a.idx) && Number.isFinite(b.idx) ? a.idx - b.idx : (a.y - b.y) || (a.ord - b.ord)));
     };
@@ -2939,6 +2933,51 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       }
       return ids;
     };
+    const A_CA = 'data-ag-conv-arch-hidden', C_CU = 'ag-cs-conv-unpin-btn', qC = (e, t) => qs(e, `[data-testid="conversation-${t}"]`);
+    const sendEsc = () => { try { doc?.dispatchEvent?.(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); } catch {} };
+    const isPinCR = (r) => (ga(r, 'data-pinned') ?? (cl(r, `[${D_SEC}="pinned"]`) && 'true')) === 'true';
+    const okUnpin = (s) => !/^\s*pin\b/i.test(s || '');
+    const unpinCR = (r, ev) => {
+      if (!isPinCR(r)) return false;
+      const cid = ga(r, 'data-cascade-id') || '';
+      try {
+        for (let f = rfOf(r), d = 0; f && d < 10; f = f.return, d++) {
+          if (typeof f.memoizedProps?.items !== 'function') continue;
+          const its = f.memoizedProps.items();
+          for (let n = f.return?.child, i = 0; n && i < 12; i++, n = n.child || n.sibling) {
+            const m = n.memoizedProps;
+            if (m?.callbacks?.onPinClick && (!cid || !m.cascadeId || m.cascadeId === cid)) return m.callbacks.onPinClick(ev), true;
+          }
+          const p = its?.find?.((x) => (x?.testId === 'conversation-pin-menu-item' || x?.id === 'pin') && !x.disabled && x.onClick && okUnpin(x.label));
+          if (p) return p.onClick(ev), true;
+          break;
+        }
+      } catch {}
+      try {
+        const kb = qC(r, 'kebab');
+        if (kb?.click) { kb.click(); schedNonDiffTimer(() => { const m = qC(doc, 'pin-menu-item'); m?.click && isPinCR(r) && okUnpin(m.textContent) ? m.click() : sendEsc(); }, 20); return true; }
+      } catch {}
+      return false;
+    };
+    const syncPinCR = (sb) => {
+      const lb = projT()[1].replace(/\s+pro\w+$/i, '');
+      for (const r of qa(sb, S_CR)) {
+        const a = qC(r, 'archive-button'), ex = qs(r, '.' + C_CU), p = a?.parentElement;
+        if (p && isPinCR(r) && !qC(r, 'pin-button')) {
+          if (ex?.parentElement === p && ga(ex, 'title') === lb && ga(a, A_CA) === '1') continue;
+          mut(() => {
+            const b = ex || mkBtn((a.className ? a.className + ' ' : '') + C_CU, 'keepOff', 16, null, (e, el) => {
+              const cr = cl(el, S_CR), id = ga(cr, 'data-cascade-id') || '', t = Date.now();
+              if (cr && (el._u !== id || !(t < el._t))) { el._u = id; el._t = t + 400; unpinCR(cr, e) || (el._t = 0); }
+            });
+            if (!ex) { sa(b, 'data-no-drag', ''); onE(b, 'pointerdown', stO); }
+            b.parentElement !== p && p.insertBefore(b, a);
+            sAs(b, { 'aria-label': lb, title: lb });
+            setA(a, A_CA, '1');
+          });
+        } else if (ex || ha(a, A_CA)) mut(() => { ex?.remove(); ra(a, A_CA); });
+      }
+    };
     const onProjSbScroll = () => {
       if (isDead()) return;
       if (pHidPop || pCtxMenu) onProjOverlayDismiss();
@@ -2973,11 +3012,11 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
                 const rel = recs.some((r) => {
                   const t = r?.target;
                   if (!t) return false;
-                  if (r.type === 'attributes') return t === list || t.parentElement === list;
+                  if (r.type === 'attributes') return r.attributeName === 'data-pinned' ? cl(t, S_CR) === t : (t === list || t.parentElement === list);
                   if (r.type === 'childList') {
                     if (t === list) return true;
                     const el = t.nodeType === 1 ? t : t.parentElement;
-                    if (!el || cl(el, '[data-testid="conversation-row-sidebar"]')) return false;
+                    if (!el || cl(el, S_CR)) return false;
                     return el.parentElement === list || Boolean(cl(el, S_PHC + ',' + S_SH));
                   }
                   return false;
@@ -2986,11 +3025,12 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
               }
               schedPSync(false);
             });
-            pMo.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+            pMo.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-pinned'] });
           } catch {}
         }
       }
       const ids = decorateProjHeaders(sb) || [];
+      syncPinCR(sb);
       if (enf && (projState.pinned.length || projState.baseOrder.length)) enfPinOrd(ids, !projState.pinned.length);
       applyProjLayout(sb);
     }
@@ -3155,7 +3195,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       try {
         const t = ev?.target;
         if (isDead() || !t?.closest) return;
-        if (pSkipClickUntil && Date.now() <= pSkipClickUntil && cl(t, '[data-testid="project-header"]')) {
+        if (pSkipClickUntil && Date.now() <= pSkipClickUntil && cl(t, S_PH)) {
           pSkipClickUntil = 0;
           ev.preventDefault?.();
           ev.stopImmediatePropagation?.();
@@ -3164,7 +3204,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         }
         if (pHidPop && !cl(t, '.ag-cs-proj-hidden-pop, .ag-cs-proj-hidden-btn')) closeProjHiddenPop();
         if (pCtxMenu && !cl(t, '.ag-cs-proj-ctx-menu')) closeProjCtxMenu();
-        const actsBtn = cl(t, '[data-testid="project-header-actions"] button');
+        const actsBtn = cl(t, S_PHA + ' button');
         const projOptsBtn =
           actsBtn &&
           !actsBtn.classList?.contains?.('ag-cs-proj-act-btn') &&
@@ -3174,7 +3214,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
             ? actsBtn
             : null;
         if (projOptsBtn) {
-          const pCont = cl(projOptsBtn, '[data-testid="project-header-container"]');
+          const pCont = cl(projOptsBtn, S_PHC);
           const pid = getProjId(pCont);
           if (pid) {
             pLastCtx = { id: pid, label: getProjLbl(pCont, pid), ts: Date.now() };
@@ -3401,10 +3441,11 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
             '.ag-cs-proj-ctx-sep',
             '.ag-cs-proj-drag-ghost',
             '.ag-cs-proj-drop-line',
+            '.' + C_CU,
           ]) {
             qa(doc, sel).forEach((n) => n.remove());
           }
-          const sb = qs(doc, '[data-testid="conversation-list-sidebar"]');
+          const sb = qs(doc, S_SB);
           if (sb?.firstElementChild) {
             const list = sb.firstElementChild;
             if (list.style?.maxHeight) list.style.maxHeight = '';
@@ -3416,7 +3457,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
           if (doc.documentElement && ha(doc.documentElement, 'data-ag-proj-dragging')) {
             ra(doc.documentElement, 'data-ag-proj-dragging');
           }
-          for (const k of 'cs-code-folded|cs-code-sticky|cs-rich-pre|cs-sonar|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|proj-pinned|proj-hidden|proj-id|proj-menu-id|proj-drag-src'.split(
+          for (const k of 'cs-code-folded|cs-code-sticky|cs-rich-pre|cs-sonar|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|proj-pinned|proj-hidden|proj-id|proj-menu-id|proj-drag-src|conv-arch-hidden'.split(
             '|'
           )) {
             const a = 'data-ag-' + k;
