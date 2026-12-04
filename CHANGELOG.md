@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.6] - 2026-12-04
+
+> **GravityPrism `v2.0.6`**: Fixes the background color mismatch around the top-right `toggle-aux-sidebar` button wrapper in Obsidian dark and custom wallpaper/surface modes.
+
+### Fixes
+- **Top-Right Aux-Sidebar Toggle Surface Blend ([style.css](./style.css), [test/host-enhancer.test.mjs](./test/host-enhancer.test.mjs)):**
+  - Clears the mismatched `bg-[var(--shell-canvas)]` (`#16171D`) background on `.agy-inset-shell > div.absolute.right-0 > div` so the `toggle-aux-sidebar` / `toggle-maximize-pane` overlay wrapper blends seamlessly with the `.agy-sheet` header bar (`#191B22`) and wallpaper/ripple surfaces across all palettes and themes while keeping button hover states intact.
+
 ## [2.0.5] - 2026-12-04
 
 > **GravityPrism `v2.0.5`**: Replaces the hover **Archive** button on pinned sidebar conversations (`data-pinned="true"`) with a direct **Unpin** button while keeping unpinned rows and the kebab (`⋮`) menu actions intact.

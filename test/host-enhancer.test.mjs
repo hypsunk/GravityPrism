@@ -963,6 +963,7 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
   assert.equal(scrollBottomRule.includes('position:relative'), false, '.agy-scroll-bottom must never set position:relative');
   const overviewShellRule = css.split('\n').find((l) => l.includes('& [data-ag-cs-overview-shell="1"]{')) || '';
   assert.equal(overviewShellRule.includes('position:relative'), false, '[data-ag-cs-overview-shell="1"] must never override native absolute floating positioning');
+  assert.ok(css.includes('& .agy-inset-shell>div.absolute.right-0>div{background:transparent !important;}'), 'style.css must clear mismatched shell-canvas background on top-right aux-sidebar overlay wrapper');
 
   const enhancerSrc = fs.readFileSync(path.join(__dirname, '..', 'host-workbench-enhancer.js'), 'utf8');
   assert.equal(enhancerSrc.includes('doc.click'), false, 'host-workbench-enhancer.js must have 0 doc.click');
