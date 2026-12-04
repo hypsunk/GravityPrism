@@ -8,7 +8,7 @@ const { execFile, execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-prism-css';
 const LEGACY_STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '2.0.0';
+const PLUGIN_VERSION = '2.0.1';
 const SETTING_BINDING = '__agPrismSetting';
 const LEGACY_SETTING_BINDING = '__agClaudeStyleSetting';
 const OMNI_BINDING = '__agPrismOmniCall';
@@ -12716,6 +12716,7 @@ const REMOVE_EXPRESSION = `(() => {
     'data-ag-cs-prism-mirror',
     'data-ag-cs-prism-reflect',
     'data-ag-cs-floating-composer',
+    'data-ag-cs-has-glyph',
     'data-ag-cs-settings-dlg',
     'data-ag-cs-settings-nav',
     'data-ag-cs-nav-active',

@@ -5,6 +5,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.1] - 2026-12-04
+
+> **GravityPrism `v2.0.1`**: **Antigravity v2.38.0** compatibility fixes — restores inline toggle switches, info pills, and hover contrast inside Customize Sidebar menus (`Archived Only`, `Auto Pin`, `Filters`, `Subtitle`, `Decorations`), and eliminates duplicate model icons & Orchestrator alignment drift across the composer trigger and model selector panel.
+
+### Fixes
+- **Antigravity v2.38.0 Inline Menu Switches & `menuitemcheckbox` Contrast ([style.css](./style.css)):**
+  - Scoped `.agy-overlay-item .rounded-full` badge styling (both dark and light themes) via zero-specificity `:where(...)` to exclude `[role="menuitemcheckbox"]` inline switches (`h-4 w-7` track, `h-3 w-3 bg-white` thumb), info icon badges (`aria-hidden="true"`), native `[role="switch"]` controls, and small status dots — restoring crisp ON (`bg-primary`) / OFF (`bg-foreground/15`) toggle rendering while keeping `model-selector-panel` `New` badge hiding intact.
+  - Excluded `[role="switch"]` from generic `.agy-overlay button` sizing.
+  - Updated `.agy-overlay [role="menuitemcheckbox"]` unchecked label color from `var(--muted-foreground)` to `var(--secondary-foreground)`, scoped transparent background resets to `:not(:hover):not([data-highlighted])` so hover/keyboard highlights render cleanly, and preserved dimmed styling for disabled items.
+- **Duplicate Model Selector Icons & Orchestrator Spacer Alignment ([model-glyph-crystal.js](./model-glyph-crystal.js), [style.css](./style.css), [ui-runtime.js](./ui-runtime.js), [cdp.js](./cdp.js)):**
+  - Stamped `data-ag-cs-has-glyph` (`btn` / `row`) whenever GravityPrism renders its optical model glyph on `[data-testid="model-selector-trigger"]` or `[data-testid="model-selector-panel"]` rows, and hid Antigravity v2.38.0's newly added native `<img data-testid="model-selector-icon">` and fallback `span[data-icon=""]` spacer (fixing double icons on every model row/trigger and removing the 14px horizontal shift on `Orchestrator`).
+  - Preserved native icons in submenus (e.g., Orchestrator planner picker) and whenever composer restyling is disabled or GravityPrism is removed (`REMOVE_EXPRESSION` & `ui-runtime.js` `destroy()`).
+- **Regression Coverage ([test/light-overlay-contrast.test.mjs](./test/light-overlay-contrast.test.mjs)):** Added Antigravity v2.38.0 regression assertions covering inline menu switches, `menuitemcheckbox` hover/contrast, overlay switch button guards, and `data-ag-cs-has-glyph` lifecycle/teardown.
+
 ## [2.0.0] - 2026-12-03
 
 > **GravityPrism `v2.0.0`**: Major full-stack visual, performance, memory/VRAM, WebGL2, daemon/Pulse/CDP, workbench, and native installer overhaul across 100+ files — delivering WCAG AA contrast compliance across all themes, tighter Channel 1 bundle compilation (`577.4 KB` max across all 9 locales), GPU/DOM leak elimination, and hardened Windows C# & macOS Swift installers.

@@ -284,6 +284,7 @@
       const info = parseModelTriggerInfo(modelBtn);
       if (!isComposerRestyleEnabled()) {
         qa(modelBtn, '.ag-cs-model-glyph').forEach((n) => n.remove());
+        ra(modelBtn, 'data-ag-cs-has-glyph');
         return info;
       }
 
@@ -294,6 +295,7 @@
         created = true;
       }
       if (modelBtn.firstChild !== glyph) modelBtn.insertBefore(glyph, modelBtn.firstChild);
+      setAttrIfChanged(modelBtn, 'data-ag-cs-has-glyph', 'btn');
       const isMono = readRootAccentTone() === 'mono', monoStr = isMono ? '1' : '0', prevMono = ga(glyph, 'data-mono');
       if (created || ga(glyph, 'data-brand') !== info.brand || ga(glyph, 'data-tier') !== info.tier || prevMono !== monoStr) {
         sa(glyph, 'data-brand', info.brand); sa(glyph, 'data-tier', info.tier); sa(glyph, 'data-mono', monoStr);
@@ -319,6 +321,8 @@
     const clearPanelRowGlyphs = (rootNode = docOf()) => {
       if (rootNode === docOf()) mHasRowGlyphs = false;
       qa(rootNode, '.ag-cs-panel-row-glyph').forEach((n) => n.remove());
+      if (ga(rootNode, 'data-ag-cs-has-glyph') === 'row') ra(rootNode, 'data-ag-cs-has-glyph');
+      qa(rootNode, '[data-ag-cs-has-glyph="row"]').forEach((n) => ra(n, 'data-ag-cs-has-glyph'));
     };
 
     const isPanelRowSelected = (row) => {
@@ -347,6 +351,7 @@
         }
         mHasRowGlyphs = true;
         if (glyph[K_PE] !== targetParent || targetParent.firstChild !== glyph) targetParent.insertBefore(glyph, targetParent.firstChild);
+        setAttrIfChanged(row, 'data-ag-cs-has-glyph', 'row');
         const selStr = isSelected ? 'true' : 'false', isMono = readRootAccentTone() === 'mono', monoStr = isMono ? '1' : '0';
         if (created || ga(glyph, 'data-brand') !== info.brand || ga(glyph, 'data-tier') !== info.tier || ga(glyph, 'data-selected') !== selStr || ga(glyph, 'data-mono') !== monoStr) {
           sa(glyph, 'data-brand', info.brand); sa(glyph, 'data-tier', info.tier); sa(glyph, 'data-selected', selStr); sa(glyph, 'data-mono', monoStr);

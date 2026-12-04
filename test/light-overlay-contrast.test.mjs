@@ -99,3 +99,97 @@ test('light-theme overlays avoid specificity inversion and dark fallback leaks a
   const expr = cdp.buildInjectExpression({});
   assert.ok(Buffer.byteLength(expr, 'utf8') < 685000, `Channel 1 payload must stay < 685,000 B (got ${Buffer.byteLength(expr, 'utf8')})`);
 });
+
+test('Antigravity v2.38.0: inline menu switches, menuitemcheckbox hover/contrast, and duplicate model-selector-icon suppression', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const lightBlockIdx = css.indexOf('html[data-ag-cs-style][data-ag-cs-theme="light"]');
+  const baseSection = css.slice(0, lightBlockIdx);
+  const lightSection = css.slice(lightBlockIdx);
+
+  // 1) Overlay .rounded-full pill rule must exclude menuitemcheckbox switches/thumbs/info-badges via zero-specificity :where()
+  const pillSel = ':is(.agy-overlay-item,[data-testid="model-selector-panel"] [role="menuitem"]):where(:not([role="menuitemcheckbox"])) .rounded-full:where(:not([aria-hidden="true"],[role="switch"],.bg-white,.bg-primary,.h-4,.h-3,.h-2,.h-1\\.5))';
+  assert.ok(baseSection.includes(pillSel), 'dark overlay .rounded-full pill rule must exclude switches, thumbs, info badges, and status dots with :where()');
+  assert.ok(lightSection.includes(pillSel), 'light overlay .rounded-full pill rule must mirror exclusions with :where()');
+  assert.ok(baseSection.includes('button:not(.ces-knob):not([data-testid^="permissions-"]):not([role="switch"])'), 'generic overlay button sizing must exclude [role="switch"]');
+
+  // 2) menuitemcheckbox must stay readable when unchecked and preserve hover/highlight background
+  const chkLine = baseSection.split(/\r?\n/).find((l) => l.includes('& .agy-overlay [role="menuitemcheckbox"]')) || '';
+  assert.ok(chkLine.includes('color:var(--secondary-foreground) !important'), 'unchecked menuitemcheckbox must use readable secondary-foreground');
+  assert.ok(chkLine.includes('&:not(:hover):not([data-highlighted]){background-color:transparent !important;box-shadow:none !important;}'), 'menuitemcheckbox must preserve hover/highlighted background');
+
+  // 3) Duplicate Antigravity v2.38.0 model-selector-icon & spacer must be hidden when Prism renders its glyph, and cleaned on teardown
+  assert.ok(
+    baseSection.includes('&[data-ag-cs-composer="on"] [data-testid="model-selector-trigger"] :is([data-testid="model-selector-icon"],span[data-icon=""]:not(.ag-cs-model-glyph)),& [data-ag-cs-has-glyph] :is([data-testid="model-selector-icon"],span[data-icon=""]:not(.ag-cs-model-glyph)){display:none !important;}'),
+    'style.css must suppress duplicate v2.38.0 model-selector-icon and empty data-icon spacer'
+  );
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-has-glyph'), 'REMOVE_EXPRESSION must clean data-ag-cs-has-glyph');
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
+  assert.ok(uiSrc.includes('|has-glyph'), 'ui-runtime destroy() must clean data-ag-cs-has-glyph');
+
+  const mgc = require('../model-glyph-crystal.js');
+  const makeEl = (tag, attrs = {}, cls = '') => {
+    const a = new Map(Object.entries(attrs));
+    const el = {
+      nodeType: 1, tagName: tag.toUpperCase(), className: cls, childNodes: [], children: [], parentElement: null, isConnected: true,
+      style: { setProperty() {}, removeProperty() {} },
+      classList: { contains: (c) => el.className.split(/\s+/).includes(c), add: (c) => { if (!el.classList.contains(c)) el.className = (el.className + ' ' + c).trim(); }, remove: () => {} },
+      getAttribute: (k) => (a.has(k) ? a.get(k) : null),
+      setAttribute: (k, v) => a.set(k, String(v)),
+      removeAttribute: (k) => a.delete(k),
+      hasAttribute: (k) => a.has(k),
+      insertBefore(n, ref) { n.parentElement = el; const i = ref ? el.childNodes.indexOf(ref) : -1; if (i >= 0) { el.childNodes.splice(i, 0, n); el.children.splice(i, 0, n); } else { el.childNodes.push(n); el.children.push(n); } return n; },
+      appendChild(n) { return el.insertBefore(n, null); },
+      remove() { if (el.parentElement) { el.parentElement.childNodes = el.parentElement.childNodes.filter((x) => x !== el); el.parentElement.children = el.parentElement.children.filter((x) => x !== el); el.parentElement = null; } },
+      closest: () => null,
+      querySelector: (s) => el.querySelectorAll(s)[0] || null,
+      querySelectorAll(s) {
+        const out = [];
+        const walk = (n) => {
+          for (const ch of n.children || []) {
+            if ((s.includes('.ag-cs-model-glyph') && ch.classList.contains('ag-cs-model-glyph')) ||
+                (s.includes('.ag-cs-panel-row-glyph') && ch.classList.contains('ag-cs-panel-row-glyph')) ||
+                (s.includes('[data-ag-cs-has-glyph="row"]') && ch.getAttribute('data-ag-cs-has-glyph') === 'row') ||
+                (s.includes('[role="menuitem"]') && ch.getAttribute('role') === 'menuitem')) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(el);
+        return out;
+      },
+      get firstChild() { return el.childNodes[0] || null; },
+    };
+    return el;
+  };
+  let restyleOn = true;
+  const origDoc = globalThis.document;
+  const docEl = makeEl('html');
+  globalThis.document = { documentElement: docEl, createElement: (t) => makeEl(t), querySelectorAll: (s) => docEl.querySelectorAll(s) };
+  try {
+    const ctl = mgc.createModelGlyphCrystalController({
+      isDestroyed: () => false, isComposerRestyleEnabled: () => restyleOn, isZh: () => false, isDarkTheme: () => true,
+      motionReduced: () => true, getMinFrameGapMs: () => 16, canMountRealCanvas: () => false, getLastPointerPos: () => ({ x: 0, y: 0 }),
+      setAttrIfChanged: (el, k, v) => { if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v); }, getCfg: () => ({}),
+    });
+    const btn = makeEl('button', { 'data-testid': 'model-selector-trigger', 'data-model-label': 'Gemini 4 Neon (High)' });
+    const panel = makeEl('div', { 'data-testid': 'model-selector-panel' });
+    const row = makeEl('div', { role: 'menuitem', 'data-testid': 'model-selector-effort-group-row', 'data-model-label': 'Gemini 4 Neon (High)' });
+    panel.appendChild(row);
+    docEl.appendChild(btn);
+    docEl.appendChild(panel);
+
+    ctl.syncModelGlyphOnButton(btn);
+    assert.equal(btn.getAttribute('data-ag-cs-has-glyph'), 'btn');
+    ctl.syncPanelRowGlyphs(panel);
+    assert.equal(row.getAttribute('data-ag-cs-has-glyph'), 'row');
+
+    ctl.clearPanelRowGlyphs(globalThis.document);
+    assert.equal(row.getAttribute('data-ag-cs-has-glyph'), null, 'clearPanelRowGlyphs must clear row attr');
+    assert.equal(btn.getAttribute('data-ag-cs-has-glyph'), 'btn', 'clearPanelRowGlyphs must preserve trigger btn attr');
+
+    restyleOn = false;
+    ctl.syncModelGlyphOnButton(btn);
+    assert.equal(btn.getAttribute('data-ag-cs-has-glyph'), null, 'disabling composer restyle must clear trigger btn attr');
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
