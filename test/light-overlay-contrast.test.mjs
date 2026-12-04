@@ -119,6 +119,10 @@ test('Antigravity v2.38.0: inline menu switches, menuitemcheckbox hover/contrast
 
   // 3) Duplicate Antigravity v2.38.0 model-selector-icon & spacer must be hidden when Prism renders its glyph, and cleaned on teardown
   assert.ok(
+    baseSection.includes('& [data-testid="section-header"] [data-testid="section-hover-reveal"]{opacity:1 !important;}'),
+    'sidebar section-hover-reveal (Add Project button) must remain always visible without hover gap'
+  );
+  assert.ok(
     baseSection.includes('&[data-ag-cs-composer="on"] [data-testid="model-selector-trigger"] :is([data-testid="model-selector-icon"],span[data-icon=""]:not(.ag-cs-model-glyph)),& [data-ag-cs-has-glyph] :is([data-testid="model-selector-icon"],span[data-icon=""]:not(.ag-cs-model-glyph)){display:none !important;}'),
     'style.css must suppress duplicate v2.38.0 model-selector-icon and empty data-icon spacer'
   );

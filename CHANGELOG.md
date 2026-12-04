@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.2] - 2026-12-04
+
+> **GravityPrism `v2.0.2`**: Keeps the sidebar **Create New Project** (`sidebar-add-project-button`) action always visible in the `Projects` section header instead of hiding until hover, removing the awkward blank gap beside the hidden-projects pill and `Customize Sidebar` button.
+
+### Fixes
+- **Always-Visible Add Project Button ([style.css](./style.css), [test/light-overlay-contrast.test.mjs](./test/light-overlay-contrast.test.mjs)):** Forced `opacity: 1` on `[data-testid="section-header"] [data-testid="section-hover-reveal"]` so the `Projects` header actions (`hidden-projects` pill, `Create New Project` button, and `Customize Sidebar` button) stay aligned and continuously visible.
+
 ## [2.0.1] - 2026-12-04
 
 > **GravityPrism `v2.0.1`**: **Antigravity v2.38.0** compatibility fixes — restores inline toggle switches, info pills, and hover contrast inside Customize Sidebar menus (`Archived Only`, `Auto Pin`, `Filters`, `Subtitle`, `Decorations`), and eliminates duplicate model icons & Orchestrator alignment drift across the composer trigger and model selector panel.
