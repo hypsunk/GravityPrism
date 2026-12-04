@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.3] - 2026-12-04
+
+> **GravityPrism `v2.0.3`**: Fixes frozen **Reasoning Effort Slider** FX animations (`Supernova`, `Aura`, `Pulse`, `Neon`, etc.) when OS `prefers-reduced-motion: reduce` is enabled alongside active Prism motion (`ultra` / `standard` / `subtle`), and restores smooth target-FPS pacing, blur-wake recovery, resize repaints, and Settings preview dark/light contrast.
+
+### Fixes
+- **Reasoning Effort Slider FX Motion & Reduced-Motion Override ([vendor/effort-slider/upstream-client.js](./vendor/effort-slider/upstream-client.js), [ui-runtime.js](./ui-runtime.js)):**
+  - Updated `isPrismMotionOff` and `isFxMotionOff` to honor explicit `data-ag-cs-motion` (`ultra`, `standard`, `subtle` → enabled; `off` → disabled) and fall back to OS `prefers-reduced-motion` only when unset, and guarded `@media (prefers-reduced-motion:reduce)` in `SLIDER_CSS` so label rise and Max glow animate when Prism motion is explicitly enabled.
+  - Replaced the fixed 33ms idle canvas throttle with `fxMinGapMs` honoring `data-ag-cs-target-fps` (`60` / `120` / `180` / native `rAF`) plus a monotonic timestamp guard (`now >= fxPAt`).
+  - Fixed blur-wake races via a deferred microtask retry in `onFxResume`, `pointermove` wake binding, `resumeFx()` wiring from `clearWinBlur()`, and immediate canvas repaints on `ResizeObserver` dimension changes.
+- **Settings Preview Contrast & Regression Coverage ([settings-panel.js](./settings-panel.js), [test/effort-slider-fx-motion.test.mjs](./test/effort-slider-fx-motion.test.mjs)):**
+  - Passed `!isLight` as the `isDark` argument to the Settings panel Effort Slider preview renderer and added regression tests for reduced-motion overrides, target-FPS pacing, blur-wake recovery, resize repaints, and preview contrast.
+
 ## [2.0.2] - 2026-12-04
 
 > **GravityPrism `v2.0.2`**: Keeps the sidebar **Create New Project** (`sidebar-add-project-button`) action always visible in the `Projects` section header instead of hiding until hover, removing the awkward blank gap beside the hidden-projects pill and `Customize Sidebar` button.

@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory;
   else root.__agCsUiMain = factory;
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig) {
-  const VERSION = '2.0.2';
+  const VERSION = '2.0.3';
   const D = document, W = window, GT = globalThis, ST = setTimeout, CT = clearTimeout, O = Object, AF = Array.from, SJ = JSON.stringify, LS = typeof localStorage !== 'undefined' ? localStorage : null;
   const LEGACY_API_VERSION = 3;
   const CODE_HASH = initialConfig?.codeHash || '';
@@ -2488,6 +2488,7 @@
         try { convAuraCtl.wake?.(false); } catch {}
         try { convAuraCtl.sync(true); } catch {}
         try { W.__agPrismTelemetry?.refresh?.(); } catch {}
+        try { W.__agCodexEffortSliderInstance?.resumeFx?.(); } catch {}
       }
     } catch {}
   };
