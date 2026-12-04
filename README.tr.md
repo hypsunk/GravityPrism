@@ -11,7 +11,7 @@
 [English](./README.md) · **Türkçe** · [Değişiklik Günlüğü](./CHANGELOG.md) · [Sürümler](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-v2.0.7-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.7" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-v2.0.8-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.8" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/Lisans-GPL--3.0-6366f1?style=for-the-badge" alt="Lisans: GPL-3.0" /></a>
@@ -78,7 +78,7 @@ Antigravity'nin dahili depolamasına dokunmadan projelerini düzenli tut; tüm t
   </tr>
 </table>
 
-- **Proje Pinleme & Tek Tık Sohbet Pini Kaldırma:** Önemli projeleri yerel aç/kapa davranışıyla en üste sabitle (pin kaldırıldığında eski konumuna döner); pinli sohbetlerin üzerine gelindiğinde Arşiv yerine doğrudan **Pini Kaldır (Unpin)** düğmesini kullan (pinsiz satırlar ve `⋮` menüsü korunur).
+- **Proje Pinleme & Tek Tık Sohbet Pini Kaldırma:** Önemli projeleri yerel aç/kapa davranışıyla en üste sabitle (pin kaldırıldığında eski konumuna döner), pinli sohbetlerin üzerine gelindiğinde Arşiv yerine doğrudan **Pini Kaldır (Unpin)** düğmesini kullan (pinsiz satırlar ve `⋮` menüsü korunur) ve pin/gizle/menü tıklamaları sonrası odak otomatik temizlendiği için hover ikonları takılı kalmadan temizce kapanır (klavye `Tab` gezinmesi korunur).
 - **0px Boşluksuz Gizleme, Sabit Proje Ekle & Akıcı Sürükle-Bırak:** Kullanmadığın projeleri boşluk bırakmadan gizle, her zaman görünür **Yeni Proje Oluştur** düğmesinin yanındaki `👁 N` cam penceresinden geri aç ve projeleri yüzen kartla sırala. Durum eklentinin kendi `sidebar-projects.json` dosyasında güvenle saklanır.
 - **Antigravity v2.38.0+ Uyumluluğu:** Kenar çubuğu özelleştirme menülerindeki satır içi anahtarları (`menuitemcheckbox` / `role="switch"`) ve kontrastı korur, çift model simgelerini tekilleştirir ve 9 dilde Channel 1 paketini `580 KB` altında tutar.
 - **Evrensel Sohbet İçi (Inline) Diff:** Yalnızca Git depolarında değil, `.gemini` ve Git dışı tüm adımlarda `getCodeActionDiff` ile doğrudan sohbet içinde diff önizlemesi açar; veri yoksa otomatik yan panel görünümüne devreder.

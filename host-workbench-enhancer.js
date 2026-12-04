@@ -2316,12 +2316,15 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
     const S_PHA = '[data-testid="project-header-actions"]';
     const S_SH = '[data-testid="section-header"]';
     const S_CR = '[data-testid="conversation-row-sidebar"]';
+    const S_MN = '[data-testid="context-menu-popup"],[role="menu"]';
+    const S_KB = '[data-testid="conversation-kebab"]';
+    const rAF = (fn) => win?.requestAnimationFrame?.(() => !isDead() && fn());
     const D_DROP = 'data-sidebar-section-drop-id';
     const D_SEC = 'data-sidebar-section-id';
     const P_ORD = 'projectsOrder';
     const P_SORT = 'projectsFolderSortBy';
     const onE = (e, t, f, o) => e?.addEventListener?.(t, f, o);
-    const offE = (e, t, f) => e?.removeEventListener?.(t, f);
+    const offE = (e, t, f, o) => e?.removeEventListener?.(t, f, o);
     const rOf = (e) => e?.getBoundingClientRect?.();
     const stO = (e) => e?.stopPropagation?.();
     const stP = (e) => { e?.preventDefault?.(); stO(e); };
@@ -2611,6 +2614,20 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       syncProjDismissListeners();
     };
     const closeProjCtxMenu = () => { if (!pCtxMenu) return false; mut(() => pCtxMenu?.remove?.()); pCtxMenu = null; syncProjDismissListeners(); return true; };
+    const noFoc = (b) => { onE(b, 'pointerdown', stO); onE(b, 'mousedown', stP); };
+    const isMOpen = (n) => ga(n, 'aria-expanded') === 'true' || ha(n, 'data-popup-open') || ga(n, 'data-state') === 'open';
+    const blurSb = (el) => {
+      try {
+        const ae = doc?.activeElement;
+        for (const n of el && ae !== el ? [el, ae] : [el || ae]) {
+          if (n?.blur && !isEditableElement(n) && !isMOpen(n) && cl(n, S_PHC + ',' + S_CR)) n.blur();
+        }
+      } catch {}
+    };
+    const clrSb = (el, f, d) => {
+      d ? Promise.resolve().then(() => !isDead() && blurSb(el)) : blurSb(el);
+      if (f) { rAF(blurSb); for (const ms of [50, 150]) schedNonDiffTimer(blurSb, ms); }
+    };
     const own = (e, r) => { markNoTr(e); sAs(e, { 'data-ag-owned': '1', 'data-ag-no-i18n': '' }); if (r) sa(e, 'role', r); return e; };
     const mkBtn = (c, ico, sz, txt, fn) => {
       const b = own(mk('button', c));
@@ -2703,9 +2720,9 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
     const addMenuActs = (ct, ref, cls, id, l, pre) => {
       const pt = projT();
       for (const [ico, txt, fn] of [['pin', projState.pinned.includes(id) ? pt[1] : pt[0], () => togglePinProject(id, l)], ['eyeOff', pt[2], () => hideProject(id, l)]]) {
-        const b = mkBtn(cls, ico, 14, txt, () => { pre(); fn(); });
+        const b = mkBtn(cls, ico, 14, txt, (e) => { pre(); fn(); if (e?.detail !== 0) clrSb(0, 1); });
         sa(b, 'role', 'menuitem');
-        onE(b, 'pointerdown', stO);
+        noFoc(b);
         ct.insertBefore(b, ref || null);
       }
     };
@@ -2725,7 +2742,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
     };
     const injectNativeMenu = () => {
       if (!doc || !pLastCtx || Date.now() - pLastCtx.ts > 450) return false;
-      const pops = Array.from(qa(doc, '[data-testid="context-menu-popup"], [role="menu"]')).filter((e) => e && !e.hidden && ![P + 'ctx-menu', 'ag-cs-diff-ctx-menu', 'ag-cs-ctx-menu'].some((c) => e.classList?.contains?.(c)) && ga(e, 'data-testid') !== 'model-selector-panel');
+      const pops = Array.from(qa(doc, S_MN)).filter((e) => e && !e.hidden && ![P + 'ctx-menu', 'ag-cs-diff-ctx-menu', 'ag-cs-ctx-menu'].some((c) => e.classList?.contains?.(c)) && ga(e, 'data-testid') !== 'model-selector-panel');
       if (!pops.length) return false;
       const pop = pops[pops.length - 1];
       const { id, label } = pLastCtx;
@@ -2890,9 +2907,9 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
             const mkA = (cls, ico, fn, ref) => {
               let b = qs(acts, '.' + cls);
               if (!b) {
-                b = mkBtn(P + 'act-btn ' + cls, ico, 13, null, (_, el) => { const pid = ga(el, DA + 'target') || getProjId(c); fn(pid, getProjLbl(c, pid)); });
+                b = mkBtn(P + 'act-btn ' + cls, ico, 13, null, (e, el) => { const pid = ga(el, DA + 'target') || getProjId(c); fn(pid, getProjLbl(c, pid)); if (e?.detail !== 0) clrSb(el, 1); });
                 sa(b, 'data-no-drag', '');
-                onE(b, 'pointerdown', stO);
+                noFoc(b);
                 acts.insertBefore(b, ref || null);
               }
               return b;
@@ -2956,7 +2973,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       } catch {}
       try {
         const kb = qC(r, 'kebab');
-        if (kb?.click) { kb.click(); schedNonDiffTimer(() => { const m = qC(doc, 'pin-menu-item'); m?.click && isPinCR(r) && okUnpin(m.textContent) ? m.click() : sendEsc(); }, 20); return true; }
+        if (kb?.click) { kb.click(); schedNonDiffTimer(() => { const m = qC(doc, 'pin-menu-item'); m?.click && isPinCR(r) && okUnpin(m.textContent) ? m.click() : sendEsc(); if (ev?.detail !== 0) clrSb(kb, 1); }, 20); return true; }
       } catch {}
       return false;
     };
@@ -2969,9 +2986,9 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
           mut(() => {
             const b = ex || mkBtn((a.className ? a.className + ' ' : '') + C_CU, 'keepOff', 16, null, (e, el) => {
               const cr = cl(el, S_CR), id = ga(cr, 'data-cascade-id') || '', t = Date.now();
-              if (cr && (el._u !== id || !(t < el._t))) { el._u = id; el._t = t + 400; unpinCR(cr, e) || (el._t = 0); }
+              if (cr && (el._u !== id || !(t < el._t))) { el._u = id; el._t = t + 400; unpinCR(cr, e) ? e?.detail !== 0 && clrSb(el, 1) : (el._t = 0); }
             });
-            if (!ex) { sa(b, 'data-no-drag', ''); onE(b, 'pointerdown', stO); }
+            if (!ex) { sa(b, 'data-no-drag', ''); noFoc(b); }
             b.parentElement !== p && p.insertBefore(b, a);
             sAs(b, { 'aria-label': lb, title: lb });
             setA(a, A_CA, '1');
@@ -3161,9 +3178,9 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         st.up = () => {
           const { on, zIds, drop, id: pid, pin } = st;
           cleanupProjDrag();
-          if (on) { pSkipClickUntil = Date.now() + 350; commitReorder(pid, pin, zIds, drop); }
+          if (on) { pSkipClickUntil = Date.now() + 350; commitReorder(pid, pin, zIds, drop); clrSb(0, 1); }
         };
-        st.cn = () => { const on = st.on; cleanupProjDrag(); if (on) pSkipClickUntil = Date.now() + 250; };
+        st.cn = () => { const on = st.on; cleanupProjDrag(); if (on) { pSkipClickUntil = Date.now() + 250; clrSb(0, 1); } };
         pDrag = st;
         onE(win, 'pointermove', st.mv);
         onE(win, 'pointerup', st.up);
@@ -3181,7 +3198,7 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         const cx = ev.clientX;
         const cy = ev.clientY;
         pLastCtx = { id, label: l, ts: Date.now() };
-        win?.requestAnimationFrame?.(() => { if (!isDead()) injectNativeMenu(); });
+        rAF(injectNativeMenu);
         schedNonDiffTimer(injectNativeMenu, 40);
         schedNonDiffTimer(() => { if (!injectNativeMenu() && pLastCtx?.id === id) openProjCtx(cx, cy, id, l); }, 130);
       } catch {}
@@ -3219,12 +3236,14 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
           const pid = getProjId(pCont);
           if (pid) {
             pLastCtx = { id: pid, label: getProjLbl(pCont, pid), ts: Date.now() };
-            win?.requestAnimationFrame?.(() => {
-              if (!isDead()) injectNativeMenu();
-            });
-            schedNonDiffTimer(() => injectNativeMenu(), 45);
-            schedNonDiffTimer(() => injectNativeMenu(), 120);
+            rAF(injectNativeMenu);
+            for (const ms of [45, 120]) schedNonDiffTimer(injectNativeMenu, ms);
           }
+        }
+        if (ev.detail !== 0) {
+          const sbA = cl(t, S_PH) || (actsBtn !== projOptsBtn && actsBtn) || cl(t, S_CR + ' button');
+          if (sbA && !cl(sbA, '.' + P + 'act-btn,.' + C_CU + ',[aria-haspopup],' + S_KB) && !isMOpen(sbA)) clrSb(sbA, 1, 1);
+          else if (!sbA && (cl(t, '[role="menuitem"]') || (!projOptsBtn && !cl(t, S_MN + ',' + S_KB) && qs(doc, S_MN)))) clrSb(0, 1, 1);
         }
         const subRoot = cl(t, S_SUB);
         if (subRoot) {
@@ -3237,31 +3256,21 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
         if (pt) {
           const dd = ga(pt, 'data-disabled');
           if (pt.disabled || ha(pt, 'disabled') || ga(pt, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) return;
-          win?.requestAnimationFrame?.(() => {
-            if (!isDead()) syncPermissionsMenuState();
-          });
-          schedNonDiffTimer(syncPermissionsMenuState, 20);
-          schedNonDiffTimer(syncPermissionsMenuState, 90);
+          rAF(syncPermissionsMenuState);
+          for (const ms of [20, 90]) schedNonDiffTimer(syncPermissionsMenuState, ms);
           return;
         }
         const sb = cl(t, '.agy-scroll-bottom');
-        if (sb) {
-          if (runFastScrollToBottom(sb)) {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
-          }
-          return;
-        }
+        if (sb) { if (runFastScrollToBottom(sb)) stP(ev); return; }
         if (handleOverviewSectionClick(ev)) return;
         const qb = cl(t, 'button'),
           qc = cl(qb, '[data-testid="queued-messages-card"]');
         if (qb && qc) return triggerQueuedRowActionFeedback(qb, qc);
         const dh = cl(t, '[data-ag-cs-settings-dlg="1"] button, [role="dialog"] button, [role="dialog"] [role="tab"]');
         if (dh && !cl(dh, '#ag-cs-settings-sec')) {
-          win?.requestAnimationFrame?.(() => {
-            if (!isDead()) syncSettingsDialogChrome(doc, mut, setA);
-          });
-          schedNonDiffTimer(() => syncSettingsDialogChrome(doc, mut, setA), 36);
+          const sDlg = () => syncSettingsDialogChrome(doc, mut, setA);
+          rAF(sDlg);
+          schedNonDiffTimer(sDlg, 36);
         }
       } catch {}
     }
@@ -3291,13 +3300,14 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       } catch {}
     }
 
-    if (win && typeof win.addEventListener === 'function') {
-      win.addEventListener('click', onDocClickCapture, true);
-      win.addEventListener('pointerdown', onProjPointerDownCapture, true);
-      win.addEventListener('contextmenu', onProjContextMenuCapture, true);
-      win.addEventListener('ag-prism:ctx-open', onProjCtxOpenBus);
-      win.addEventListener('keydown', onWinKeyDown);
-    }
+    const winEvs = [
+      ['click', onDocClickCapture, true],
+      ['pointerdown', onProjPointerDownCapture, true],
+      ['contextmenu', onProjContextMenuCapture, true],
+      ['ag-prism:ctx-open', onProjCtxOpenBus],
+      ['keydown', onWinKeyDown],
+    ];
+    for (const [e, f, c] of winEvs) onE(win, e, f, c);
 
     // ── Public Lifecycle API ───────────────────────────────────────────────
     function sync(flags = null) {
@@ -3359,105 +3369,46 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
       }
       auxScrollRestoreCleanups.clear();
       auxScrollMemory.clear();
-      if (win && win.__agPrismPreserveScroll === snapshotAndGuardScroll) {
-        try { delete win.__agPrismPreserveScroll; } catch { try { win.__agPrismPreserveScroll = undefined; } catch {} }
+      for (const [k, v] of [['__agPrismPreserveScroll', snapshotAndGuardScroll], ['__agPrismSidebarProjectsApply', applyDaemonPS]]) {
+        if (win?.[k] === v) try { delete win[k]; } catch { try { win[k] = undefined; } catch {} }
       }
       cleanupStickyScroll();
-      if (foldFeedbackTimer) {
-        clearTimeout(foldFeedbackTimer);
-        foldFeedbackTimer = 0;
-      }
-      for (const tid of sonarTimers) clearTimeout(tid);
-      sonarTimers.clear();
-      for (const tid of nonDiffAnimTimers) clearTimeout(tid);
-      nonDiffAnimTimers.clear();
-      if (typeof win?.cancelAnimationFrame === 'function') {
-        for (const rid of ovSecAnimRafs) {
-          try {
-            win.cancelAnimationFrame(rid);
-          } catch {}
-        }
-      }
+      if (foldFeedbackTimer) { clearTimeout(foldFeedbackTimer); foldFeedbackTimer = 0; }
+      for (const s of [sonarTimers, nonDiffAnimTimers]) { for (const tid of s) clearTimeout(tid); s.clear(); }
+      if (win?.cancelAnimationFrame) for (const rid of ovSecAnimRafs) try { win.cancelAnimationFrame(rid); } catch {}
       ovSecAnimRafs.clear();
-
-      try {
-        win?.__agPrismInlineDiff?.unbindHooks?.();
-      } catch {}
-
+      try { win?.__agPrismInlineDiff?.unbindHooks?.(); } catch {}
       cleanupProjDrag();
       closeProjHiddenPop();
       closeProjCtxMenu();
-      if (win && win.__agPrismSidebarProjectsApply === applyDaemonPS) {
-        try { delete win.__agPrismSidebarProjectsApply; } catch { try { win.__agPrismSidebarProjectsApply = undefined; } catch {} }
-      }
-      if (pRaf) {
-        try { win?.cancelAnimationFrame?.(pRaf); } catch {}
-        pRaf = 0;
-      }
+      if (pRaf) { try { win?.cancelAnimationFrame?.(pRaf); } catch {} pRaf = 0; }
       try { pSSUnsub?.(); } catch {}
-      pSSUnsub = null;
       try { pMo?.disconnect?.(); } catch {}
-      pMo = null;
-      if (pSb) {
-        try { pSb.removeEventListener('scroll', onProjSbScroll); } catch {}
-      }
-      pSb = null;
-      pList = null;
-      pHasAppliedLayout = false;
-
-      if (win && typeof win.removeEventListener === 'function') {
-        try {
-          win.removeEventListener('click', onDocClickCapture, true);
-          win.removeEventListener('pointerdown', onProjPointerDownCapture, true);
-          win.removeEventListener('contextmenu', onProjContextMenuCapture, true);
-          win.removeEventListener('ag-prism:ctx-open', onProjCtxOpenBus);
-          win.removeEventListener('keydown', onWinKeyDown);
-        } catch {}
-      }
+      try { offE(pSb, 'scroll', onProjSbScroll); } catch {}
+      try { for (const [e, f, c] of winEvs) offE(win, e, f, c); } catch {}
       pruneUnsubs(iframeUnsubscribers, true, boundIframes);
       iframeSizeCache = new WeakMap();
-      try {
-        iframeRo?.disconnect?.();
-      } catch {}
-      iframeRo = null;
+      try { iframeRo?.disconnect?.(); } catch {}
+      pSSUnsub = pMo = pSb = pList = iframeRo = activeOutlineBtn = null;
+      pHasAppliedLayout = false;
       pruneUnsubs(navRailUnsubscribers, true, boundNavRails);
       lastOutlineStructSig = '';
       lastOutlineActiveIdx = -1;
-      activeOutlineBtn = null;
       outlineItemBtnByIdx.clear();
 
       if (doc && typeof doc.querySelectorAll === 'function') {
         mut(() => {
-          for (const sel of [
-            '.ag-cs-code-fold-btn',
-            '.ag-cs-nav-outline-popover',
-            '.ag-cs-nav-outline-trigger',
-            '.ag-cs-sb-more-wrap',
-            '.ag-cs-proj-act-btn',
-            '.ag-cs-proj-pin-badge',
-            '.ag-cs-proj-hidden-btn',
-            '.ag-cs-proj-hidden-pop',
-            '.ag-cs-proj-ctx-menu',
-            '.ag-cs-proj-native-item',
-            '.ag-cs-proj-ctx-sep',
-            '.ag-cs-proj-drag-ghost',
-            '.ag-cs-proj-drop-line',
-            '.' + C_CU,
-          ]) {
-            qa(doc, sel).forEach((n) => n.remove());
+          for (const k of 'code-fold-btn|nav-outline-popover|nav-outline-trigger|sb-more-wrap|proj-act-btn|proj-pin-badge|proj-hidden-btn|proj-hidden-pop|proj-ctx-menu|proj-native-item|proj-ctx-sep|proj-drag-ghost|proj-drop-line|conv-unpin-btn'.split('|')) {
+            qa(doc, '.ag-cs-' + k).forEach((n) => n.remove());
           }
           const sb = qs(doc, S_SB);
-          if (sb?.firstElementChild) {
-            const list = sb.firstElementChild;
+          const list = sb?.firstElementChild;
+          if (list) {
             if (list.style?.maxHeight) list.style.maxHeight = '';
             if (list.style?.overflow === 'hidden') list.style.overflow = '';
-            for (const ch of Array.from(list.children || [])) {
-              if (ch?.style?.translate) ch.style.translate = '';
-            }
+            for (const ch of list.children || []) if (ch?.style?.translate) ch.style.translate = '';
           }
-          if (doc.documentElement && ha(doc.documentElement, 'data-ag-proj-dragging')) {
-            ra(doc.documentElement, 'data-ag-proj-dragging');
-          }
+          ra(doc.documentElement, DA + 'dragging');
           for (const k of 'cs-code-folded|cs-code-sticky|cs-rich-pre|cs-sonar|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|proj-pinned|proj-hidden|proj-id|proj-menu-id|proj-drag-src|conv-arch-hidden'.split(
             '|'
           )) {
@@ -3479,19 +3430,9 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
           });
         });
       }
-      outlinePopover = null;
-      outlineSearchInput = null;
-      outlineListEl = null;
-      outlineTitleEl = null;
-      outlineFoldBtn = null;
-      sidebarMoreBtn = null;
-      sidebarMoreExpanded = false;
-      activeNavRail = null;
-      cachedConvView = null;
-      outlineOpen = false;
-      lastCascadeId = '';
-      cachedThemeSample = null;
-      cachedAttrKey = '';
+      outlinePopover = outlineSearchInput = outlineListEl = outlineTitleEl = outlineFoldBtn = sidebarMoreBtn = activeNavRail = cachedConvView = cachedThemeSample = null;
+      sidebarMoreExpanded = outlineOpen = false;
+      lastCascadeId = cachedAttrKey = '';
     }
 
     return {

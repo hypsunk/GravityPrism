@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.8] - 2026-12-04
+
+> **GravityPrism `v2.0.8`**: Fixes left-sidebar hover action icons (`pin`, `hide`, `⋮`, `+`) staying stuck visible after pointer pin/hide/unpin, project expand/collapse, or context-menu actions until clicking elsewhere.
+
+### Fixes
+- **Clean Sidebar Pointer Focus Release ([host-workbench-enhancer.js](./host-workbench-enhancer.js), [vendor/sidebar-studio/sidebar-client.js](./vendor/sidebar-studio/sidebar-client.js), [style.css](./style.css), [test/host-enhancer.test.mjs](./test/host-enhancer.test.mjs)):**
+  - Prevents pointer focus acquisition (`mousedown` `preventDefault`) on injected sidebar action buttons (`.ag-cs-proj-pin-btn`, `.ag-cs-proj-hide-btn`, `.ag-cs-conv-unpin-btn`, `.ag-cs-proj-native-item`, `.ag-cs-proj-ctx-item`) and Chat mode sidebar actions so `:focus-within` no longer pins hover toolbars open after moving the cursor away or reordering rows.
+  - Clears residual and asynchronously restored focus inside `[data-testid="project-header-container"]` and `[data-testid="conversation-row-sidebar"]` after pointer pin/hide/unpin, drag-reorder, `project-header` clicks, and `⋮` menu actions/dismissals while strictly preserving keyboard `Tab` focus (`detail === 0`), open menu triggers (`aria-expanded="true"`, `data-popup-open`, `data-state="open"`), and editable inline rename inputs.
+  - Deduplicated redundant pinned `padding-right` rules in `style.css` and kept all 9 locale Channel 1 bundles under `580,000 B`.
+
 ## [2.0.7] - 2026-12-04
 
 > **GravityPrism `v2.0.7`**: Eliminates severe lag and frame stutter when rapidly sweeping the mouse over left-sidebar conversations, cuts 240 Hz idle layout thrashing to zero, and prevents redundant unfocused canvas redraws.

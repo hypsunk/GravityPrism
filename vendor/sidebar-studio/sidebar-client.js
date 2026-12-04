@@ -4739,7 +4739,8 @@
         });
       }
 
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        if (e && e.detail !== 0 && typeof btn.blur === 'function') btn.blur();
         if (canBatch) {
           if (selectedBatchIds.has(item.cascadeId)) selectedBatchIds.delete(item.cascadeId);
           else selectedBatchIds.add(item.cascadeId);
@@ -4761,8 +4762,10 @@
         moreBtn.type = 'button';
         moreBtn.title = '更多操作';
         moreBtn.appendChild(makeMonoSvg('more', 13));
+        moreBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
         moreBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (e.detail !== 0 && typeof moreBtn.blur === 'function') moreBtn.blur();
           openChatSessionMenu(item, moreBtn);
         });
         acts.appendChild(moreBtn);
@@ -4947,7 +4950,8 @@
           }
           fGrid.appendChild(fOver);
 
-          gh.addEventListener('click', () => {
+          gh.addEventListener('click', (e) => {
+            if (e && e.detail !== 0 && typeof gh.blur === 'function') gh.blur();
             const nextCollapsed = !f.collapsed;
             f.collapsed = nextCollapsed;
             gh.setAttribute('data-collapsed', nextCollapsed ? '1' : '0');
@@ -4972,8 +4976,10 @@
           fNew.type = 'button';
           fNew.title = '在此文件夹新建对话';
           fNew.appendChild(makeMonoSvg('plus', 12));
+          fNew.addEventListener('mousedown', (e) => { e.preventDefault(); });
           fNew.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (e.detail !== 0 && typeof fNew.blur === 'function') fNew.blur();
             greetingSeed = Math.floor(Math.random() * 100);
             void callDaemonRpc('navigate', { mode: 'chat', view: '/', navRev: snapshot.navRev }).then(() => {
               void callDaemonRpc('set-chat-draft', {
@@ -4988,8 +4994,10 @@
           fMore.type = 'button';
           fMore.title = '文件夹操作';
           fMore.appendChild(makeMonoSvg('more', 13));
+          fMore.addEventListener('mousedown', (e) => { e.preventDefault(); });
           fMore.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (e.detail !== 0 && typeof fMore.blur === 'function') fMore.blur();
             openKnowledgeFolderMenu(f, fMore);
           });
           fActs.appendChild(fNew);
@@ -5084,7 +5092,8 @@
             }
             pGrid.appendChild(pOver);
 
-            gh.addEventListener('click', () => {
+            gh.addEventListener('click', (e) => {
+              if (e && e.detail !== 0 && typeof gh.blur === 'function') gh.blur();
               const nextCollapsed = !p.collapsed;
               p.collapsed = nextCollapsed;
               gh.setAttribute('data-collapsed', nextCollapsed ? '1' : '0');
@@ -5109,8 +5118,10 @@
             pNew.type = 'button';
             pNew.title = '在此工作区新建对话';
             pNew.appendChild(makeMonoSvg('plus', 12));
+            pNew.addEventListener('mousedown', (e) => { e.preventDefault(); });
             pNew.addEventListener('click', (e) => {
               e.stopPropagation();
+              if (e.detail !== 0 && typeof pNew.blur === 'function') pNew.blur();
               greetingSeed = Math.floor(Math.random() * 100);
               void callDaemonRpc('navigate', { mode: 'chat', view: '/', navRev: snapshot.navRev }).then(() => {
                 void callDaemonRpc('set-chat-draft', {
@@ -5125,8 +5136,10 @@
             pMore.type = 'button';
             pMore.title = '工作区操作';
             pMore.appendChild(makeMonoSvg('more', 13));
+            pMore.addEventListener('mousedown', (e) => { e.preventDefault(); });
             pMore.addEventListener('click', (e) => {
               e.stopPropagation();
+              if (e.detail !== 0 && typeof pMore.blur === 'function') pMore.blur();
               openSparkWorkspaceMenu(p, pMore);
             });
             pActs.appendChild(pNew);

@@ -3050,3 +3050,120 @@ test('Pinned conversation rows swap hover archive button for unpin button with f
     assert.equal(r2.arch.getAttribute('data-ag-conv-arch-hidden'), null);
   }
 });
+
+test('Sidebar pin/hide/unpin/menu pointer actions release focus-within cleanly while preserving keyboard focus, open menus, and inline inputs', async () => {
+  const env = createMockEnv();
+  const trackFocus = (el) => {
+    el.blurCount = 0;
+    el.blur = () => {
+      el.blurCount += 1;
+      if (env.doc.activeElement === el) env.doc.activeElement = null;
+    };
+    return el;
+  };
+  const sb = env.createElement('div', { 'data-testid': 'conversation-list-sidebar' });
+  const list = env.createElement('div');
+  sb.appendChild(list);
+
+  const pWrap = env.createElement('div', { 'data-sidebar-section-drop-id': 'p1' });
+  pWrap.style.position = 'absolute';
+  pWrap.style.transform = 'translateY(24px)';
+  const phc = env.createElement('div', { 'data-testid': 'project-header-container' });
+  const phBtn = trackFocus(env.createElement('button', { 'data-testid': 'project-header', 'data-project-label': 'vividapkrewrite' }));
+  const acts = env.createElement('div', { 'data-testid': 'project-header-actions' });
+  const optsBtn = trackFocus(env.createElement('button', { 'aria-label': 'Project options', 'aria-haspopup': 'menu' }));
+  acts.appendChild(optsBtn);
+  phc.appendChild(phBtn);
+  phc.appendChild(acts);
+  pWrap.appendChild(phc);
+  list.appendChild(pWrap);
+
+  const cWrap = env.createElement('div', { 'data-sidebar-section-id': 'pinned' });
+  const cRow = env.createElement('div', { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': 'c-1', 'data-pinned': 'true' });
+  const cActs = env.createElement('div', { class: 'agy-row-actions' });
+  const cArch = env.createElement('button', { 'data-testid': 'conversation-archive-button' });
+  const cKebab = trackFocus(env.createElement('button', { 'data-testid': 'conversation-kebab' }));
+  cActs.appendChild(cArch);
+  cActs.appendChild(cKebab);
+  cRow.appendChild(cActs);
+  cWrap.appendChild(cRow);
+  list.appendChild(cWrap);
+  env.body.appendChild(sb);
+
+  cRow['__reactFiber$f'] = { return: { memoizedProps: { items: () => [] }, return: { child: { memoizedProps: { cascadeId: 'c-1', callbacks: { onPinClick: () => {} } } } } } };
+
+  const ctl = enhancerMod.createHostEnhancerController({ doc: env.doc, win: env.win, getConfig: () => ({}), getLang: () => 'en' });
+  try {
+    ctl.sync();
+    const pinBtn = trackFocus(acts.querySelector('.ag-cs-proj-pin-btn'));
+    const hideBtn = trackFocus(acts.querySelector('.ag-cs-proj-hide-btn'));
+    const unpinBtn = trackFocus(cActs.querySelector('.ag-cs-conv-unpin-btn'));
+
+    // 1. mousedown on injected action buttons prevents focus acquisition
+    for (const b of [pinBtn, hideBtn, unpinBtn]) {
+      let pd = false, sp = false;
+      b.dispatchEvent({ type: 'mousedown', preventDefault() { pd = true; }, stopPropagation() { sp = true; } });
+      assert.equal(pd && sp, true, 'mousedown on sidebar action button must preventDefault and stopPropagation');
+    }
+
+    // 2. Pointer click (detail: 1) on Pin blurs both pin button and any focused project-header inside container
+    env.doc.activeElement = phBtn;
+    pinBtn.dispatchEvent({ type: 'click', detail: 1, preventDefault() {}, stopPropagation() {} });
+    assert.equal(pinBtn.blurCount, 1);
+    assert.equal(phBtn.blurCount, 1);
+    assert.equal(env.doc.activeElement, null, 'Pointer pin click must clear activeElement inside project-header-container');
+
+    // 3. Keyboard click (detail: 0) preserves focus for keyboard navigation
+    env.doc.activeElement = pinBtn;
+    const prevBlur = pinBtn.blurCount;
+    pinBtn.dispatchEvent({ type: 'click', detail: 0, preventDefault() {}, stopPropagation() {} });
+    assert.equal(pinBtn.blurCount, prevBlur, 'Keyboard activation must preserve focus');
+    assert.equal(env.doc.activeElement, pinBtn);
+
+    // 4. Native menu item click clears async focus restored to kebab trigger, but never blurs open trigger or editable input
+    const popup = env.createElement('div', { 'data-testid': 'context-menu-popup', role: 'menu' });
+    const nativeItem = env.createElement('div', { role: 'menuitem' });
+    popup.appendChild(nativeItem);
+    env.body.appendChild(popup);
+    env.win.dispatchEvent({ type: 'click', detail: 1, target: optsBtn, preventDefault() {}, stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 60));
+    const injectedItem = popup.querySelector('.ag-cs-proj-native-item');
+    assert.ok(injectedItem, 'Native project menu must receive injected Pin item');
+    injectedItem.dispatchEvent({ type: 'click', detail: 1, preventDefault() {}, stopPropagation() {} });
+    // Simulate Base UI async restoring focus to optsBtn after Escape closes menu
+    env.doc.activeElement = optsBtn;
+    await new Promise((r) => setTimeout(r, 70));
+    assert.equal(env.doc.activeElement, null, 'Async focus restored to project options trigger must be blurred');
+
+    // Open menu trigger (aria-expanded="true") must NOT be blurred
+    optsBtn.setAttribute('aria-expanded', 'true');
+    env.doc.activeElement = optsBtn;
+    env.win.dispatchEvent({ type: 'click', detail: 1, target: nativeItem, preventDefault() {}, stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 70));
+    assert.equal(env.doc.activeElement, optsBtn, 'Open menu trigger must never be blurred');
+    optsBtn.removeAttribute('aria-expanded');
+
+    // Inline rename <input> inside sidebar row must NOT be blurred
+    const renameInp = trackFocus(env.createElement('input'));
+    cRow.appendChild(renameInp);
+    env.doc.activeElement = renameInp;
+    env.win.dispatchEvent({ type: 'click', detail: 1, target: nativeItem, preventDefault() {}, stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 70));
+    assert.equal(env.doc.activeElement, renameInp, 'Editable inline input inside sidebar row must never be blurred');
+    renameInp.remove();
+    popup.remove();
+
+    // 5. Pinned conversation hover unpin click clears focus inside conversation row
+    env.doc.activeElement = unpinBtn;
+    unpinBtn.dispatchEvent({ type: 'click', detail: 1, preventDefault() {}, stopPropagation() {} });
+    assert.equal(env.doc.activeElement, null, 'Pointer unpin click on pinned conversation must clear row focus');
+
+    // 6. Pointer click on project-header (expand/collapse) blurs asynchronously after React click
+    env.doc.activeElement = phBtn;
+    env.win.dispatchEvent({ type: 'click', detail: 1, target: phBtn, preventDefault() {}, stopPropagation() {} });
+    await Promise.resolve();
+    assert.equal(env.doc.activeElement, null, 'Pointer click on project-header must release focus on microtask');
+  } finally {
+    ctl.destroy();
+  }
+});

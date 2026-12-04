@@ -11,7 +11,7 @@
 **English** · [Türkçe](./README.tr.md) · [Changelog](./CHANGELOG.md) · [Releases](https://github.com/hypsunk/GravityPrism/releases)
 
 <p>
-  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v2.0.7-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.7" /></a>
+  <a href="https://github.com/hypsunk/GravityPrism/releases/latest"><img src="https://img.shields.io/badge/Version-v2.0.8-2563eb?style=for-the-badge&logo=github" alt="GravityPrism v2.0.8" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=for-the-badge" alt="Platform" />
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-0f172a?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 22" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6366f1?style=for-the-badge" alt="License: GPL-3.0" /></a>
@@ -78,7 +78,7 @@ Organize busy workspaces effortlessly without touching Antigravity's internal st
   </tr>
 </table>
 
-- **Pin Projects & One-Click Chat Unpin:** Pin favorite projects to the top of the sidebar with native expand/collapse preserved (unpinning restores original order), and hover pinned conversations for a direct **Unpin** button in place of Archive while keeping unpinned rows and `⋮` menu actions intact.
+- **Pin Projects & One-Click Chat Unpin:** Pin favorite projects to the top of the sidebar with native expand/collapse preserved (unpinning restores original order), hover pinned conversations for a direct **Unpin** button in place of Archive while keeping unpinned rows and `⋮` menu actions intact, and release pointer focus automatically so hover action icons never stay stuck after pin/hide/menu actions (while preserving keyboard `Tab` navigation).
 - **0px Virtualized Hiding, Always-Visible Actions & Smooth Drag:** Hide unused projects with zero layout gaps, restore via the `👁 N` glass popover beside the always-visible **Create New Project** button, and reorder smoothly with a floating drag ghost. State persists atomically in the plugin's own `sidebar-projects.json`.
 - **Antigravity v2.38.0+ Compatibility:** Preserves native inline toggle switches and hover contrast inside Customize Sidebar menus (`menuitemcheckbox` / `role="switch"`), deduplicates model selector icons, and keeps all 9 locale Channel 1 bundles under `580 KB`.
 - **Universal Inline Diff:** Preview unified diffs directly inside chat steps for **both Git and non-Git / `.gemini` files** via `getCodeActionDiff`, with automatic sidebar fallback when no diff payload exists.
