@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.4] - 2026-12-04
+
+> **GravityPrism `v2.0.4`**: Fixes the fullscreen artifact floating composer bar (`aux-pane-floating-composer`) where an overly broad wildcard selector painted full-width translucent borders across `-host`/`-presence` wrappers and stacked the collapsed pill vertically.
+
+### Fixes
+- **Fullscreen Artifact Floating Composer Pill & Expanded Shell ([style.css](./style.css), [test/floating-composer-and-perf.test.mjs](./test/floating-composer-and-perf.test.mjs)):**
+  - Replaced the wildcard `[data-testid*="floating-composer"]` selector with exact card selectors (`[data-ag-cs-floating-composer="1"]`, `[data-testid="floating-composer"]`, `[data-testid="floating-composer-pill"]`, `[data-testid="floating-composer-card"]`, `[data-floating-composer]`) so full-width positioning wrappers (`aux-pane-floating-composer-host`, `aux-pane-floating-composer-presence`) and inner controls (`-trigger`, `-mic`, `-shelf`, `-status`, badges) stay transparent and unboxed.
+  - Reset `.agy-floating-composer-pill` outer chrome while preserving horizontal 42px pill row layout (`flex-direction: row`) on `.agy-floating-composer-pill > .surface-composer-card`, styled `[data-has-status="true"]` recessed status-shelf framing cleanly, and handled `.agy-floating-composer-expanded` outer frame reset plus open status shelf styling.
+
 ## [2.0.3] - 2026-12-04
 
 > **GravityPrism `v2.0.3`**: Fixes frozen **Reasoning Effort Slider** FX animations (`Supernova`, `Aura`, `Pulse`, `Neon`, etc.) when OS `prefers-reduced-motion: reduce` is enabled alongside active Prism motion (`ultra` / `standard` / `subtle`), and restores smooth target-FPS pacing, blur-wake recovery, resize repaints, and Settings preview dark/light contrast.

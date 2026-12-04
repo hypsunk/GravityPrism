@@ -129,9 +129,23 @@ test('v2.36.0 Floating Composer compatibility, CSS hygiene, and clean teardown t
   const cssPath = path.join(ROOT, 'style.css');
   assertCssHygiene(cssPath);
   const css = fs.readFileSync(cssPath, 'utf8');
+  assert.equal(
+    css.includes('[data-testid*="floating-composer"]'),
+    false,
+    'style.css must NOT use wildcard [data-testid*="floating-composer"] (would paint full-width -host/-presence wrappers and inner trigger/mic/badge controls)'
+  );
   assert.ok(
-    css.includes('[data-ag-cs-floating-composer="1"],[data-testid*="floating-composer"],[data-floating-composer]'),
-    'style.css must theme v2.36.0 floating composer using theme surface variables'
+    css.includes('[data-ag-cs-floating-composer="1"],[data-testid="floating-composer"],[data-testid="floating-composer-pill"],[data-testid="floating-composer-card"],[data-floating-composer]'),
+    'style.css must theme floating composer cards using exact selectors and theme surface variables'
+  );
+  assert.ok(
+    css.includes('& .agy-floating-composer-pill{') &&
+      css.includes('&>.surface-composer-card{flex-direction:row !important;align-items:center !important;'),
+    'style.css must keep collapsed floating composer pill transparent outside its card and preserve horizontal row layout'
+  );
+  assert.ok(
+    css.includes('& .agy-floating-composer-expanded{'),
+    'style.css must reset expanded floating composer outer frame and style open status shelf cleanly'
   );
   assert.ok(
     css.includes('.ag-cs-smooth-caret[data-ag-cs-caret-visible="1"][data-ag-cs-caret-typing="1"]{animation:none;opacity:1;transition-duration:18ms;}'),
