@@ -8,7 +8,7 @@ const { execFile, execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-prism-css';
 const LEGACY_STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '2.0.6';
+const PLUGIN_VERSION = '2.0.7';
 const SETTING_BINDING = '__agPrismSetting';
 const LEGACY_SETTING_BINDING = '__agClaudeStyleSetting';
 const OMNI_BINDING = '__agPrismOmniCall';
@@ -5860,13 +5860,14 @@ function createShortNameGen(existingIds, unsafe, startIdx = 0) {
   };
 }
 
-function mangleSafeLocals(tokens) {
+function mangleSafeLocals(tokens, globalAliases = null) {
   const sig = [];
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== 'ws' && tokens[i].type !== 'nl') sig.push(tokens[i]);
   }
   const declared = new Set();
   const unsafe = new Set(RESERVED_OR_GLOBAL);
+  if (globalAliases) for (const a of Object.values(globalAliases)) unsafe.add(a);
   const nonVarTokens = new Set();
   const shorthandTokens = new Set();
   const shorthandCounts = new Map();
@@ -6424,6 +6425,19 @@ function mangleSafeLocals(tokens) {
         tk.type = 'punc';
         tk.val = tk.val === 'true' ? '!0' : tk.val === 'false' ? '!1' : 'void 0';
       }
+    } else if (
+      globalAliases &&
+      tk.type === 'id' &&
+      Object.prototype.hasOwnProperty.call(globalAliases, tk.val) &&
+      !declared.has(tk.val)
+    ) {
+      const ns = nextS[i];
+      const afterDot = prevS && (prevS.val === '.' || prevS.val === '?.');
+      const isRecv = ns && (ns.val === '.' || ns.val === '?.' || ns.val === '[');
+      const isVal = prevS && (SAFE_BOOL_PREV.has(prevS.val) || prevS.val === 'new') && !(ns && (ns.val === ':' || ns.val === '=' || ns.val === '=>'));
+      if (!afterDot && prevS?.val !== 'typeof' && (isRecv || isVal)) {
+        tk.val = globalAliases[tk.val];
+      }
     }
     prevS = tk;
   }
@@ -6484,6 +6498,17 @@ function mangleSafeLocals(tokens) {
       ) {
         dropIdx.add(i);
         continue;
+      }
+
+      if (tk.type === 'id' && tk.val === 'catch') {
+        const op = nextSigTok[i], opI = nextSigIdx[i];
+        const idT = op && op.val === '(' ? nextSigTok[opI] : null, idI = opI >= 0 ? nextSigIdx[opI] : -1;
+        const clT = idT && idT.type === 'id' ? nextSigTok[idI] : null, clI = idI >= 0 ? nextSigIdx[idI] : -1;
+        const ob = clT && clT.val === ')' ? nextSigTok[clI] : null, obI = clI >= 0 ? nextSigIdx[clI] : -1;
+        const cb = ob && ob.val === '{' ? nextSigTok[obI] : null;
+        if (cb && cb.val === '}') {
+          dropIdx.add(opI); dropIdx.add(idI); dropIdx.add(clI);
+        }
       }
 
       if (
@@ -8219,11 +8244,12 @@ function foldStaticCssConstTokens(tokens) {
   return out;
 }
 
+const UNIFIED_GLOBAL_ALIASES = { globalThis: '$g', document: '$d', window: '$w', performance: '$p', Object: '$o', Array: '$a', Number: '$n', String: '$t', Math: '$m', Date: '$e', JSON: '$j', Set: '$s', Map: '$k', WeakMap: '$u', WeakSet: '$v', Promise: '$r', Boolean: '$b', MutationObserver: '$q' };
 function getMangledUnit(unitKey, sig, src) {
   const hit = _mangledUnitCache.get(unitKey);
   if (hit && hit.sig === sig) return hit;
   _bundleCacheStats.mangledUnitRuns += 1;
-  const tokens = desugarInterpolatedTemplateTokens(mangleSafeLocals(foldStaticCssConstTokens(tokenizeJs(src))));
+  const tokens = desugarInterpolatedTemplateTokens(mangleSafeLocals(foldStaticCssConstTokens(tokenizeJs(src)), UNIFIED_GLOBAL_ALIASES));
   const occs = scanModulePoolCandidates(tokens, true);
   const entry = { sig, tokens, occs };
   _mangledUnitCache.set(unitKey, entry);
@@ -8341,8 +8367,9 @@ function compileUnifiedBundle() {
 
   const packedPoolExpr = packTextJsExpr(sharedPoolList.join(SEP), 5600);
   const bootstrapHeader =
-    `globalThis.__agSP=${packedPoolExpr}.split(${JSON.stringify(SEP)});` +
-    `globalThis.__agM=s=>{let p=globalThis.__agSP,r=[],i=0;for(;i<s.length;i++){let c=s.charCodeAt(i);r.push(p[c<${POOL_IDX_BASE}?(c<60?c-35:c<92?c-38:c-39):c<${HI_CHAR_BASE}?c-${POOL_IDX_BASE - ASCII_SLOT_COUNT}:${SINGLE_TOTAL_LIMIT}+((c-${HI_CHAR_BASE})<<6)+s.charCodeAt(++i)-${POOL_IDX_BASE}])}return r};`;
+    `let $g=globalThis,$d=typeof document<'u'?document:void 0,$w=typeof window<'u'?window:void 0,$p=typeof performance<'u'?performance:void 0,$o=Object,$a=Array,$n=Number,$t=String,$m=Math,$e=Date,$j=JSON,$s=Set,$k=Map,$u=WeakMap,$v=WeakSet,$r=Promise,$b=Boolean,$q=typeof MutationObserver<'u'?MutationObserver:void 0;` +
+    `$g.__agSP=${packedPoolExpr}.split(${JSON.stringify(SEP)});` +
+    `$g.__agM=s=>{let p=$g.__agSP,r=[],i=0;for(;i<s.length;i++){let c=s.charCodeAt(i);r.push(p[c<${POOL_IDX_BASE}?(c<60?c-35:c<92?c-38:c-39):c<${HI_CHAR_BASE}?c-${POOL_IDX_BASE - ASCII_SLOT_COUNT}:${SINGLE_TOTAL_LIMIT}+((c-${HI_CHAR_BASE})<<6)+s.charCodeAt(++i)-${POOL_IDX_BASE}])}return r};`;
 
   const partCodeByName = new Map();
   const orderedCodes = [];
@@ -8376,12 +8403,12 @@ function compileUnifiedBundle() {
       return u.prefix + withSemi;
     });
 
-    let finalPartCode = unitCodes.join('\n');
+    let finalPartCode = unitCodes.join('');
     if (pIdx === 0) {
       finalPartCode = bootstrapHeader + finalPartCode;
     }
     if (pIdx === compiledParts.length - 1) {
-      finalPartCode += '\ndelete globalThis.__agSP;delete globalThis.__agM;';
+      finalPartCode += 'delete $g.__agSP;delete $g.__agM;';
     }
     partCodeByName.set(cp.partName, finalPartCode);
     orderedCodes.push(finalPartCode);
@@ -12775,6 +12802,16 @@ const REMOVE_EXPRESSION = `(() => {
       '.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu, .ag-cs-sb-more-wrap, .ag-cs-proj-act-btn, .ag-cs-proj-pin-badge, .ag-cs-proj-hidden-btn, .ag-cs-proj-hidden-pop, .ag-cs-proj-ctx-menu, .ag-cs-proj-native-item, .ag-cs-proj-ctx-sep, .ag-cs-proj-drag-ghost, .ag-cs-proj-drop-line, .ag-cs-conv-unpin-btn'
     )
     .forEach((n) => n.remove());
+  const _agPtlH = document.getElementById?.('ag-prism-portal-host');
+  if (_agPtlH && document.body) {
+    for (const k of ['appendChild', 'removeChild', 'insertBefore', 'replaceChild']) {
+      try { if (Object.prototype.hasOwnProperty.call(document.body, k)) delete document.body[k]; } catch {}
+    }
+    while (_agPtlH.firstChild) {
+      try { document.body.appendChild(_agPtlH.firstChild); } catch { break; }
+    }
+    try { _agPtlH.remove(); } catch {}
+  }
   const _sbProjList = document.querySelector?.('[data-testid="conversation-list-sidebar"]')?.firstElementChild;
   if (_sbProjList) {
     if (_sbProjList.style?.maxHeight) _sbProjList.style.maxHeight = '';

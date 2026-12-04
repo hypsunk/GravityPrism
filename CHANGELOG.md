@@ -5,6 +5,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.7] - 2026-12-04
+
+> **GravityPrism `v2.0.7`**: Eliminates severe lag and frame stutter when rapidly sweeping the mouse over left-sidebar conversations, cuts 240 Hz idle layout thrashing to zero, and prevents redundant unfocused canvas redraws.
+
+### Performance & Fixes
+- **Portal Host Isolation for Base UI / Floating UI Overlays ([ui-runtime.js](./ui-runtime.js), [cdp.js](./cdp.js), [test/sidebar-hover-cascade-and-css-flatten.test.mjs](./test/sidebar-hover-cascade-and-css-flatten.test.mjs)):**
+  - Lazily isolates `[data-base-ui-portal]` and `[data-floating-ui-portal]` nodes inside `#ag-prism-portal-host` (without `data-ag-owned` so host menus/dialogs remain observable) via own-property `document.body` hooks (`appendChild`, `removeChild`, `insertBefore`, `replaceChild`), cleanly restored with live portal reparenting on `destroy()`, hot-reload, and `REMOVE_EXPRESSION`.
+  - Prevents removing a non-last HoverCard portal during rapid sidebar swaps from triggering Blink's `BODY` subtree style invalidation across `#root` (cutting per-swap `UpdateLayoutTree` from ~50–53 ms / 5,200+ elements to ~3 ms / ~198 elements and non-last portal removal from `36.2 ms` to `0.3 ms`, restoring 240 Hz median frame times).
+- **Zero-Layout Model Spark Icon & HoverCard CSS Hardening ([style.css](./style.css), [animated-icons.js](./animated-icons.js)):**
+  - Replaced continuous SVG `<g>` `transform` scale animations (`.ai-sp-oa` / `.ai-sp-ob`) that forced per-vsync `LayoutSVGTransformableContainer` layouts at idle with a GPU-composited root `.ag-spark-orbit-svg` breath animation (`@keyframes ag-sp-br`, `will-change: transform`) while keeping `.ai-sp-glint` shimmer.
+  - Added explicit `backdrop-filter: none !important; transition: none !important; animation: none !important; contain: layout style paint !important;` on `[data-hover-card-popup]`, dropped dead `box-shadow` transition on `[data-testid="conversation-row-sidebar"]`, split `:is([data-ag-cs-motion="off"],[data-ag-cs-win-blur="1"])` invalidation selectors on context-menu/glint rules, and replaced the `[data-testid="conversation-list-sidebar"] *` drag-cursor wildcard with inherited/interactive selectors.
+- **Unfocused Sidebar Wake & Virtualizer Reflow Guards ([home-ripple-host.js](./home-ripple-host.js), [host-workbench-enhancer.js](./host-workbench-enhancer.js)):**
+  - Skipped redundant `force1` full-canvas redraws in `home-ripple-host.js` `onVis()` when waking an intact, already-drawn conversation-seat canvas (`convRipple: "off"`).
+  - Read cached virtualizer `measurementsCache[idx].size` before falling back to synchronous `offsetHeight` in `applyProjLayout()`.
+- **Channel 1 Bundle Budget ([cdp.js](./cdp.js)):**
+  - Added lossless empty-catch parameter stripping (`catch (e) {}` → `catch {}`), unit newline trimming, and safe unified-bundle built-in receiver/value aliases to keep all 9 locale Channel 1 bundles under `580,000 B`.
+
 ## [2.0.6] - 2026-12-04
 
 > **GravityPrism `v2.0.6`**: Fixes the background color mismatch around the top-right `toggle-aux-sidebar` button wrapper in Obsidian dark and custom wallpaper/surface modes.

@@ -66,13 +66,11 @@
     const meshBody =
       `<g style="clip-path:path('${OFFICIAL_GEMINI_SPARK_D}') view-box">` +
       `<path d="${OFFICIAL_GEMINI_SPARK_D}" fill="${GOOGLE_COLORS.blue}"/>` +
-      `<g class="${smil ? 'ai-sp-oa' : ''}" style="transform-origin:12px 12px">` +
       o(9.4, 4.4, 7, 6, GOOGLE_COLORS.red) +
       o(10.4, 20.2, 6.6, 5.6, GOOGLE_COLORS.green) +
-      `</g><g class="${smil ? 'ai-sp-ob' : ''}" style="transform-origin:12px 12px">` +
       o(4.6, 13.2, 6.2, 5.6, GOOGLE_COLORS.yellow) +
       o(18, 10.8, 6.8, 6.4, '#3B82F6') +
-      `</g>${glint}</g>`;
+      `${glint}</g>`;
 
     const xGlow = tier === 'xhigh'
       ? `<path class="ai-part-orbit-outer" d="${OFFICIAL_GEMINI_SPARK_D}" stroke="#4285F4" stroke-width="0.95" opacity="0.62" transform="scale(1.06)" style="transform-origin:12px 12px"/>`

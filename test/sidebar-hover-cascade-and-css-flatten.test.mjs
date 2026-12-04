@@ -708,3 +708,120 @@ test('PR #76 real sidebar-split, 2-level Base UI HoverCard portal isolation, hos
     await daemon.stop(false, { skipAutoArchive: true });
   }
 });
+
+test('portal host isolates Base UI/Floating UI portals off document.body and restores cleanly on destroy; style.css avoids hover-card blur and SVG <g> layout thrash', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.ok(css.includes('& [data-hover-card-popup]{backdrop-filter:none !important;transition:none !important;animation:none !important;contain:layout style paint !important;}'));
+  assert.equal(css.includes('ag-sp-oa'), false, 'spark orbit SVG <g> scale animation must not cause idle layouts');
+  assert.ok(css.includes('@keyframes ag-sp-br{'));
+  assert.equal(css.includes('[data-testid="conversation-list-sidebar"] *'), false, 'drag cursor rule must not use universal wildcard inside sidebar');
+
+  function FakeNode(tag) {
+    this.nodeType = 1;
+    this.tagName = String(tag).toUpperCase();
+    this.id = '';
+    this.children = [];
+    this.parentNode = null;
+    this.attrs = new Map();
+    this.style = { setProperty() {}, removeProperty() {} };
+    this.classList = { contains: () => false, add() {}, remove() {} };
+    this.isConnected = true;
+  }
+  Object.defineProperty(FakeNode.prototype, 'firstChild', { get() { return this.children[0] || null; } });
+  Object.defineProperty(FakeNode.prototype, 'parentElement', { get() { return this.parentNode; } });
+  FakeNode.prototype.setAttribute = function (k, v) { this.attrs.set(k, String(v)); if (k === 'id') this.id = String(v); };
+  FakeNode.prototype.getAttribute = function (k) { return this.attrs.has(k) ? this.attrs.get(k) : null; };
+  FakeNode.prototype.hasAttribute = function (k) { return this.attrs.has(k); };
+  FakeNode.prototype.removeAttribute = function (k) { this.attrs.delete(k); };
+  FakeNode.prototype.appendChild = function (c) {
+    if (c.parentNode) c.parentNode.removeChild(c);
+    this.children.push(c); c.parentNode = this; return c;
+  };
+  FakeNode.prototype.removeChild = function (c) {
+    const i = this.children.indexOf(c);
+    if (i < 0) throw new Error('NotFoundError');
+    this.children.splice(i, 1); c.parentNode = null; return c;
+  };
+  FakeNode.prototype.insertBefore = function (c, ref) {
+    if (c.parentNode) c.parentNode.removeChild(c);
+    const i = ref ? this.children.indexOf(ref) : -1;
+    if (ref && i < 0) throw new Error('NotFoundError');
+    if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+    c.parentNode = this; return c;
+  };
+  FakeNode.prototype.replaceChild = function (n, o) {
+    const i = this.children.indexOf(o);
+    if (i < 0) throw new Error('NotFoundError');
+    if (n.parentNode) n.parentNode.removeChild(n);
+    this.children[i] = n; n.parentNode = this; o.parentNode = null; return o;
+  };
+  FakeNode.prototype.remove = function () { if (this.parentNode) this.parentNode.removeChild(this); };
+  FakeNode.prototype.querySelector = () => null;
+  FakeNode.prototype.querySelectorAll = () => [];
+  FakeNode.prototype.closest = () => null;
+
+  const html = new FakeNode('html');
+  const body = new FakeNode('body');
+  const head = new FakeNode('head');
+  const byIdMap = (n, id) => {
+    if (n.id === id) return n;
+    for (const c of n.children) { const f = byIdMap(c, id); if (f) return f; }
+    return null;
+  };
+  const doc = {
+    documentElement: html, body, head, hidden: false,
+    hasFocus: () => true,
+    createElement: (t) => new FakeNode(t),
+    getElementById: (id) => byIdMap(body, id) || byIdMap(head, id),
+    querySelector: () => null, querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {},
+  };
+  const noop = () => {};
+  const sb = {
+    Node: FakeNode, document: doc, performance: { now: () => 1000 },
+    CSS: { supports: () => true },
+    MutationObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame: () => 1, cancelAnimationFrame: noop,
+    setTimeout: () => 1, clearTimeout: noop, setInterval: () => 1, clearInterval: noop,
+    addEventListener: noop, removeEventListener: noop,
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    Object, Array, Map, Set, WeakMap, WeakSet, Math, Number, String, Boolean, JSON, Date, RegExp, Error, Promise,
+    location: { pathname: '/' }, navigator: { language: 'en' }, devicePixelRatio: 1,
+    ResizeObserver: class { observe() {} disconnect() {} },
+    matchMedia: () => ({ matches: false }),
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+  };
+  sb.window = sb; sb.globalThis = sb;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8'), sb);
+  sb.__agCsUiMain({ palette: 'obsidian', motionLevel: 'ultra' });
+
+  const appRoot = new FakeNode('div'); appRoot.id = 'root';
+  body.appendChild(appRoot);
+  assert.equal(doc.getElementById('ag-prism-portal-host'), null, 'portal host must mount lazily');
+
+  const p1 = new FakeNode('div'); p1.setAttribute('data-base-ui-portal', '');
+  const p2 = new FakeNode('div'); p2.setAttribute('data-floating-ui-portal', '');
+  body.appendChild(p1);
+  body.appendChild(p2);
+  const host = doc.getElementById('ag-prism-portal-host');
+  assert.ok(host, 'portal host must exist once a portal is mounted');
+  assert.equal(host.hasAttribute('data-ag-owned'), false, 'portal host must not set data-ag-owned so host overlays stay observable');
+  assert.deepEqual(body.children, [appRoot, host]);
+  assert.deepEqual(host.children, [p1, p2]);
+
+  // Removing non-last portal removes from host, never mutating body.children
+  body.removeChild(p1);
+  assert.deepEqual(host.children, [p2]);
+  const p3 = new FakeNode('div'); p3.setAttribute('data-base-ui-portal', '');
+  body.insertBefore(p3, p2);
+  assert.deepEqual(host.children, [p3, p2]);
+  const p4 = new FakeNode('div'); p4.setAttribute('data-base-ui-portal', '');
+  body.replaceChild(p4, p3);
+  assert.deepEqual(host.children, [p4, p2]);
+
+  // Destroy restores own overrides and reparents live portals back to body
+  sb.__agPrism.destroy();
+  assert.equal(Object.getOwnPropertyDescriptor(body, 'appendChild'), undefined);
+  assert.equal(doc.getElementById('ag-prism-portal-host'), null);
+  assert.deepEqual(body.children, [appRoot, p4, p2]);
+});

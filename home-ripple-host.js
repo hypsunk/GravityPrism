@@ -781,6 +781,7 @@
         }
         if (state.parked) return;
         const s = shrunk;
+        if (!s && drawn && hasSz(canvas) && isSeatConv()) return enterIdleSleep();
         if (s || !hasSz(canvas)) layout();
         const ok = s && hasSz(canvas);
         if (!hP() && !isStr()) { prev = nowOf(); force1 = true; ok ? drawFrame(prev) : wake(); }

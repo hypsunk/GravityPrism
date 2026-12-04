@@ -2804,7 +2804,8 @@ de|Projekt anheften|Lösen|Projekt ausblenden|Ausgeblendete Projekte|Alle anzeig
           else if (bh > 0) r.h = bh <= r.y + 0.5 ? 0 : Math.min(bh - r.y, r.el._agProjSlotH || defH);
           else r.h = 0;
         } else {
-          r.h = g > 0 ? g : (r.el.offsetHeight || (!adj && bh > r.y && bh - r.y <= 80 ? bh - r.y : 0) || r.el._agProjSlotH || defH);
+          const mSz = rMeas?.[r.idx]?.size;
+          r.h = g > 0 ? g : ((mSz > 0 && mSz) || r.el.offsetHeight || (!adj && bh > r.y && bh - r.y <= 80 ? bh - r.y : 0) || r.el._agProjSlotH || defH);
           if (r.h > 0) r.el._agProjSlotH = r.h;
         }
       }

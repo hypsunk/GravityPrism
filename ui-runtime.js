@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory;
   else root.__agCsUiMain = factory;
 })(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig) {
-  const VERSION = '2.0.6';
+  const VERSION = '2.0.7';
   const D = document, W = window, GT = globalThis, ST = setTimeout, CT = clearTimeout, O = Object, AF = Array.from, SJ = JSON.stringify, LS = typeof localStorage !== 'undefined' ? localStorage : null;
   const LEGACY_API_VERSION = 3;
   const CODE_HASH = initialConfig?.codeHash || '';
@@ -1851,6 +1851,20 @@
       }
     }
   };
+  let phS;
+  const insPtl=()=>{
+    const b=D.body,np=typeof Node==='function'&&Node.prototype,ks='appendChild|removeChild|insertBefore|replaceChild'.split('|'),[A,R,I,P]=ks,ID='ag-prism-portal-host';
+    if(phS||destroyed||!b||!np||!isFn(D.createElement)||ks.some((k)=>!isFn(np[k])))return;
+    const d=ks.map((k)=>O.getOwnPropertyDescriptor(b,k)),[a,r,i,p]=ks.map((k,j)=>d[j]?.value||np[k]),u=()=>ks.forEach((k,j)=>{try{d[j]?O.defineProperty(b,k,d[j]):delete b[k];}catch{}});
+    let h=byId(ID),q=(n)=>isElementLike(n)&&(ha(n,'data-base-ui-portal')||ha(n,'data-floating-ui-portal')),g=(n)=>h&&n?.parentNode===h,e=()=>(h||(h=D.createElement('div'),h.id=ID),h.parentNode!==b&&runGuardedMut(()=>a.call(b,h)),h);
+    try{
+      b[A]=function(c){return a.call(this===b&&q(c)?e():this,c);};
+      b[R]=function(c){return r.call(this===b&&g(c)?h:this,c);};
+      b[I]=function(c,x){return this===b&&q(c)?i.call(e(),c,g(x)?x:null):i.call(this,c,this===b&&g(x)?h:x);};
+      b[P]=function(n,o){return this===b&&g(o)?q(n)?p.call(h,n,o):(i.call(b,n,h),r.call(h,o)):p.call(this,n,o);};
+      phS=()=>{u();const x=h||byId(ID);x&&runGuardedMut(()=>{while(x.firstChild)try{a.call(b,x.firstChild);}catch{break;}try{x.remove();}catch{}});};
+    }catch{u();}
+  };
   const restoreHostTurbo = () => {
     D.getElementById?.(AH_ID)?.remove?.();
     for (const s of qa(D, `style[${TS_A}]`)) {
@@ -2283,6 +2297,7 @@
       if (effectiveFull || turboRoots) {
         syncHostTurbo(effectiveFull ? D : turboRoots);
       }
+      if (!phS && D.body) insPtl();
       if (effectiveFull || flags.r || flags.s || flags.a || !axE || axE[K_IC] === false) {
         syncAuxSplit();
       }
@@ -2948,6 +2963,7 @@
     safe(() => motionBinding?.unbind?.()); motionBinding = null;
     safe(() => pulseBridgeInst?.destroy?.()); pulseBridgeInst = null;
     safe(() => hostEnhancerCtl.destroy?.());
+    safe(()=>{const s=phS;phS=0;s&&s();});
     modelGlyphCtl.teardownCrystalMount();
     if (Array.isArray(GT.__agCsCleanups)) {
       const idx = GT.__agCsCleanups.indexOf(teardownCore);
@@ -2981,6 +2997,7 @@
     if (destroyed || lifecycleStarted || !root) return;
     lifecycleStarted = true;
     flattenMainStyleSheet();
+    insPtl();
     observer.observe(root, {
       childList: true,
       subtree: true,
