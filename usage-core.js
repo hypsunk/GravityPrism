@@ -560,11 +560,9 @@ losttime|1647000|追忆似水年华|追憶似水年華|失われた時を求め�
     if (!group || typeof group !== 'object') return 'other';
     const w5 = group.windows?.['5h']?.id || group.fiveHour?.id || '';
     const ww = group.windows?.weekly?.id || group.weekly?.id || '';
-    const hay = `${group.id || ''} ${group.name || ''} ${group.description || ''} ${w5} ${ww}`.toLowerCase();
-    if (/argon|wtu/.test(hay)) return 'gemini-argon';
-    if (/claude|anthropic|gpt|openai/.test(hay)) return 'claude';
-    if (/gemini|google/.test(hay)) return 'gemini';
-    return 'other';
+    const primary = `${group.id || ''} ${group.name || ''} ${w5} ${ww}`.toLowerCase();
+    const classify = (s) => (/argon|wtu/.test(s) ? 'gemini-argon' : /claude|anthropic|gpt|openai/.test(s) ? 'claude' : /gemini|google/.test(s) ? 'gemini' : '');
+    return classify(primary) || classify(String(group.description || '').toLowerCase()) || 'other';
   }
 
   const Q_KIND_LBL = { 'gemini-argon': 'Gemini (Argon)', claude: 'Claude / GPT', gemini: 'Gemini' };

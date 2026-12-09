@@ -39,6 +39,7 @@ export function platformPaths({ platform = process.platform, home = homedir(), e
   const profile = env.AG_PULSE_PROFILE || (typeof saved.profile === 'string' ? saved.profile : null) || join(config, 'Antigravity');
   const profileLog = join(profile, 'logs', 'language_server.log');
   const log = env.AG_PULSE_LOG || (platform === 'darwin' ? join(home, 'Library', 'Logs', 'Antigravity', 'language_server.log') : profileLog);
+  const daemonDir = join(home, '.gemini', 'antigravity', 'daemon');
   const isolatedData =
     dataDir ||
     env.OBSIDIAN_PRISM_TELEMETRY_DIR ||
@@ -49,6 +50,8 @@ export function platformPaths({ platform = process.platform, home = homedir(), e
     logCandidates: env.AG_PULSE_LOG
       ? [log]
       : [...new Set([log, profileLog, ...(platform === 'win32' ? [join(home, '.gemini', 'antigravity', 'logs', 'language_server.log')] : [])])],
+    daemonDir,
+    daemonDirs: [daemonDir],
     settings,
     pluginConfig: join(home, '.gemini', 'config', 'config.json'),
     data: isolatedData,

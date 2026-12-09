@@ -5,7 +5,7 @@ import { open, readFile, stat } from 'node:fs/promises';
 import { request, Agent as HttpAgent } from 'node:http';
 import { setImmediate as yieldStream } from 'node:timers/promises';
 import { platformPaths } from '../../compat/platform.mjs';
-import { discoverProcesses, httpLogPorts, extractHubPort } from './discovery.mjs';
+import { discoverProcesses, httpLogPorts, extractHubPort, readHubDaemonCandidates } from './discovery.mjs';
 import { TrajectoryJson } from './trajectory-json.mjs';
 import { TrajectoryReader } from './trajectory-reader.mjs';
 
@@ -49,11 +49,12 @@ export function serverFromPorts(logPorts, processes) {
 }
 
 export class AntigravityClient {
-  constructor({ paths = platformPaths, readLog = readFile, logStat = stat, processes = discoverProcesses, now = Date.now, onRpc = null, cdpPort = null, debugPort = null, rendererRpc = null, scopeResolver = null } = {}) {
+  constructor({ paths = platformPaths, readLog = readFile, logStat = stat, processes = discoverProcesses, hubCandidates = readHubDaemonCandidates, now = Date.now, onRpc = null, cdpPort = null, debugPort = null, rendererRpc = null, scopeResolver = null } = {}) {
     this.paths = paths;
     this.readLog = readLog;
     this.logStat = logStat;
     this.processes = processes;
+    this.hubCandidates = typeof hubCandidates === 'function' ? hubCandidates : readHubDaemonCandidates;
     this.now = now;
     this.onRpc = onRpc;
     this.cdpPort = cdpPort ?? debugPort ?? null;
@@ -63,6 +64,9 @@ export class AntigravityClient {
     this._proxyTrajCache = new Map();
     this._proxyTrajInFlight = new Map();
     this._logPortCache = new Map();
+    this._localHub = null;
+    this._localHubAt = 0;
+    this._rendererQuotaUnsupported = false;
     this.agent = new HttpAgent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 2, maxFreeSockets: 2, timeout: 25000 });
     this.reader = new TrajectoryReader(this);
   }
@@ -479,11 +483,175 @@ export class AntigravityClient {
     return this.rendererRpc(method, body);
   }
 
+  _hasUsableQuotaPayload(res) {
+    const root = res?.response && typeof res.response === 'object' ? res.response : res;
+    return Boolean(
+      (Array.isArray(root?.groups) && root.groups.length > 0) ||
+      (Array.isArray(root?.buckets) && root.buckets.length > 0)
+    );
+  }
+
+  _postLocalJson(port, csrf, method, body = {}, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+      if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof csrf !== 'string' || !csrf) {
+        return reject(new Error('Invalid local hub endpoint'));
+      }
+      const data = JSON.stringify(body || {});
+      const started = this.now();
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: SERVICE + method,
+          agent: this.agent,
+          headers: {
+            'Content-Type': 'application/json',
+            'Connect-Protocol-Version': '1',
+            'x-codeium-csrf-token': csrf,
+            'Content-Length': Buffer.byteLength(data),
+          },
+        },
+        res => {
+          let text = '', bytes = 0, failed = false;
+          const fail = error => {
+            if (failed) return;
+            failed = true;
+            reject(error);
+            req.destroy(error);
+          };
+          res.setEncoding('utf8');
+          res.on('error', error => { if (!failed) reject(error); });
+          res.on('data', chunk => {
+            if (failed) return;
+            bytes += Buffer.byteLength(chunk);
+            if (bytes > 4 * 1024 * 1024) {
+              fail(new Error('接口响应超过采集上限'));
+              return;
+            }
+            text += chunk;
+          });
+          res.on('end', () => {
+            if (failed) return;
+            if (res.statusCode !== 200) return reject(Object.assign(new Error(`Antigravity 接口 ${method} 返回 ${res.statusCode}`), { status: res.statusCode }));
+            try {
+              const value = JSON.parse(text);
+              try { this.onRpc?.({ method, bytes, retainedBytes: bytes, ms: this.now() - started }); } catch {}
+              resolve(value);
+            } catch {
+              reject(new Error('Antigravity 接口返回了无法解析的数据'));
+            }
+          });
+        }
+      );
+      req.on('error', reject);
+      req.setTimeout(timeoutMs, () => req.destroy(new Error('Antigravity 本地接口超时')));
+      const deadline = setTimeout(() => req.destroy(new Error('Antigravity 本地接口超时')), timeoutMs + 2000);
+      deadline.unref?.();
+      req.once('close', () => clearTimeout(deadline));
+      req.end(data);
+    });
+  }
+
+  async _callLocalHubQuota(body = {}, scope = 'local', preferredPid = 0) {
+    // Strictly local-only: never leak local hub daemon credentials or quota into remote scopes.
+    if (scope && scope !== 'local') return null;
+    if (this._localHub && this.now() - this._localHubAt < 120000) {
+      try {
+        const res = await this._postLocalJson(this._localHub.port, this._localHub.csrf, 'RetrieveUserQuotaSummary', body);
+        if (this._hasUsableQuotaPayload(res)) {
+          this._localHubAt = this.now();
+          return res;
+        }
+      } catch {
+        this._localHub = null;
+        this._localHubAt = 0;
+      }
+    }
+    const paths = this.paths?.();
+    const daemonDirs = Array.isArray(paths?.daemonDirs)
+      ? paths.daemonDirs
+      : typeof paths?.daemonDir === 'string' && paths.daemonDir
+        ? [paths.daemonDir]
+        : [];
+    if (!daemonDirs.length) return null;
+    let cands = [];
+    try {
+      cands = await this.hubCandidates(daemonDirs, {
+        preferredPids: Number.isSafeInteger(preferredPid) && preferredPid > 1 ? [preferredPid] : [],
+      });
+    } catch {
+      return null;
+    }
+    for (const cand of cands.slice(0, 4)) {
+      try {
+        const res = await this._postLocalJson(cand.httpPort, cand.csrfToken, 'RetrieveUserQuotaSummary', body);
+        if (this._hasUsableQuotaPayload(res)) {
+          this._localHub = { port: cand.httpPort, csrf: cand.csrfToken, pid: cand.pid };
+          this._localHubAt = this.now();
+          return res;
+        }
+      } catch {}
+    }
+    return null;
+  }
+
   async call(method, body = {}, retry = true) {
     const scope = this._resolveScopeKey();
     const slot = this._discoverySlot(scope);
     const server = await this.discover(false, scope);
     if (server && server.mode === 'renderer-proxy') {
+      if (method === 'RetrieveUserQuotaSummary' && scope === 'local') {
+        if (this._rendererQuotaUnsupported) {
+          const hubRes = await this._callLocalHubQuota(body, scope, server.pid);
+          if (hubRes) {
+            slot.lastProxyOkAt = this.now();
+            return hubRes;
+          }
+        }
+        try {
+          const res = await this._callRendererProxy(method, body);
+          if (this._hasUsableQuotaPayload(res)) {
+            this._rendererQuotaUnsupported = false;
+            slot.lastProxyOkAt = this.now();
+            return res;
+          }
+          const hubRes = await this._callLocalHubQuota(body, scope, server.pid);
+          if (hubRes) {
+            slot.lastProxyOkAt = this.now();
+            return hubRes;
+          }
+          slot.lastProxyOkAt = this.now();
+          return res;
+        } catch (error) {
+          const msg = String(error?.message || '');
+          const methodMissing = /renderer_quota_method_unavailable|retrieveUserQuotaSummary is not a function/i.test(msg);
+          if (methodMissing) this._rendererQuotaUnsupported = true;
+          const hubRes = await this._callLocalHubQuota(body, scope, server.pid);
+          if (hubRes) {
+            slot.lastProxyOkAt = this.now();
+            return hubRes;
+          }
+          if (methodMissing) throw error;
+          const proxyLost =
+            [401, 403].includes(error?.status) ||
+            ['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ENOTCONN'].includes(error?.code) ||
+            /renderer_ls_unavailable|renderer_rpc_failed|closed|disconnected|session.*closed|target.*closed|凭据|不可用/i.test(msg);
+          if (!proxyLost) throw error;
+          if (slot.server === server) {
+            slot.server = null;
+            slot.lastProxyOkAt = 0;
+            this._rendererQuotaUnsupported = false;
+            slot.discoveryError = error;
+            slot.retryAt = Math.max(slot.retryAt, slot.lastScanAt + 3000);
+          }
+          if (retry) {
+            await this.discover(true, scope);
+            return this.call(method, body, false);
+          }
+          throw error;
+        }
+      }
       try {
         const res = await this._callRendererProxy(method, body);
         slot.lastProxyOkAt = this.now();
@@ -498,6 +666,7 @@ export class AntigravityClient {
         if (slot.server === server) {
           slot.server = null;
           slot.lastProxyOkAt = 0;
+          this._rendererQuotaUnsupported = false;
           slot.discoveryError = error;
           slot.retryAt = Math.max(slot.retryAt, slot.lastScanAt + 3000);
         }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -16,6 +17,7 @@ import {
   normalizeRendererTrajectory,
 } from '../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs';
 import { AntigravityClient } from '../vendor/pulse-dashboard/sidecars/panel/client.mjs';
+import { readHubDaemonCandidates } from '../vendor/pulse-dashboard/sidecars/panel/discovery.mjs';
 import { MetricsStore } from '../vendor/pulse-dashboard/sidecars/panel/store.mjs';
 import { quotaMetrics, trajectoryMetrics } from '../vendor/pulse-dashboard/sidecars/panel/metrics.mjs';
 import { quotaModelFamily } from '../vendor/pulse-dashboard/sidecars/panel/usage.mjs';
@@ -2502,5 +2504,98 @@ test('Conversation bar cache hit accuracy: Vertex/Evergreen enums, proto3 zero i
     assert.equal(bar.shadowRoot.getElementById('cache-rate').textContent, '—', 'Mismatched speed.conversationId must not overwrite new conversation cache-rate');
   } finally {
     ctl.destroy();
+  }
+});
+
+test('v2.39+ local hub daemon fallback restores 5h + 7d weekly quota when renderer activeLs omits retrieveUserQuotaSummary', async () => {
+  const csrf = 'hub-test-token-209';
+  let hubHits = 0;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary' && req.headers['x-codeium-csrf-token'] === csrf) {
+      hubHits += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        response: {
+          groups: [
+            {
+              displayName: 'Gemini Models',
+              description: 'Models within this group: Gemini 4 Neon, Orchestrator (Argon)',
+              buckets: [
+                { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.9, resetTime: '2026-12-16T16:17:57Z' },
+                { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.72, resetTime: '2026-12-09T21:17:57Z' },
+              ],
+            },
+          ],
+        },
+      }));
+      return;
+    }
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end('{}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-hub-quota-'));
+  const daemonDir = path.join(tmpDir, 'daemon');
+  fs.mkdirSync(daemonDir, { recursive: true });
+  fs.writeFileSync(path.join(daemonDir, `hub_${port}.json`), JSON.stringify({ pid: process.pid, httpPort: port, httpsPort: port + 1, csrfToken: csrf }));
+  fs.writeFileSync(path.join(daemonDir, 'hub_dead.json'), JSON.stringify({ pid: 99999999, httpPort: 65000, csrfToken: 'stale' }));
+
+  const cands = await readHubDaemonCandidates([daemonDir], { isPidAlive: (p) => p === process.pid });
+  assert.equal(cands.length, 1);
+  assert.equal(cands[0].httpPort, port);
+
+  let rendererQuotaCalls = 0;
+  const rendererRpc = async (method) => {
+    if (method === 'Probe') return { available: true };
+    if (method === 'GetUserStatus') {
+      return normalizeRendererUserStatus({
+        userStatus: {
+          email: 'hub@example.com',
+          cascadeModelConfigData: {
+            clientModelConfigs: [{ label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', quotaInfo: { remainingFraction: 0.72 } }],
+          },
+        },
+      });
+    }
+    if (method === 'RetrieveUserQuotaSummary') {
+      rendererQuotaCalls += 1;
+      throw new Error('renderer_quota_method_unavailable');
+    }
+    if (method === 'GetAllCascadeTrajectories') return normalizeRendererSummaries({ results: [] });
+    throw new Error(`Unexpected RPC: ${method}`);
+  };
+
+  let curScope = 'local';
+  const client = new AntigravityClient({
+    paths: () => ({ log: '/nonexistent/ls.log', logCandidates: ['/nonexistent/ls.log'], daemonDirs: [daemonDir] }),
+    readLog: async () => '',
+    processes: async () => [{ ProcessId: process.pid, CommandLine: 'language_server.exe --standalone --read_host_bridge_token_from_stdin', Ports: [port] }],
+    rendererRpc,
+    scopeResolver: () => curScope,
+  });
+  const store = new MetricsStore(client, { dataDir: tmpDir });
+  try {
+    const snap = await store.snapshot({ force: true, quotaRefresh: true });
+    assert.equal(snap.groups.length, 1);
+    assert.equal(snap.groups[0].windows['5h'].remaining, 0.72);
+    assert.equal(snap.groups[0].windows.weekly.remaining, 0.9);
+    assert.equal(usageCore.quotaGroupKind(snap.groups[0]), 'gemini', 'Gemini Models description mentioning Argon must remain gemini kind');
+    assert.equal(hubHits, 1);
+    assert.equal(rendererQuotaCalls, 1);
+
+    // Second local refresh reuses cached local hub without repeating dead renderer RPC
+    await store.refreshQuota(true);
+    assert.equal(hubHits, 2);
+    assert.equal(rendererQuotaCalls, 1);
+
+    // Remote scope must never fall back to local hub daemon
+    curScope = 'ssh:remote-box';
+    await assert.rejects(() => client.call('RetrieveUserQuotaSummary', {}), /renderer_quota_method_unavailable/);
+    assert.equal(hubHits, 2);
+  } finally {
+    store.dispose();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

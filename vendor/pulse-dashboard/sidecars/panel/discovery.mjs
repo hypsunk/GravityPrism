@@ -3,7 +3,7 @@
 // Includes Windows TUN fake-IP filtering, State-0 loopback recovery, and multi-instance cdpPort process lineage matching.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, readdir } from 'node:fs/promises';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createConnection } from 'node:net';
 import { performance } from 'node:perf_hooks';
@@ -234,6 +234,75 @@ export function selectServerByCdpLineage(candidates, allRows, portOwners, cdpPor
   }
   const matched = candidates.filter(row => isDescendantOfAny(integer(row?.ProcessId), expandedRoots, byPid));
   return matched.length ? matched : candidates;
+}
+
+function defaultIsPidAlive(pid) {
+  if (!validPid(pid)) return false;
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+export async function readHubDaemonCandidates(
+  daemonDirs,
+  { isPidAlive = defaultIsPidAlive, preferredPids = [], preferredPorts = [] } = {}
+) {
+  if (!Array.isArray(daemonDirs) || !daemonDirs.length) return [];
+  const prefPidSet = new Set((Array.isArray(preferredPids) ? preferredPids : []).map(integer).filter(validPid));
+  const prefPortSet = new Set((Array.isArray(preferredPorts) ? preferredPorts : []).map(integer).filter(validPort));
+  const seen = new Set();
+  const candidates = [];
+  for (const dir of daemonDirs) {
+    if (typeof dir !== 'string' || !dir.trim()) continue;
+    let names;
+    try {
+      names = await readdir(dir);
+    } catch {
+      continue;
+    }
+    let scanned = 0;
+    for (const name of names) {
+      if (scanned >= 256) break;
+      if (!/^hub_[^/\\]+\.json$/i.test(name)) continue;
+      scanned += 1;
+      const fullPath = join(dir, name);
+      try {
+        const st = await lstat(fullPath);
+        if (!st.isFile() || st.isSymbolicLink() || st.size <= 0 || st.size > 65536) continue;
+        const parsed = JSON.parse((await readFile(fullPath, 'utf8')).replace(/^\uFEFF/, ''));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+        const csrfToken = String(parsed.csrfToken || parsed.csrf_token || '').trim();
+        if (!csrfToken || csrfToken.length > 512 || /[\r\n]/.test(csrfToken)) continue;
+        const httpPort = integer(parsed.httpPort ?? parsed.port);
+        if (!validPort(httpPort)) continue;
+        const httpsPortRaw = integer(parsed.httpsPort);
+        const httpsPort = validPort(httpsPortRaw) ? httpsPortRaw : null;
+        const pidRaw = integer(parsed.pid);
+        const pid = validPid(pidRaw) ? pidRaw : 0;
+        if (pid > 0 && !isPidAlive(pid)) continue;
+        const dedupKey = `${httpPort}:${csrfToken}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        let priority = 0;
+        if (prefPortSet.has(httpPort) || (httpsPort && prefPortSet.has(httpsPort))) priority += 100;
+        if (pid > 0 && prefPidSet.has(pid)) priority += 50;
+        candidates.push({
+          pid,
+          httpPort,
+          httpsPort,
+          csrfToken,
+          mtimeMs: Number.isFinite(st.mtimeMs) ? st.mtimeMs : 0,
+          priority,
+        });
+      } catch {}
+    }
+  }
+  candidates.sort((a, b) => b.priority - a.priority || b.mtimeMs - a.mtimeMs);
+  return candidates;
 }
 
 export async function discoverProcesses({ platform = process.platform, run = exec, uid = process.getuid?.(), proc = '/proc', expectedPorts = [], cdpPort = null } = {}) {

@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.9] - 2026-12-09
+
+> **GravityPrism `v2.0.9`**: Restores the live `7d` (weekly) quota chip in the bottom telemetry bar on Antigravity v2.39+ where the renderer LS client omits `retrieveUserQuotaSummary`.
+
+### Fixes
+- **Local Hub Daemon Fallback for Official Weekly (`7d`) Quota ([vendor/pulse-dashboard/sidecars/panel/discovery.mjs](./vendor/pulse-dashboard/sidecars/panel/discovery.mjs), [vendor/pulse-dashboard/sidecars/panel/client.mjs](./vendor/pulse-dashboard/sidecars/panel/client.mjs), [vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs](./vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs), [vendor/pulse-dashboard/compat/platform.mjs](./vendor/pulse-dashboard/compat/platform.mjs), [usage-core.js](./usage-core.js)):**
+  - Guards missing `activeLs.retrieveUserQuotaSummary` in `renderer-rpc-adapter.mjs` (avoiding redundant 4,000-node React fiber rescans) and automatically falls back on `local` scopes to loopback HTTP `RetrieveUserQuotaSummary` via live `~/.gemini/antigravity/daemon/hub_*.json` descriptors (strictly PID-verified, symlink-safe, loopback-only, and never used for Remote-SSH scopes).
+  - Caches the verified local hub endpoint with automatic invalidation on reconnect and restores both `5h` and `7d` (`weekly`) remaining quota windows across the bottom bar, Vial popover, and Home Studio.
+  - Prevents `usageCore.quotaGroupKind` from misclassifying the shared `Gemini Models` pool as `gemini-argon` when its description lists `Orchestrator (Argon)`.
+
 ## [2.0.8] - 2026-12-04
 
 > **GravityPrism `v2.0.8`**: Fixes left-sidebar hover action icons (`pin`, `hide`, `⋮`, `+`) staying stuck visible after pointer pin/hide/unpin, project expand/collapse, or context-menu actions until clicking elsewhere.
