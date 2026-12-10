@@ -5,6 +5,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.10] - 2026-12-10
+
+> **GravityPrism `v2.0.10`**: Fixes `Archive & Restart` failing on Windows when background tools (e.g. Cockpit Tools or Antigravity CLI) run `agy.exe usage --json` or isolated `agy.exe acp` during offline archiving.
+
+### Fixes
+- **Non-Blocking External `agy.exe` Verification & CDP Quit Reliability ([sidecars/daemon/conversation-archive.mjs](./sidecars/daemon/conversation-archive.mjs), [sidecars/daemon/main.mjs](./sidecars/daemon/main.mjs), [installer/watcher/Program.cs](./installer/watcher/Program.cs), [test/v108-ls-memory-guard.test.mjs](./test/v108-ls-memory-guard.test.mjs)):**
+  - Exempts read-only Antigravity CLI invocations (`agy usage`, `version`/`--version`/`-v`, `help`/`--help`/`-h`, `changelog`) and underscore flag aliases (`--gemini_dir`, `--app_data_dir`) in `isIsolatedExternalAgyCommandLine()` while strictly continuing to block `language_server`, `--hub`, and any process targeting `~/.gemini/antigravity`.
+  - Adds zero-PowerShell / zero-WMI Windows target-directory verification (`inspectWindowsAgyAgainstTargetDir`) in offline archive/restore flows so standalone `agy.exe` CLI processes (such as `agy.exe usage --json` or T3 Code `agy.exe acp`) no longer trigger false `HOST_RESTARTED_DURING_SETTLE` aborts once `Antigravity.exe` and `language_server*.exe` have exited, while still failing closed if any `agy.exe` PID owns a live `daemon/hub_*.json` listener or writes to `~/.gemini/antigravity/`.
+  - Treats immediate CDP WebSocket reset (`error` after `Browser.close` has been sent on the verified Antigravity socket) as accepted quit so `QUIT_REQUESTED` no longer logs false `ok: false` on Windows.
+  - Updates Windows Watcher (`installer/watcher/Program.cs`) to inspect `agy.exe` command lines via pure Win32 PEB (`NtQueryInformationProcess`) before blocking auto-archive on exit.
+
 ## [2.0.9] - 2026-12-09
 
 > **GravityPrism `v2.0.9`**: Restores the live `7d` (weekly) quota chip in the bottom telemetry bar on Antigravity v2.39+ where the renderer LS client omits `retrieveUserQuotaSummary`.

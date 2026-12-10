@@ -1680,6 +1680,147 @@ namespace AgyClaudeStyle.Watcher
             return null;
         }
 
+        private static List<string> SplitCommandLineArgs(string cmdLine)
+        {
+            List<string> tokens = new List<string>();
+            if (string.IsNullOrWhiteSpace(cmdLine)) return tokens;
+            StringBuilder cur = new StringBuilder();
+            bool inQuote = false;
+            char quoteChar = '\0';
+            for (int i = 0; i < cmdLine.Length; i++)
+            {
+                char ch = cmdLine[i];
+                if (inQuote)
+                {
+                    if (ch == quoteChar)
+                    {
+                        inQuote = false;
+                    }
+                    else
+                    {
+                        cur.Append(ch);
+                    }
+                }
+                else if (ch == '"' || ch == '\'')
+                {
+                    inQuote = true;
+                    quoteChar = ch;
+                }
+                else if (char.IsWhiteSpace(ch))
+                {
+                    if (cur.Length > 0)
+                    {
+                        tokens.Add(cur.ToString());
+                        cur.Length = 0;
+                    }
+                }
+                else
+                {
+                    cur.Append(ch);
+                }
+            }
+            if (cur.Length > 0) tokens.Add(cur.ToString());
+            return tokens;
+        }
+
+        private static string NormalizeComparePathWin(string rawPath, string homeDir)
+        {
+            string s = (rawPath ?? "").Trim();
+            if (string.IsNullOrEmpty(s)) return "";
+            if (!string.IsNullOrEmpty(homeDir))
+            {
+                if (s == "~") s = homeDir;
+                else if (s.StartsWith("~/", StringComparison.Ordinal) || s.StartsWith("~\\", StringComparison.Ordinal))
+                {
+                    s = Path.Combine(homeDir, s.Substring(2));
+                }
+            }
+            try
+            {
+                return Path.GetFullPath(s.Replace('/', '\\')).TrimEnd('\\').ToLowerInvariant();
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private static bool IsExemptExternalAgyCommandLine(string cmdLine)
+        {
+            if (string.IsNullOrWhiteSpace(cmdLine)) return false;
+            if (cmdLine.IndexOf("language_server", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            List<string> args = SplitCommandLineArgs(cmdLine);
+            if (args.Count < 2) return false;
+            string exeName = Path.GetFileName(args[0]).ToLowerInvariant();
+            if (exeName != "agy.exe" && exeName != "agy") return false;
+            string sub = args[1].ToLowerInvariant();
+            bool isAcp = sub == "acp";
+            bool isReadOnly = sub == "usage" || sub == "version" || sub == "--version" || sub == "-v" ||
+                              sub == "help" || sub == "--help" || sub == "-h" || sub == "changelog";
+            if (!isAcp && !isReadOnly) return false;
+
+            string home = Environment.GetEnvironmentVariable("USERPROFILE");
+            if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) ?? "";
+            string defaultGem = NormalizeComparePathWin(Path.Combine(home, ".gemini"), home);
+            string defaultGemAg = NormalizeComparePathWin(Path.Combine(home, Path.Combine(".gemini", "antigravity")), home);
+            string defaultRoaming = NormalizeComparePathWin(Path.Combine(home, Path.Combine("AppData", Path.Combine("Roaming", "Antigravity"))), home);
+            string defaultLocal = NormalizeComparePathWin(Path.Combine(home, Path.Combine("AppData", Path.Combine("Local", "Antigravity"))), home);
+
+            string geminiDir = "";
+            string appDataDir = "";
+            for (int i = 1; i < args.Count; i++)
+            {
+                string tok = args[i];
+                string low = tok.ToLowerInvariant();
+                if (low == "--hub" || low.StartsWith("--hub=", StringComparison.Ordinal)) return false;
+                if ((low == "--gemini-dir" || low == "--gemini_dir") && i + 1 < args.Count)
+                {
+                    geminiDir = args[++i];
+                }
+                else if (low.StartsWith("--gemini-dir=", StringComparison.Ordinal) || low.StartsWith("--gemini_dir=", StringComparison.Ordinal))
+                {
+                    geminiDir = tok.Substring(tok.IndexOf('=') + 1);
+                }
+                else if ((low == "--app-data-dir" || low == "--app_data_dir") && i + 1 < args.Count)
+                {
+                    appDataDir = args[++i];
+                }
+                else if (low.StartsWith("--app-data-dir=", StringComparison.Ordinal) || low.StartsWith("--app_data_dir=", StringComparison.Ordinal))
+                {
+                    appDataDir = tok.Substring(tok.IndexOf('=') + 1);
+                }
+            }
+
+            bool hasIsolatedGem = false;
+            if (!string.IsNullOrEmpty(geminiDir))
+            {
+                string normGem = NormalizeComparePathWin(geminiDir, home);
+                if (string.IsNullOrEmpty(normGem) || normGem == defaultGem || normGem == defaultGemAg) return false;
+                hasIsolatedGem = true;
+            }
+            bool hasIsolatedAppData = false;
+            if (!string.IsNullOrEmpty(appDataDir))
+            {
+                if (appDataDir.IndexOf('\\') >= 0 || appDataDir.IndexOf('/') >= 0 || appDataDir == "~" ||
+                    appDataDir.StartsWith("~/", StringComparison.Ordinal) || appDataDir.StartsWith("~\\", StringComparison.Ordinal))
+                {
+                    string normApp = NormalizeComparePathWin(appDataDir, home);
+                    if (string.IsNullOrEmpty(normApp) || normApp == defaultGem || normApp == defaultGemAg ||
+                        normApp == defaultRoaming || normApp == defaultLocal)
+                    {
+                        return false;
+                    }
+                    hasIsolatedAppData = true;
+                }
+                else
+                {
+                    if (string.Equals(appDataDir, "antigravity", StringComparison.OrdinalIgnoreCase)) return false;
+                    hasIsolatedAppData = true;
+                }
+            }
+            return isReadOnly || hasIsolatedGem || hasIsolatedAppData;
+        }
+
         private static bool IsAntigravityOrLanguageServerRunning()
         {
             try
@@ -1695,9 +1836,18 @@ namespace AgyClaudeStyle.Watcher
                         if (!found && p.Id != selfPid)
                         {
                             string name = (p.ProcessName ?? "").ToLowerInvariant();
-                            if (name == "antigravity" || name == "agy" || name.StartsWith("language_server", StringComparison.Ordinal))
+                            if (name == "antigravity" || name.StartsWith("language_server", StringComparison.Ordinal))
                             {
                                 found = true;
+                            }
+                            else if (name == "agy")
+                            {
+                                bool accessDenied;
+                                string cmd = CdpHelper.QueryWindowsProcessCommandLine(p.Id, false, out accessDenied);
+                                if (accessDenied || !IsExemptExternalAgyCommandLine(cmd))
+                                {
+                                    found = true;
+                                }
                             }
                         }
                     }

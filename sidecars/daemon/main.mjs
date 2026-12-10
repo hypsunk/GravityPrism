@@ -1,7 +1,7 @@
 // Obsidian Prism Native Sidecar Daemon (sidecars/daemon/main.mjs)
 // - Auto-discovers DevToolsActivePort across Windows/macOS/Linux + fast Target.setDiscoverTargets push
 // - Registers Page.addScriptToEvaluateOnNewDocument + Runtime.evaluate (survives Ctrl+Shift+R reloads with zero app.asar touch!)
-// - Hot-upgrades legacy instances to Obsidian Prism v2.0.9
+// - Hot-upgrades legacy instances to Obsidian Prism v2.0.10
 // - Lazily serves real MetricsStore + DesktopUsage snapshots over __agPrismMetricsCall only when requested (0 idle CPU)
 // - Registers __agPrismRepoCall (paired with window.__agPrismRepoBridge) for live Git status & safe git pull --ff-only + hot-reload!
 
@@ -2250,7 +2250,7 @@ export class PrismDaemon {
     this.updateService =
       _testUpdateService ||
       new UpdateService({
-        currentVersion: this.cdp?.PLUGIN_VERSION || '2.0.9',
+        currentVersion: this.cdp?.PLUGIN_VERSION || '2.0.10',
         channel: initialUpdateChannel,
       });
     if (_testUpdateService && typeof _testUpdateService.setChannel === 'function') {
@@ -3413,12 +3413,24 @@ export class PrismDaemon {
     this._autoArchiveInFlight = true;
     try {
       const arch = conversationArchive;
+      const convDir = _testOverrides?.convDir || arch.getDefaultConversationsDir();
+      const archiveDir = _testOverrides?.archiveDir || arch.getDefaultArchiveDir();
+      const targetAntigravityDir = path.dirname(path.resolve(convDir));
       const sleepFn =
         typeof _testOverrides?.sleep === 'function' ? _testOverrides.sleep : (ms) => new Promise((r) => setTimeout(r, ms));
       const hasCustomCheck = typeof _testOverrides?.checkRunning === 'function';
-      const checkRunning = hasCustomCheck ? _testOverrides.checkRunning : arch.isLanguageServerRunning;
+      let activityBaseline = null;
       const safeRunning = () => {
-        try { return Boolean(checkRunning()); } catch { return true; }
+        try {
+          if (hasCustomCheck) return Boolean(_testOverrides.checkRunning());
+          const running = arch.isLanguageServerRunning({ targetAntigravityDir, activityBaseline });
+          if (!running && !activityBaseline && typeof arch.captureAntigravityDirActivityBaseline === 'function') {
+            activityBaseline = arch.captureAntigravityDirActivityBaseline(targetAntigravityDir);
+          }
+          return running;
+        } catch {
+          return true;
+        }
       };
       safeRunning.__allowLoopThrottle = !hasCustomCheck;
       const settleMs = Number.isFinite(_testOverrides?.settleMs) ? _testOverrides.settleMs : 4000;
@@ -3435,8 +3447,6 @@ export class PrismDaemon {
         return { ran: false, reason: 'host-restarted' };
       }
 
-      const convDir = _testOverrides?.convDir || arch.getDefaultConversationsDir();
-      const archiveDir = _testOverrides?.archiveDir || arch.getDefaultArchiveDir();
       // 独立 Daemon 退出归档前同步把内存中最新发现的子代理/摘要增量合并落盘，避免新子代理落入 unknown 漏归档
       this._flushCatalogIndexFromMemory(arch, convDir, archiveDir);
       const res = arch.archiveConversations({
@@ -3803,7 +3813,7 @@ export class PrismDaemon {
   }
 
   _buildCombinedUpdateStatus({ relState = null, gitState = null, action = 'update-status', channelOverride = null } = {}) {
-    const currentVersion = this.cdp?.PLUGIN_VERSION || this.updateService?.currentVersion || '2.0.9';
+    const currentVersion = this.cdp?.PLUGIN_VERSION || this.updateService?.currentVersion || '2.0.10';
     const rel = relState || this.updateService?.getStatus?.() || {};
     const autoUpdate = this._getAutoUpdateSetting();
     const explicitChannel = channelOverride === 'beta' || channelOverride === 'stable' ? channelOverride : null;
@@ -5973,7 +5983,7 @@ export class PrismDaemon {
   _getSidebarServerMeta() {
     return {
       binding: SIDEBAR_BINDING,
-      version: this.cdp?.PLUGIN_VERSION || '2.0.9',
+      version: this.cdp?.PLUGIN_VERSION || '2.0.10',
       schemaVersion: 2,
       serviceReady: !this._sidebarStopped && typeof this.sidebarService?.handleRpc === 'function' &&
         !this.sidebarService.getBootDiagnostic?.(),

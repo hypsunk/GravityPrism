@@ -2882,3 +2882,137 @@ test('PR #66 Track 4: createLoopRunningChecker (500ms throttle + clock-rollback 
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Archive guard: read-only agy usage/CLI exemption, Windows target-dir agy.exe hub/activity verification, and CDP Browser.close ECONNRESET handling', async () => {
+  const defaultGem = 'C:\\Users\\Alice\\.gemini';
+  assert.equal(
+    arch.isIsolatedExternalAgyCommandLine('"C:\\Users\\Alice\\AppData\\Local\\agy\\bin\\agy.exe" "usage" "--json"', {
+      platform: 'win32',
+      defaultGeminiDir: defaultGem,
+    }),
+    true
+  );
+  assert.equal(arch.isIsolatedExternalAgyCommandLine('/usr/local/bin/agy usage --json', { platform: 'linux', defaultGeminiDir: '/home/alice/.gemini' }), true);
+  assert.equal(arch.isIsolatedExternalAgyCommandLine('agy --version', { platform: 'darwin', defaultGeminiDir: '/Users/alice/.gemini' }), true);
+  assert.equal(arch.isIsolatedExternalAgyCommandLine('agy.exe acp --gemini_dir C:\\isolated --app_data_dir custom-acp', { platform: 'win32', defaultGeminiDir: defaultGem }), true);
+  assert.equal(arch.isIsolatedExternalAgyCommandLine('agy.exe usage --hub', { platform: 'win32', defaultGeminiDir: defaultGem }), false);
+  assert.equal(arch.isIsolatedExternalAgyCommandLine('agy.exe usage --app-data-dir antigravity', { platform: 'win32', defaultGeminiDir: defaultGem }), false);
+  assert.equal(arch.isIsolatedExternalAgyCommandLine('agy.exe usage --gemini-dir ~/.gemini/antigravity', { platform: 'win32', defaultGeminiDir: defaultGem }), false);
+
+  const tmpRoot = mkTmp('prism-win-agy-guard-');
+  try {
+    const agDir = path.join(tmpRoot, 'antigravity');
+    const daemonDir = path.join(agDir, 'daemon');
+    fs.mkdirSync(daemonDir, { recursive: true });
+    const sumWal = path.join(agDir, 'conversation_summaries.db-wal');
+    fs.writeFileSync(sumWal, 'seed', 'utf8');
+    fs.writeFileSync(path.join(daemonDir, 'hub_50368.json'), JSON.stringify({ pid: 20544, httpPort: 50368, httpsPort: 50367 }), 'utf8');
+
+    const csvOnlyAgy = '"explorer.exe","1200","Console","1","62,000 K"\r\n"agy.exe","20544","Console","1","121,236 K"\r\n';
+    const csvWithLs = `${csvOnlyAgy}"language_server.exe","22820","Console","1","456,000 K"\r\n`;
+    const baseline = arch.captureAntigravityDirActivityBaseline(agDir);
+
+    // 1) Stale hub_50368.json PID not listening on hub port + quiet target dir -> external agy.exe (e.g. agy usage --json) does not block
+    const quietProbe = arch.inspectLanguageServerProcesses({
+      platform: 'win32',
+      selfPid: 99999,
+      targetAntigravityDir: agDir,
+      activityBaseline: baseline,
+      exec: (bin) => {
+        if (bin === 'tasklist.exe') return csvOnlyAgy;
+        if (bin === 'netstat.exe') return '  TCP    127.0.0.1:49999        0.0.0.0:0              LISTENING       9999\r\n';
+        throw new Error(`Unexpected bin: ${bin}`);
+      },
+    });
+    assert.equal(quietProbe.running, false);
+    assert.equal(quietProbe.ignoredAcp.length, 1);
+
+    // 2) Live agy.exe hub listening on registered hub port (including non-English locale state) -> MUST block
+    const liveHubProbe = arch.inspectLanguageServerProcesses({
+      platform: 'win32',
+      selfPid: 99999,
+      targetAntigravityDir: agDir,
+      activityBaseline: baseline,
+      exec: (bin) => {
+        if (bin === 'tasklist.exe') return csvOnlyAgy;
+        if (bin === 'netstat.exe') return '  TCP    127.0.0.1:50368        0.0.0.0:0              DINLIYOR       20544\r\n';
+        throw new Error(`Unexpected bin: ${bin}`);
+      },
+    });
+    assert.equal(liveHubProbe.running, true);
+    assert.deepEqual(liveHubProbe.blockers, [{ imageName: 'agy.exe', pid: 20544 }]);
+
+    // 3) netstat failure when hub PID matched -> fail-closed
+    const netErrProbe = arch.inspectLanguageServerProcesses({
+      platform: 'win32',
+      selfPid: 99999,
+      targetAntigravityDir: agDir,
+      activityBaseline: baseline,
+      exec: (bin) => {
+        if (bin === 'tasklist.exe') return csvOnlyAgy;
+        throw new Error('netstat failed');
+      },
+    });
+    assert.equal(netErrProbe.running, true);
+
+    // 4) language_server.exe present alongside agy.exe -> ALWAYS hard-blocked
+    const lsHardBlock = arch.inspectLanguageServerProcesses({
+      platform: 'win32',
+      selfPid: 99999,
+      targetAntigravityDir: agDir,
+      activityBaseline: baseline,
+      exec: () => csvWithLs,
+    });
+    assert.equal(lsHardBlock.running, true);
+    assert.deepEqual(lsHardBlock.blockers, [{ imageName: 'language_server.exe', pid: 22820 }]);
+
+    // 5) Write activity inside target antigravityDir while agy.exe is alive -> MUST block
+    fs.writeFileSync(sumWal, 'mutated-by-agy', 'utf8');
+    const mutatedProbe = arch.inspectLanguageServerProcesses({
+      platform: 'win32',
+      selfPid: 99999,
+      targetAntigravityDir: agDir,
+      activityBaseline: baseline,
+      exec: () => csvOnlyAgy,
+    });
+    assert.equal(mutatedProbe.running, true);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  // 6) requestCdpBrowserClose treats post-send socket reset (error) as accepted quit, while pre-send error fails closed
+  const makeFetch = () => async (url) => ({
+    ok: true,
+    json: async () =>
+      url.endsWith('/json/version')
+        ? { Browser: 'Chrome/132.0.0.0', webSocketDebuggerUrl: 'ws://127.0.0.1:7531/devtools/browser/rst-1' }
+        : [{ id: 'p1', type: 'page', title: 'Antigravity', url: 'vscode-file://vscode-app/workbench.html', webSocketDebuggerUrl: 'ws://127.0.0.1:7531/devtools/page/p1' }],
+  });
+  class ResetAfterSendWs {
+    constructor() {
+      this._l = new Map();
+      queueMicrotask(() => (this._l.get('open') || []).forEach((f) => f()));
+    }
+    addEventListener(ev, fn) {
+      if (!this._l.has(ev)) this._l.set(ev, []);
+      this._l.get(ev).push(fn);
+    }
+    send() {
+      queueMicrotask(() => (this._l.get('error') || []).forEach((f) => f(new Error('ECONNRESET'))));
+    }
+    close() {}
+  }
+  class ErrorBeforeOpenWs {
+    constructor() {
+      this._l = new Map();
+      queueMicrotask(() => (this._l.get('error') || []).forEach((f) => f(new Error('ECONNREFUSED'))));
+    }
+    addEventListener(ev, fn) {
+      if (!this._l.has(ev)) this._l.set(ev, []);
+      this._l.get(ev).push(fn);
+    }
+    close() {}
+  }
+  assert.equal(await arch.requestCdpBrowserClose(7531, { fetchImpl: makeFetch(), WebSocketCtor: ResetAfterSendWs }), true);
+  assert.equal(await arch.requestCdpBrowserClose(7531, { fetchImpl: makeFetch(), WebSocketCtor: ErrorBeforeOpenWs }), false);
+});
