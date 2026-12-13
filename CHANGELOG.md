@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.11] - 2026-12-13
+
+> **GravityPrism `v2.0.11`**: Fixes vertical clipping of model and effort labels (e.g., `Gemini 4 Neon High`) inside the composer model selector pill where descenders and rounded glyph bottoms were cut off.
+
+### Fixes
+- **Unclipped Composer Model & Effort Labels ([style.css](./style.css), [test/step-plan-style.test.mjs](./test/step-plan-style.test.mjs)):**
+  - Replaced `overflow: hidden !important` with `overflow-x: clip !important; overflow-y: visible !important` on `[data-testid="model-selector-trigger"] > span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap)` so Antigravity's `text-box: trim-both cap alphabetic` label box keeps horizontal ellipsis truncation and compact collapse intact without clipping glyph descenders (`g`, `p`, `q`, `y`, `j`) or vertical overshoots on model/effort names.
+
 ## [2.0.10] - 2026-12-10
 
 > **GravityPrism `v2.0.10`**: Fixes `Archive & Restart` failing on Windows when background tools (e.g. Cockpit Tools or Antigravity CLI) run `agy.exe usage --json` or isolated `agy.exe acp` during offline archiving.

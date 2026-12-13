@@ -344,10 +344,16 @@ test('model-selector trigger relaxes container cap to min(300px,100%) and exclud
     css.includes('div.no-focus-agent-input{flex:0 1 auto !important;min-width:0 !important;max-width:min(300px,100%) !important;overflow:hidden !important;}'),
     'no-focus-agent-input must use flex:0 1 auto and max-width:min(300px,100%)',
   );
-  // 2) 常规与窄窗 data-t~="1" 折叠规则均排除 .ag-pp-mini-keycap，防止迷你快捷键徽章被截断或隐藏
+  // 2) 常规与窄窗 data-t~="1" 折叠规则均排除 .ag-pp-mini-keycap，防止迷你快捷键徽章被截断或隐藏；
+  //    且使用 overflow-x:clip + overflow-y:visible 以兼容宿主 text-box:trim-both cap alphabetic 避免下沉笔画（g/p/q/y）纵向裁切
+  const triggerLabelRule = css.match(/& \[data-testid="model-selector-trigger"\]>span:not\(\.ag-cs-model-glyph\):not\(\.ag-pp-mini-keycap\)\{[^}]+\}/)?.[0] || '';
   assert.ok(
-    css.includes('& [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){'),
+    triggerLabelRule.length > 0,
     'normal model-selector label span rule must exclude .ag-pp-mini-keycap',
+  );
+  assert.ok(
+    triggerLabelRule.includes('overflow-x:clip !important;overflow-y:visible !important;') && !triggerLabelRule.includes('overflow:hidden'),
+    'model-selector label span must use overflow-x:clip and overflow-y:visible so text-box:trim-both descenders are not clipped vertically',
   );
   assert.ok(
     css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap),&[data-t~="2"] [data-testid="permissions-selector-trigger"]>span{'),
