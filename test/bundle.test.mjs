@@ -397,8 +397,8 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(sandbox.window.__agPrism, 'Expected window.__agPrism exposed');
     assert.equal(sandbox.window.__agClaudeStyle, sandbox.window.__agPrism, 'Expected legacy alias pointing to __agPrism');
     const st = sandbox.window.__agPrism.getState();
-    assert.equal(st.version, '2.0.11');
-    assert.equal(html.getAttribute('data-ag-prism'), '2.0.11');
+    assert.equal(st.version, '2.0.12');
+    assert.equal(html.getAttribute('data-ag-prism'), '2.0.12');
     assert.equal(html.getAttribute('data-ag-cs-light-preset'), 'crystal');
     assert.equal(html.getAttribute('data-ag-cs-telemetry'), 'auto');
     assert.equal(html.getAttribute('data-ag-cs-effort-slider'), 'auto');
@@ -437,6 +437,11 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(injectedCss.includes('margin-bottom: 46px !important') || injectedCss.includes('margin-bottom:46px!important'));
     assert.ok(injectedCss.includes('z-index: 12 !important') || injectedCss.includes('z-index:12!important'));
     assert.ok(injectedCss.includes('--md-table-bleed-end-reserve:0px!important') || injectedCss.includes('--md-table-bleed-end-reserve:0px !important'));
+    assert.ok(
+      injectedCss.includes('.md-table-host[data-width-mode]') &&
+        (injectedCss.includes('--md-table-end-reserve:0px!important') || injectedCss.includes('--md-table-end-reserve:0px !important')),
+      'injected CSS must override non-inherited @property --md-table-end-reserve directly on .md-table-host[data-width-mode]',
+    );
     assert.equal(injectedCss.includes('.ag-cs-effort-popover'), false);
     assert.equal(injectedCss.includes('.ag-cs-ctx-popover'), false);
 
@@ -447,7 +452,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
     assert.equal(settingsSec.querySelector('h3')?.textContent, 'GravityPrism');
-    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v2.0.11');
+    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, 'v2.0.12');
     const brandMarkHtml = settingsSec.querySelector('.ag-cs-settings-brand-mark')?.innerHTML || '';
     assert.ok(
       brandMarkHtml.includes('ag-cs-brand-logo-svg') || brandMarkHtml.includes('ag-cs-settings-brand-svg'),

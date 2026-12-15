@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 本项目遵循语义化版本（SemVer）规范，记录各正式版本的新增功能、架构变更、安全加固与缺陷修复。
 
+## [2.0.12] - 2026-12-15
+
+> **GravityPrism `v2.0.12`**: Fixes Markdown tables shifting left and clipping inside the floating chat card when the right **Overview** panel is open on newer Antigravity builds (`[data-overview-gutter-reserve="true"]`).
+
+### Fixes
+- **Unclipped Markdown Tables with Overview Panel Open ([style.css](./style.css), [test/bundle.test.mjs](./test/bundle.test.mjs)):**
+  - Newer Antigravity builds register `@property --md-table-end-reserve` (`inherits: false`) and set `--md-table-end-reserve: 336px` directly on `[data-overview-gutter-reserve="true"] .md-table-bleed .md-table-host[data-width-mode]`, bypassing the inherited `--md-table-bleed-end-reserve: 0px` override on `[data-testid="autoscroll-viewport"]` and pushing wide tables ~330px past the left edge of the `900px` floating chat card (`overflow: hidden`) while leaving a 336px gap on the right.
+  - Added a direct override on `[data-testid="conversation-view"] :is([data-testid="autoscroll-viewport"],.md-table-bleed) :is(.md-table-host,.md-table-host[data-width-mode])` forcing `--md-table-end-reserve: 0px !important` (alongside the bleed reserve/transition/skew variables) so both `column` and `full` width tables align symmetrically inside the chat card with smooth horizontal scrolling and unclipped action buttons whether Overview is open or closed.
+
 ## [2.0.11] - 2026-12-13
 
 > **GravityPrism `v2.0.11`**: Fixes vertical clipping of model and effort labels (e.g., `Gemini 4 Neon High`) inside the composer model selector pill where descenders and rounded glyph bottoms were cut off.
